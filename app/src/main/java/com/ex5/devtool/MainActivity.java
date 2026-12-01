@@ -114,9 +114,9 @@ public class MainActivity extends Activity {
     private String currentTarget = "-";
 
     // pages and live state
-    private final TextView[] navs = new TextView[6];
+    private final TextView[] navs = new TextView[7];
     private View permPage, filesPage, apkPage;
-    private View adbPage;
+    private View adbPage, remotePage;
     private View statusPage;
     private int currentPage;
     private final Handler ticker = new Handler(Looper.getMainLooper());
@@ -130,6 +130,7 @@ public class MainActivity extends Activity {
             if (currentPage == 1) updateStatusPage();
             if (currentPage == 2) updateSignalPage();
             checkShareIdle();
+            if (currentPage == 6 || remoteHost != null) paintRemote();
             ticker.postDelayed(this, 1000);
         }
     };
@@ -195,6 +196,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         if (share != null) share.stop("app closed");
+        stopRemote(false);
     }
 
     @Override
@@ -247,6 +249,12 @@ public class MainActivity extends Activity {
         apkMain.setVisibility(View.GONE);
         apkPage = apkMain;
         buildApkPage(apkMain);
+        LinearLayout remoteMain = column();
+        remoteMain.setPadding(dp(24), dp(22), dp(24), dp(22));
+        pages.addView(remoteMain, new FrameLayout.LayoutParams(-1, -1));
+        remoteMain.setVisibility(View.GONE);
+        remotePage = remoteMain;
+        buildRemotePage(remoteMain);
 
         // driver side (right-hand drive): the rail sits on the right
         LinearLayout rail = column();
@@ -265,13 +273,13 @@ public class MainActivity extends Activity {
         navs[3] = navItem("Permissions", false, null);
         navs[4] = navItem("Files", false, null);
         navs[5] = navItem("Install APK", false, null);
+        navs[6] = navItem("Remote", false, null);
         for (int i = 0; i < navs.length; i++) {
             final int page = i;
             navs[i].setOnClickListener(v -> showPage(page));
             rail.addView(navs[i]);
         }
         rail.addView(navItem("Risky actions", false, "Locked"));
-        rail.addView(navItem("Remote", false, "Soon"));
         rail.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
         TextView foot = label("Offline · sends no data out\nv0.1", 12, INK3, false);
         foot.setPadding(dp(8), 0, 0, 0);
@@ -549,6 +557,8 @@ public class MainActivity extends Activity {
         permPage.setVisibility(page == 3 ? View.VISIBLE : View.GONE);
         filesPage.setVisibility(page == 4 ? View.VISIBLE : View.GONE);
         apkPage.setVisibility(page == 5 ? View.VISIBLE : View.GONE);
+        remotePage.setVisibility(page == 6 ? View.VISIBLE : View.GONE);
+        if (page != 6) { remoteAddr.setText(""); remoteQr.setImageDrawable(null); } else paintRemote();
         if (page == 4) openFilesPage();
         if (page == 5) scanApks();
         for (int i = 0; i < navs.length; i++) styleNav(navs[i], i == page);
@@ -1187,6 +1197,132 @@ public class MainActivity extends Activity {
                 });
             }).start();
         });
+    }
+
+    // ---- Remote (tailcat tunnel + TOTP gate) ----------------------------------------------
+
+    private static final long REMOTE_MS = 30 * 60 * 1000L;
+    private RemoteHost remoteHost;
+    private long remoteEnd;
+    private TextView remoteStatus, remoteIdText, remoteAddr, remoteMsg, remoteStart;
+    private ImageView remoteQr;
+
+    private void buildRemotePage(LinearLayout main) {
+        LinearLayout c = card("Remote access");
+        remoteStatus = label("Off", 16, TEXT, true);
+        c.addView(remoteStatus);
+        remoteIdText = label("", 40, TEXT, true);
+        remoteIdText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        remoteIdText.setPadding(0, dp(10), 0, dp(10));
+        c.addView(remoteIdText);
+        remoteAddr = label("", 13, MUTED, false);
+        remoteAddr.setTypeface(Typeface.MONOSPACE);
+        remoteAddr.setTextIsSelectable(true);
+        c.addView(remoteAddr);
+        remoteQr = new ImageView(this);
+        remoteQr.setBackground(rounded(Color.WHITE, Color.WHITE, 10));
+        remoteQr.setPadding(dp(8), dp(8), dp(8), dp(8));
+        c.addView(remoteQr, new LinearLayout.LayoutParams(dp(200), dp(200)));
+        remoteQr.setVisibility(View.GONE);
+        remoteMsg = label("Needs car ADB on and the PIN. Stops by itself after 30 min.", 13, MUTED, false);
+        remoteMsg.setPadding(0, dp(10), 0, dp(10));
+        c.addView(remoteMsg);
+        LinearLayout buttons = row();
+        remoteStart = button("Start", true);
+        remoteStart.setOnClickListener(v -> {
+            if (remoteHost != null) stopRemote(true); else requirePin(this::startRemote);
+        });
+        buttons.addView(remoteStart);
+        TextView enroll = button("Show authenticator QR", false);
+        enroll.setOnClickListener(v -> requirePin(this::showEnrollQr));
+        buttons.addView(enroll, marginLeft(10));
+        c.addView(buttons);
+        main.addView(c, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private String remoteSecret() {
+        android.content.SharedPreferences sp = getSharedPreferences("remote", MODE_PRIVATE);
+        String s = sp.getString("secret", null);
+        if (s == null) { s = RemoteHost.newSecret(); sp.edit().putString("secret", s).apply(); }
+        return s;
+    }
+
+    private void startRemote() {
+        if (remoteHost != null || busy) return;
+        busy = true;
+        remoteMsg.setText("Starting...");
+        new Thread(() -> {
+            String err = null;
+            RemoteHost h = new RemoteHost(getApplicationInfo().nativeLibraryDir + "/libtailcat.so", getFilesDir());
+            if (!RemoteHost.adbUp()) err = "Turn car ADB on first";
+            else try { h.start(remoteSecret()); } catch (Exception e) { err = "Remote failed: " + e.getMessage(); }
+            final String fe = err;
+            runOnUiThread(() -> {
+                busy = false;
+                if (fe != null) { remoteMsg.setText(fe); return; }
+                remoteHost = h;
+                remoteEnd = System.currentTimeMillis() + REMOTE_MS;
+                remoteMsg.setText("On. Stops by itself after 30 min.");
+                addHistory("Remote on");
+                paintRemote();
+            });
+        }).start();
+    }
+
+    private void stopRemote(boolean log) {
+        RemoteHost h = remoteHost;
+        if (h == null) return;
+        remoteHost = null;
+        new Thread(h::stop).start();
+        if (log) { addHistory("Remote off"); paintRemote(); }
+    }
+
+    private void paintRemote() {
+        if (remoteStatus == null) return;
+        RemoteHost h = remoteHost;
+        if (h != null && System.currentTimeMillis() >= remoteEnd) { stopRemote(true); h = null; }
+        if (h == null || h.address() == null) {
+            remoteStatus.setText("Off");
+            remoteIdText.setText("");
+            remoteAddr.setText("");
+            remoteQr.setVisibility(View.GONE);
+            remoteStart.setText("Start");
+            return;
+        }
+        long min = Math.max(1, (remoteEnd - System.currentTimeMillis() + 59999) / 60000);
+        String id = RemoteIdentity.deviceId(h.address());
+        remoteStatus.setText("On \u00b7 ID " + id + " \u00b7 stops in " + min + " min");
+        remoteStart.setText("Stop");
+        if (currentPage != 6) return;
+        remoteIdText.setText(id);
+        if (!h.address().contentEquals(remoteAddr.getText())) {
+            remoteAddr.setText(h.address());
+            try { remoteQr.setImageBitmap(qrBitmap(h.address(), 400)); } catch (WriterException e) { remoteQr.setImageDrawable(null); }
+        }
+        remoteQr.setVisibility(View.VISIBLE);
+    }
+
+    private void showEnrollQr() {
+        final Bitmap bitmap;
+        try { bitmap = qrBitmap(RemoteHost.otpauth(remoteSecret()), 720); } catch (WriterException e) { remoteMsg.setText("QR failed"); return; }
+        Dialog dialog = new Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
+        LinearLayout box = column();
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setPadding(dp(24), dp(20), dp(24), dp(20));
+        box.addView(label("Scan with an authenticator app", 18, TEXT, true));
+        ImageView image = new ImageView(this);
+        image.setImageBitmap(bitmap);
+        image.setBackgroundColor(Color.WHITE);
+        image.setPadding(dp(12), dp(12), dp(12), dp(12));
+        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(380), dp(380));
+        ip.topMargin = dp(14);
+        box.addView(image, ip);
+        TextView close = button("Close", true);
+        close.setOnClickListener(v -> dialog.dismiss());
+        box.addView(close);
+        dialog.setContentView(box, new ViewGroup.LayoutParams(dp(520), -2));
+        dialog.getWindow().setBackgroundDrawable(rounded(PANEL, LINE, 14));
+        dialog.show();
     }
 
     // ---- Wi-Fi share ---------------------------------------------------------------------

@@ -10,7 +10,7 @@ OUT=out; rm -rf "$OUT"; mkdir -p "$OUT/classes" "$OUT/gen"
 
 # JVM tests on pure logic first
 PURE=app/src/main/java/com/ex5/devtool
-javac -encoding UTF-8 -d "$OUT/test" $PURE/WirelessAdb.java $PURE/GmwClient.java $PURE/NetInfo.java $PURE/PinStore.java $PURE/AutoOff.java $PURE/VhalCodec.java $PURE/SysFormat.java $PURE/VhalNames.java $PURE/SignalStore.java $PURE/SignalCsv.java $PURE/MiniJson.java $PURE/ApvpConfig.java $PURE/ApvpCodec.java $PURE/PermSummary.java $PURE/PermCommand.java $PURE/FileOps.java $PURE/ApkInstall.java $PURE/WebShare.java $PURE/VhalStream.java $PURE/ApvpStream.java $PURE/Watchdog.java $PURE/AdbMonitor.java test/WirelessAdbTest.java test/GmwClientTest.java test/PinStoreTest.java test/LiveLogicTest.java test/SignalLogicTest.java test/ApvpLogicTest.java test/ApvpStreamTest.java test/PermCommandTest.java test/FileShareTest.java test/WatchdogTest.java test/AdbMonitorTest.java
+javac -encoding UTF-8 -d "$OUT/test" $PURE/WirelessAdb.java $PURE/GmwClient.java $PURE/NetInfo.java $PURE/PinStore.java $PURE/AutoOff.java $PURE/VhalCodec.java $PURE/SysFormat.java $PURE/VhalNames.java $PURE/SignalStore.java $PURE/SignalCsv.java $PURE/MiniJson.java $PURE/ApvpConfig.java $PURE/ApvpCodec.java $PURE/PermSummary.java $PURE/PermCommand.java $PURE/FileOps.java $PURE/ApkInstall.java $PURE/WebShare.java $PURE/VhalStream.java $PURE/ApvpStream.java $PURE/Watchdog.java $PURE/AdbMonitor.java $PURE/RemoteTotp.java $PURE/RemoteIdentity.java $PURE/RemoteGate.java test/WirelessAdbTest.java test/GmwClientTest.java test/PinStoreTest.java test/LiveLogicTest.java test/SignalLogicTest.java test/ApvpLogicTest.java test/ApvpStreamTest.java test/PermCommandTest.java test/FileShareTest.java test/WatchdogTest.java test/AdbMonitorTest.java test/RemoteTotpTest.java test/RemoteIdentityTest.java test/RemoteGateTest.java
 java -cp "$OUT/test" com.ex5.devtool.WirelessAdbTest
 java -cp "$OUT/test" com.ex5.devtool.GmwClientTest
 java -cp "$OUT/test" com.ex5.devtool.PinStoreTest
@@ -22,6 +22,9 @@ java -cp "$OUT/test" com.ex5.devtool.PermCommandTest
 java -cp "$OUT/test" com.ex5.devtool.FileShareTest
 java -cp "$OUT/test" com.ex5.devtool.WatchdogTest
 java -cp "$OUT/test" com.ex5.devtool.AdbMonitorTest
+java -cp "$OUT/test" com.ex5.devtool.RemoteTotpTest
+java -cp "$OUT/test" com.ex5.devtool.RemoteIdentityTest
+java -cp "$OUT/test" com.ex5.devtool.RemoteGateTest
 
 "$BT/aapt2" compile --dir app/res -o "$OUT/res.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$PLATFORM" -A app/assets "$OUT/res.zip" --java "$OUT/gen" --manifest app/AndroidManifest.xml --min-sdk-version 30 --target-sdk-version 33
@@ -32,6 +35,8 @@ python - <<'PY'
 import zipfile
 with zipfile.ZipFile("out/base.apk", "a") as apk:
     apk.write("out/classes.dex", "classes.dex")
+    for abi in ("arm64-v8a", "x86_64"):
+        apk.write("app/src/main/jniLibs/%s/libtailcat.so" % abi, "lib/%s/libtailcat.so" % abi)
 PY
 "$BT/zipalign.exe" -f -p 4 "$OUT/base.apk" "$OUT/aligned.apk"
 KS="$HOME/.android/debug.keystore"

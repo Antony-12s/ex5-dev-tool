@@ -6,3 +6,6 @@ design/**/car-*.png
 design/**/console-*.png
 *.apk
 *.log
+
+# tailcat native binaries (~65 MB, built from tailscale/tailcat v0.8.0; not committed)
+app/src/main/jniLibs/
