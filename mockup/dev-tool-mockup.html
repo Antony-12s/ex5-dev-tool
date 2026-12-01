@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>EX5 Dev Tool — mockup</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e;
+    --ok:#3fb950; --warn:#d29922; --bad:#f85149; --accent:#58a6ff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#000;font-family:"Segoe UI","Noto Sans Thai",system-ui,sans-serif;color:var(--text)}
+  .screen{width:100vw;height:100vh;min-width:960px;min-height:600px;background:var(--bg);display:flex;flex-direction:column;overflow:hidden}
+  @media (max-width:1100px){ .main{grid-template-columns:1fr} .wide{grid-column:auto} }
+  .top{height:56px;display:flex;align-items:center;padding:0 20px;border-bottom:1px solid var(--line);gap:16px}
+  .top h1{font-size:18px;margin:0;font-weight:600}
+  .top .sub{color:var(--muted);font-size:13px}
+  .spacer{flex:1}
+  .pill{font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+  .pill.on{border-color:var(--ok);color:var(--ok)}
+  .pill.off{border-color:var(--bad);color:var(--bad)}
+  .body{flex:1;display:flex;min-height:0}
+  .rail{width:200px;border-right:1px solid var(--line);padding:12px 8px;display:flex;flex-direction:column;gap:4px}
+  .nav{padding:10px 12px;border-radius:8px;font-size:14px;color:var(--muted);display:flex;justify-content:space-between;align-items:center}
+  .nav.active{background:#1f2937;color:var(--text)}
+  .nav .tag{font-size:11px;color:var(--warn);border:1px solid var(--warn);border-radius:4px;padding:0 5px}
+  .main{flex:1;padding:16px 20px;display:grid;grid-template-columns:1.1fr 1fr;grid-template-rows:auto 1fr;gap:14px;min-height:0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .card h2{font-size:13px;margin:0 0 10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+  .wide{grid-column:1 / span 2}
+  .status{display:flex;gap:12px}
+  .stat{flex:1;background:#0d1117;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .stat .k{font-size:12px;color:var(--muted)}
+  .stat .v{font-size:20px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
+  .stat .v.ok{color:var(--ok)} .stat .v.bad{color:var(--bad)}
+  .toggle-row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
+  .toggle-row:last-child{border-bottom:0}
+  .toggle-row .lbl{font-size:15px}
+  .toggle-row .hint{font-size:12px;color:var(--muted);margin-top:2px}
+  .switch{width:58px;height:30px;border-radius:999px;background:#30363d;position:relative}
+  .switch::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#e6edf3}
+  .switch.on{background:var(--ok)} .switch.on::after{left:31px}
+  .btn{padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:#21262d;color:var(--text);font-size:14px}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#06121f;font-weight:600}
+  .btn.danger{border-color:var(--bad);color:var(--bad);background:transparent}
+  .row{display:flex;gap:10px;align-items:center}
+  .qr{width:120px;height:120px;background:#fff;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#000;font-size:11px;text-align:center}
+  .ip{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+  .muted{color:var(--muted);font-size:13px}
+  .timer{font-size:13px;color:var(--warn)}
+  .foot{height:44px;border-top:1px solid var(--line);display:flex;align-items:center;padding:0 20px;gap:12px;font-size:12px;color:var(--muted)}
+  .foot b{color:var(--text);font-weight:500}
+  .note{font-size:12px;color:var(--muted);margin-top:8px}
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="top">
+    <h1>EX5 Dev Tool</h1>
+    <span class="sub">v0.1 · mockup</span>
+    <span class="spacer"></span>
+    <span class="pill on">ADB wireless: on</span>
+    <span class="pill">Gear P</span>
+    <span class="pill">offline · no internet</span>
+  </div>
+
+  <div class="body">
+    <div class="rail">
+      <div class="nav active">1 · ADB Center</div>
+      <div class="nav">2 · Live Status</div>
+      <div class="nav">3 · Signal Explorer <span class="tag">coming soon</span></div>
+      <div class="nav">4 · Toolbox <span class="tag">coming soon</span></div>
+      <div class="nav">5 · Risky tools <span class="tag">Locked</span></div>
+      <div class="spacer"></div>
+      <div class="nav">Settings</div>
+    </div>
+
+    <div class="main">
+      <div class="card wide">
+        <h2>Current status</h2>
+        <div class="status">
+          <div class="stat"><div class="k">adb wireless</div><div class="v ok">On</div></div>
+          <div class="stat"><div class="k">Port</div><div class="v">5566</div></div>
+          <div class="stat"><div class="k">Keep ADB on after reboot?</div><div class="v">Yes</div></div>
+          <div class="stat"><div class="k">Shell privileges</div><div class="v">root</div></div>
+          <div class="stat"><div class="k">Auto-off</div><div class="v">24:10 left</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Turn ADB wireless on / off</h2>
+        <div class="toggle-row">
+          <div><div class="lbl">ADB over Wi-Fi</div><div class="hint">Anyone on the same Wi-Fi can reach the head unit. Keep it on only while in use</div></div>
+          <div class="switch on"></div>
+        </div>
+        <div class="toggle-row">
+          <div><div class="lbl">Keep ADB on after reboot?</div><div class="hint">Saves persist.adb.tcp.port</div></div>
+          <div class="switch on"></div>
+        </div>
+        <div class="toggle-row">
+          <div><div class="lbl">Auto-off when leaving gear P</div><div class="hint">Reads gear from VHAL :40004</div></div>
+          <div class="switch on"></div>
+        </div>
+        <div class="toggle-row">
+          <div><div class="lbl">Auto-off after the timer</div><div class="hint">Timer: 15 / 30 / 60 min</div></div>
+          <div class="row"><span class="btn">30 min ▾</span></div>
+        </div>
+        <div class="note">Primary: GMW bootstrap · Fallback: loopback adb (key must have been authorized before)</div>
+      </div>
+
+      <div class="card">
+        <h2>Connect from a computer / phone</h2>
+        <div class="row" style="gap:16px">
+          <div class="qr">QR<br>192.0.2.112<br>:5566</div>
+          <div>
+            <div class="muted">Command to use</div>
+            <div class="ip">192.0.2.112:5566</div>
+            <div class="muted" style="margin-top:6px">adb connect 192.0.2.112:5566</div>
+            <div class="row" style="margin-top:12px"><span class="btn">Copy</span><span class="btn">Share QR</span></div>
+          </div>
+        </div>
+        <div class="note">Current Wi-Fi IP · refresh if the network changes</div>
+      </div>
+
+      <div class="card wide" style="display:flex;flex-direction:column;gap:8px">
+        <div class="row" style="justify-content:space-between">
+          <h2 style="margin:0">On / off history</h2>
+          <div class="row"><span class="btn">PIN: ••••</span><span class="btn danger">Turn ADB off now</span></div>
+        </div>
+        <div class="muted" style="font-size:13px;line-height:1.8">
+          25 Nov 18:52 · On (via GMW) · 5566<br>
+          25 Nov 18:20 · Off (30 min timer expired)<br>
+          25 Nov 17:10 · On (user turned it on)
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <span>ADB: <b>192.0.2.112:5566</b></span>
+    <span>·</span>
+    <span>Read-only by default</span>
+    <span>·</span>
+    <span>No connection to the internet</span>
+    <span class="spacer" style="flex:1"></span>
+    <span>Shows "On" the whole time ADB is running</span>
+  </div>
+</div>
+</body>
+</html>

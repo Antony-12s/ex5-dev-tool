@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><title>Mock B: Big touch</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI","Noto Sans Thai",system-ui,sans-serif;background:#07090c;color:#f2f5f8}
+  .screen{width:100vw;height:100vh;display:flex;flex-direction:column;padding:22px 28px;gap:18px}
+  @media (max-width:820px){ .hero{grid-template-columns:1fr} .grid3{grid-template-columns:1fr} }
+  .top{display:flex;align-items:center;gap:14px}
+  .top h1{margin:0;font-size:22px;font-weight:600}
+  .top .sp{flex:1}
+  .tab{padding:10px 18px;border-radius:12px;background:#151b22;font-size:15px;color:#9aa6b2}
+  .tab.on{background:#1f6feb;color:#fff;font-weight:600}
+  .hero{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:18px;min-height:0}
+  .big{background:#10151b;border-radius:22px;padding:24px;display:flex;flex-direction:column;justify-content:space-between}
+  .big .label{font-size:14px;color:#8794a1;text-transform:uppercase;letter-spacing:.08em}
+  .state{font-size:64px;font-weight:700;color:#3ddc84;line-height:1}
+  .state.off{color:#ff6b6b}
+  .sub{font-size:16px;color:#9aa6b2;margin-top:10px}
+  .toggle{height:110px;border-radius:20px;background:#3ddc84;color:#04160c;font-size:26px;font-weight:700;display:flex;align-items:center;justify-content:center}
+  .toggle.off{background:#1d242c;color:#c9d1d9}
+  .ip{font-size:clamp(28px,4.2vw,54px);font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .cell{background:#10151b;border-radius:16px;padding:16px 18px}
+  .cell .k{font-size:13px;color:#8794a1}
+  .cell .v{font-size:24px;font-weight:600;margin-top:6px}
+  .cell .v.g{color:#3ddc84} .cell .v.a{color:#f5b942}
+  .bottom{display:flex;gap:12px}
+  .act{flex:1;height:64px;border-radius:14px;background:#151b22;font-size:18px;display:flex;align-items:center;justify-content:center;color:#dfe6ee}
+  .act.danger{color:#ff8a8a}
+  .note{font-size:13px;color:#6b7785}
+</style></head><body>
+<div class="screen">
+  <div class="top">
+    <h1>EX5 Dev Tool</h1>
+    <span class="tab on">ADB</span><span class="tab">Status</span><span class="tab">Signal</span><span class="tab">Tools</span>
+    <span class="sp"></span><span class="note">Read-only · Offline</span>
+  </div>
+  <div class="hero">
+    <div class="big">
+      <div>
+        <div class="label">Wireless ADB</div>
+        <div class="state">On</div>
+        <div class="sub">Auto-off in 24:10 or when leaving gear P</div>
+      </div>
+      <div class="toggle">Tap to turn off</div>
+    </div>
+    <div class="big">
+      <div>
+        <div class="label">Connection address</div>
+        <div class="ip" style="margin-top:12px">192.0.2.112:5566</div>
+        <div class="sub">adb connect 192.0.2.112:5566</div>
+      </div>
+      <div class="bottom">
+        <div class="act">Copy</div>
+        <div class="act">Show QR</div>
+      </div>
+    </div>
+  </div>
+  <div class="grid3">
+    <div class="cell"><div class="k">Keep ADB on after reboot?</div><div class="v g">On</div></div>
+    <div class="cell"><div class="k">Shell permissions</div><div class="v a">root</div></div>
+    <div class="cell"><div class="k">Auto-off after</div><div class="v">30 min ▾</div></div>
+  </div>
+  <div class="bottom">
+    <div class="act">View history</div>
+    <div class="act danger">Turn ADB off now</div>
+  </div>
+</div></body></html>

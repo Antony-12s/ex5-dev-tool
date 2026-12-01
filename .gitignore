@@ -1,0 +1,8 @@
+out/
+shots/
+# car screen captures (may show VIN/Wi-Fi/GPS) and local design exports
+design/final/
+design/**/car-*.png
+design/**/console-*.png
+*.apk
+*.log

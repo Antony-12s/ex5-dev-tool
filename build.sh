@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Build EX5 Dev Tool with the SDK tools only (no Gradle). Usage: sh build.sh
+set -euo pipefail
+cd "$(dirname "$0")"
+SDK=/c/Users/wasak/tools/android-sdk
+# Native Windows tools need C:/ style paths, not /c/ paths.
+PLATFORM=$(cygpath -m $SDK/platforms/android-33/android.jar)
+BT=$SDK/build-tools/37.0.0
+OUT=out; rm -rf "$OUT"; mkdir -p "$OUT/classes" "$OUT/gen"
+
+# JVM tests on pure logic first
+PURE=app/src/main/java/com/ex5/devtool
+javac -encoding UTF-8 -d "$OUT/test" $PURE/WirelessAdb.java $PURE/GmwClient.java $PURE/NetInfo.java $PURE/PinStore.java $PURE/AutoOff.java $PURE/VhalCodec.java $PURE/SysFormat.java $PURE/VhalNames.java $PURE/SignalStore.java $PURE/SignalCsv.java $PURE/MiniJson.java $PURE/ApvpConfig.java $PURE/ApvpCodec.java $PURE/PermSummary.java $PURE/PermCommand.java $PURE/FileOps.java $PURE/ApkInstall.java $PURE/WebShare.java $PURE/VhalStream.java $PURE/ApvpStream.java $PURE/Watchdog.java $PURE/AdbMonitor.java test/WirelessAdbTest.java test/GmwClientTest.java test/PinStoreTest.java test/LiveLogicTest.java test/SignalLogicTest.java test/ApvpLogicTest.java test/ApvpStreamTest.java test/PermCommandTest.java test/FileShareTest.java test/WatchdogTest.java test/AdbMonitorTest.java
+java -cp "$OUT/test" com.ex5.devtool.WirelessAdbTest
+java -cp "$OUT/test" com.ex5.devtool.GmwClientTest
+java -cp "$OUT/test" com.ex5.devtool.PinStoreTest
+java -cp "$OUT/test" com.ex5.devtool.LiveLogicTest
+java -cp "$OUT/test" com.ex5.devtool.SignalLogicTest
+java -cp "$OUT/test" com.ex5.devtool.ApvpLogicTest
+java -cp "$OUT/test" com.ex5.devtool.ApvpStreamTest
+java -cp "$OUT/test" com.ex5.devtool.PermCommandTest
+java -cp "$OUT/test" com.ex5.devtool.FileShareTest
+java -cp "$OUT/test" com.ex5.devtool.WatchdogTest
+java -cp "$OUT/test" com.ex5.devtool.AdbMonitorTest
+
+"$BT/aapt2" compile --dir app/res -o "$OUT/res.zip"
+"$BT/aapt2" link -o "$OUT/base.apk" -I "$PLATFORM" -A app/assets "$OUT/res.zip" --java "$OUT/gen" --manifest app/AndroidManifest.xml --min-sdk-version 30 --target-sdk-version 33
+ZXING=$(cygpath -m libs/core-3.5.3.jar)
+javac -encoding UTF-8 --release 11 -cp "$PLATFORM;$ZXING" -d "$OUT/classes" $(find app/src/main/java "$OUT/gen" -name '*.java')
+"$BT/d8.bat" --min-api 30 --lib "$PLATFORM" --output "$OUT" $(find "$OUT/classes" -name '*.class') "$ZXING"
+python - <<'PY'
+import zipfile
+with zipfile.ZipFile("out/base.apk", "a") as apk:
+    apk.write("out/classes.dex", "classes.dex")
+PY
+"$BT/zipalign.exe" -f -p 4 "$OUT/base.apk" "$OUT/aligned.apk"
+KS="$HOME/.android/debug.keystore"
+"$BT/apksigner.bat" sign --ks "$(cygpath -m "$KS")" --ks-pass pass:android --ks-key-alias androiddebugkey --out "$OUT/devtool-debug.apk" "$OUT/aligned.apk"
+"$BT/apksigner.bat" verify "$OUT/devtool-debug.apk"
+echo "built $OUT/devtool-debug.apk"

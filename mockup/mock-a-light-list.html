@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><title>Mock A: Light list</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI","Noto Sans Thai",system-ui,sans-serif;background:#eef1f5;color:#1b2430}
+  .screen{width:100vw;height:100vh;display:flex;flex-direction:column}
+  @media (max-width:820px){ .row-main{flex-direction:column} aside{width:auto;display:flex;gap:6px;overflow:auto} aside .item{white-space:nowrap} aside .item small{display:none} }
+  header{display:flex;align-items:center;gap:12px;padding:14px 22px;background:#fff;border-bottom:1px solid #dde3ea}
+  header h1{margin:0;font-size:18px}
+  header .spacer{flex:1}
+  .chip{font-size:12px;padding:5px 11px;border-radius:999px;background:#e7f7ec;color:#17803d;font-weight:600}
+  .chip.grey{background:#eceff3;color:#55606e}
+  .row-main{flex:1;display:flex;min-height:0}
+  aside{width:220px;background:#fff;border-right:1px solid #dde3ea;padding:14px 10px}
+  aside .item{padding:11px 12px;border-radius:9px;font-size:14px;color:#55606e;margin-bottom:3px}
+  aside .item.on{background:#e6f0ff;color:#0a5fd6;font-weight:600}
+  aside .item small{display:block;font-size:11px;color:#8a95a3;font-weight:400}
+  section{flex:1;padding:22px 26px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+  .block{background:#fff;border:1px solid #dde3ea;border-radius:12px;overflow:hidden}
+  .block h2{margin:0;padding:12px 16px;font-size:13px;color:#55606e;background:#f8fafc;border-bottom:1px solid #dde3ea;text-transform:uppercase;letter-spacing:.04em}
+  .line{display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid #eef1f5}
+  .line:last-child{border-bottom:0}
+  .line .t{font-size:15px}
+  .line .d{font-size:12px;color:#8a95a3;margin-top:2px}
+  .val{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+  .val.g{color:#17803d} .val.r{color:#c23b3b}
+  .sw{width:50px;height:28px;border-radius:999px;background:#c9d1db;position:relative}
+  .sw::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+  .sw.on{background:#17a34a} .sw.on::after{left:25px}
+  .btn{padding:8px 13px;border-radius:8px;border:1px solid #c9d1db;background:#fff;font-size:13px}
+  .btn.blue{background:#0a6cf0;border-color:#0a6cf0;color:#fff}
+  .btn.red{color:#c23b3b;border-color:#e8b4b4}
+  .ipbox{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+  footer{padding:10px 22px;background:#fff;border-top:1px solid #dde3ea;font-size:12px;color:#8a95a3}
+</style></head><body>
+<div class="screen">
+  <header>
+    <h1>EX5 Dev Tool</h1><span class="chip">ADB on</span><span class="chip grey">Gear P</span>
+    <span class="spacer"></span><span class="chip grey">Offline</span>
+  </header>
+  <div class="row-main">
+    <aside>
+      <div class="item on">ADB Center<small>Turn on/off, connect</small></div>
+      <div class="item">Live Status<small>Gear, battery, network</small></div>
+      <div class="item">Signal Explorer<small>VHAL + APVP · coming soon</small></div>
+      <div class="item">Toolbox<small>logcat, apps · coming soon</small></div>
+      <div class="item">Risky tools<small>Locked, requires gear P</small></div>
+    </aside>
+    <section>
+      <div class="block">
+        <h2>Wireless ADB</h2>
+        <div class="line"><div><div class="t">Turn ADB on over Wi-Fi</div><div class="d">Anyone on the same Wi-Fi can connect. Turn off after use</div></div><div class="sw on"></div></div>
+        <div class="line"><div><div class="t">Auto-off when leaving gear P</div><div class="d">Reads gear from VHAL</div></div><div class="sw on"></div></div>
+        <div class="line"><div><div class="t">Auto-off after the timer</div><div class="d">24 min left</div></div><span class="btn">30 min ▾</span></div>
+        <div class="line"><div><div class="t">Keep ADB on after reboot?</div><div class="d">persist.adb.tcp.port</div></div><div class="sw on"></div></div>
+      </div>
+      <div class="block">
+        <h2>Connect</h2>
+        <div class="line"><div><div class="t">Address</div><div class="d">Copy and paste on your computer: adb connect ...</div></div><div class="ipbox">192.0.2.112:5566</div></div>
+        <div class="line"><div><div class="t">Shell privileges</div><div class="d">Checked every time it turns on</div></div><div class="val g">root (uid 0)</div></div>
+        <div class="line"><div class="t"></div><div><span class="btn">Copy</span> <span class="btn">Show QR</span></div></div>
+      </div>
+      <div class="block">
+        <h2>History</h2>
+        <div class="line"><div class="t">On · via GMW</div><div class="d">18:52 today</div></div>
+        <div class="line"><div class="t">Off · 30 min timer expired</div><div class="d">18:20 today</div></div>
+        <div class="line"><div class="t">On · turned on manually</div><div class="d">17:10 today</div></div>
+      </div>
+    </section>
+  </div>
+  <footer>Read-only by default · No connection to the internet · Sample data</footer>
+</div></body></html>

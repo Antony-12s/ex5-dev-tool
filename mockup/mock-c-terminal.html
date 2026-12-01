@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><title>Mock C: Terminal</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#0b0f0c;color:#b8f5c8;font-family:Consolas,"Cascadia Mono","Courier New",monospace;font-size:15px}
+  .screen{width:100vw;height:100vh;padding:18px 22px;display:flex;flex-direction:column;gap:12px}
+  @media (max-width:820px){ .cols{grid-template-columns:1fr} .bar{flex-wrap:wrap;gap:8px} }
+  .bar{display:flex;gap:18px;color:#5fbf7a;border-bottom:1px dashed #234a2e;padding-bottom:8px}
+  .bar b{color:#e6ffe9}
+  .cols{flex:1;display:grid;grid-template-columns:1.2fr 1fr;gap:22px;min-height:0}
+  .pane{border:1px solid #234a2e;border-radius:6px;padding:14px 16px;overflow:hidden}
+  .pane h2{margin:0 0 10px;font-size:13px;color:#5fbf7a;font-weight:400}
+  .pane h2::before{content:"## "}
+  .ln{line-height:1.9;white-space:pre;overflow-x:auto}
+  .ok{color:#3ddc84} .warn{color:#f5b942} .bad{color:#ff6b6b} .dim{color:#5c7a64}
+  .cmd{margin-top:10px;color:#e6ffe9}
+  .cmd::before{content:"$ "; color:#5fbf7a}
+  .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+  .btn{border:1px solid #3ddc84;color:#3ddc84;padding:7px 14px;border-radius:4px}
+  .btn.red{border-color:#ff6b6b;color:#ff6b6b}
+  .btn.dim{border-color:#345a40;color:#8fb89a}
+  .foot{color:#5c7a64;font-size:12px}
+</style></head><body>
+<div class="screen">
+  <div class="bar"><b>EX5 DEV TOOL</b><span>adb: <span class="ok">ON</span></span><span>port: <b>5566</b></span><span>uid: <span class="warn">0 (root)</span></span><span>gear: <b>P</b></span><span>net: <span class="dim">offline</span></span></div>
+  <div class="cols">
+    <div class="pane">
+      <h2>wireless adb</h2>
+      <div class="ln"><span class="ok">[ok]</span>   adb_enabled            = 1
+<span class="ok">[ok]</span>   service.adb.tcp.port  = 5566
+<span class="ok">[ok]</span>   persist.adb.tcp.port  = 5555
+<span class="warn">[..]</span>   auto-off in           24:10
+<span class="ok">[ok]</span>   listener 127.0.0.1:5566  reachable (600ms)
+<span class="dim">[--]</span>   ip  192.0.2.112  (wlan0)</div>
+      <div class="cmd">adb connect 192.0.2.112:5566</div>
+      <div class="btns"><span class="btn red">disable now</span><span class="btn">extend +30m</span><span class="btn dim">copy</span><span class="btn dim">qr</span></div>
+    </div>
+    <div class="pane">
+      <h2>log</h2>
+      <div class="ln"><span class="dim">18:52:04</span> enable  via gmw :57577   <span class="ok">ok</span>
+<span class="dim">18:20:11</span> disable timeout 30m     <span class="ok">ok</span>
+<span class="dim">17:10:40</span> enable  manual          <span class="ok">ok</span>
+<span class="dim">16:58:02</span> gmw connect refused    <span class="bad">fail</span>
+<span class="dim">16:58:03</span> fallback loopback adb  <span class="ok">ok</span></div>
+      <div class="cmd">tail -f adb-toggle.log</div>
+    </div>
+  </div>
+  <div class="foot">read-only by default · no outbound network · sample data</div>
+</div></body></html>

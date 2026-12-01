@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><title>Layout B · Instrument split</title>
+<style>
+  :root{
+    --bench:#131312; --panel:#1b1b19; --raised:#24241f; --inset:#0e0e0d;
+    --edge:rgba(255,255,255,.08); --edge-strong:rgba(255,255,255,.14);
+    --ink:#ecebe5; --ink-2:#aeaba1; --ink-3:#77746b; --ink-4:#55534c;
+    --hv:#ff7a1a; --hv-dim:rgba(255,122,26,.14);
+    --mono:"JetBrains Mono","Cascadia Mono",Consolas,monospace;
+    --sans:"Noto Sans Thai","Leelawadee UI","Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0}
+  html,body{background:#000}
+  body{font-family:var(--sans);color:var(--ink);-webkit-font-smoothing:antialiased}
+  #fit{transform-origin:0 0}
+  .screen{width:1280px;height:800px;background:var(--bench);display:grid;grid-template-columns:1fr 1fr 232px}
+  /* left: multimeter readouts, one per line, value in mono */
+  .meter{padding:28px 28px 28px 32px;display:flex;flex-direction:column}
+  .brand{font-size:18px;font-weight:600;margin-bottom:22px}
+  .brand span{color:var(--ink-3);font-weight:400;font-size:13px;margin-left:8px}
+  .read{flex:1;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--edge)}
+  .read .k{font-size:15px;color:var(--ink-2)}
+  .read .v{font-family:var(--mono);font-size:30px;font-weight:600;font-variant-numeric:tabular-nums}
+  .read .v.hv{color:var(--hv)}
+  .read.big .v{font-size:52px}
+  .hist{padding-top:16px;font-size:13px;color:var(--ink-3)}
+  /* middle: actions, biggest first */
+  .act{padding:28px;display:flex;flex-direction:column;gap:16px;border-left:1px solid var(--edge)}
+  .power{flex:1;min-height:150px;border-radius:18px;background:var(--hv-dim);box-shadow:inset 0 0 0 2px var(--hv);display:flex;align-items:center;justify-content:center;gap:16px;font-size:28px;font-weight:700;color:var(--hv)}
+  .power i{width:18px;height:18px;border-radius:50%;background:var(--hv)}
+  .sub{font-size:14px;color:var(--ink-2);text-align:center}
+  .qrbox{display:flex;gap:18px;align-items:center;background:var(--panel);border-radius:14px;box-shadow:0 0 0 1px var(--edge);padding:16px}
+  .qr{width:150px;height:150px;border-radius:10px;background:#fff;display:grid;place-items:center;color:#000;font-size:11px;flex:none}
+  .cmd{font-family:var(--mono);font-size:15px;color:var(--ink-2);line-height:1.6}
+  .btn{height:48px;padding:0 18px;border-radius:10px;background:var(--raised);box-shadow:0 0 0 1px var(--edge);display:inline-flex;align-items:center;font-size:15px;margin-top:10px}
+  .opts{background:var(--panel);border-radius:14px;box-shadow:0 0 0 1px var(--edge);padding:6px 18px}
+  .row{display:flex;align-items:center;justify-content:space-between;min-height:56px;border-bottom:1px solid var(--edge);font-size:15px}
+  .row:last-child{border-bottom:0}
+  .pill{height:40px;padding:0 14px;border-radius:10px;background:var(--raised);box-shadow:0 0 0 1px var(--edge-strong);display:inline-flex;align-items:center;font-size:14px}
+  .soon{font-size:12px;color:var(--ink-3);border:1px dashed var(--ink-4);border-radius:6px;padding:3px 8px}
+  .rail{border-left:1px solid var(--edge);padding:16px 12px;display:flex;flex-direction:column;gap:4px}
+  .nav{height:56px;border-radius:12px;display:flex;align-items:center;gap:12px;padding:0 14px;font-size:15px;color:var(--ink-2)}
+  .nav em{font-style:normal;font-family:var(--mono);font-size:13px;color:var(--ink-4);width:14px}
+  .nav.on{background:var(--panel);color:var(--ink);box-shadow:0 0 0 1px var(--edge)}
+  .nav.on em{color:var(--hv)}
+  .nav .s{margin-left:auto;font-size:11px;color:var(--ink-4)}
+</style></head><body>
+<div id="fit"><div class="screen">
+  <div class="meter">
+    <div class="brand"><svg width="30" height="30" viewBox="0 0 256 256" style="vertical-align:middle;margin-right:10px"><path fill="#ecebe5" fill-rule="evenodd" d="M44 48 H132 A80 80 0 0 1 132 208 H44 Z M72 76 V180 H132 A52 52 0 0 0 132 76 Z"/><circle cx="142" cy="128" r="30" fill="#ff7a1a"/></svg>EX5 Dev Tool<span>Offline</span></div>
+    <div class="read big"><span class="k">Wireless ADB</span><span class="v hv">On</span></div>
+    <div class="read"><span class="k">Auto-off in</span><span class="v hv">29:49</span></div>
+    <div class="read"><span class="k">Port</span><span class="v">5566</span></div>
+    <div class="read"><span class="k">Command channel (GMW)</span><span class="v">Ready</span></div>
+    <div class="read"><span class="k">Keep ADB on after reboot?</span><span class="v">5555</span></div>
+    <div class="hist">Last 20:04 · On · Verified &nbsp;›&nbsp; View history</div>
+  </div>
+  <div class="act">
+    <div class="power"><i></i>Tap to turn ADB off</div>
+    <div class="sub">Any device on the same Wi-Fi can reach the head unit. Turn it off when done.</div>
+    <div class="qrbox"><div class="qr">QR</div>
+      <div><div class="cmd">adb connect<br>192.0.2.112:5566</div><span class="btn">Copy</span></div></div>
+    <div class="opts">
+      <div class="row">Auto-off after<span class="pill">30 min ▾</span></div>
+      <div class="row">Keep ADB on after reboot?<span class="pill">On</span></div>
+      <div class="row">Turn off when leaving gear P<span class="soon">Coming soon</span></div>
+      <div class="row">PIN<span class="pill">Change</span></div>
+    </div>
+  </div>
+  <div class="rail">
+    <div class="nav on"><em>1</em>ADB</div>
+    <div class="nav"><em>2</em>Car status</div>
+    <div class="nav"><em>3</em>Signals</div>
+    <div class="nav"><em>4</em>Tools<span class="s">Coming soon</span></div>
+    <div class="nav"><em>5</em>Risky commands<span class="s">Locked</span></div>
+    <div class="nav"><em>6</em>Remote<span class="s">Coming soon</span></div>
+  </div>
+</div></div>
+<script>
+  function fit(){const s=Math.min(1,innerWidth/1280);const f=document.getElementById('fit');f.style.transform='scale('+s+')';document.body.style.height=(800*s)+'px';}
+  addEventListener('resize',fit);fit();
+</script>
+</body></html>

@@ -1,0 +1,66 @@
+# Decisions
+
+- 2026-11-26: Files, Wi-Fi share and APK installer. File access = MANAGE_EXTERNAL_STORAGE granted by
+  `appops set` via GMW (or the settings page). Wi-Fi share is an in-app HTTP server (port 8686) that needs a fresh
+  8-char token per start, PIN gate, uploads only into Download/DevTool, never deletes/overwrites, stops after 15 min
+  idle or 20 wrong tokens. APK install goes through GMW: the app stages the APK in its own files dir, root copies it to
+  /data/local/tmp (system_server cannot open APKs under /data/media: "Failed to load asset path ... from fd"), installs
+  for this user with the verifier off, and restores the previous verifier values in the same command chain.
+  Permissions page can now grant/revoke runtime permissions via GMW (`pm grant/revoke --user U`), confirm + PIN,
+  strict name check against shell injection.
+
+- 2026-11-26: PIN entry uses the app's own keypad (no system keyboard). PIN is optional: "no PIN" mode needs the current
+  PIN to switch on, and every ADB-on (and verifier-off) then shows a security warning instead. Removed "turn off when
+  leaving P" (owner works with gear changes while ADB is on). Added a toggle for adb-install verification
+  (`verifier_verify_adb_installs` + `package_verifier_enable`, via GMW, read back): the car's verifier times out offline
+  and blocks `adb install`. Turning it off needs confirm + PIN gate; turning on needs nothing.
+
+- 2026-11-25: First page = "Console" (`design/ui/v2/v2-2-console.html`), built in the app: status band (state,
+  auto-off countdown + bar, one big orange "Turn ADB off" / outlined "Turn ADB on" button), Log terminal (16 latest lines,
+  timestamps dimmed, ✓/✗ tinted, full log in a dialog), connect card with inline QR, settings card (timer segments,
+  persist, gear-off placeholder, PIN). No top bar: brand + offline note live in the right rail. Chosen over Gauge and
+  Instrument variants. ON = orange (live risk), OFF = neutral.
+
+- 2026-11-25 (later): Logo switched to B "Dev gauge" (`design/final/b-dev-*.svg`, icon `b-app-icon.svg`): big "Dev"
+  letters drawn as paths inside an open gauge ring, last ~65° of the ring orange. Owner asked for B with Dev big.
+  Dev stops reading at 16 px (ring stays); fine for launcher sizes. Replaces C below.
+- 2026-11-25: Logo = C "Switch D" (`design/final/symbol-on-dark.svg`). SUPERSEDED by B above. Two-tone: body ink #ecebe5, knob = orange
+  #ff7a1a (orange = ON / accent only). App icon = same mark on a #131312 rounded tile, built in `app/res/mipmap-*`
+  (48-192 px). Scale 1.8 inside the 256 viewBox so the mark fills about 60% of the tile.
+- 2026-11-25: Palette: bench #131312, panel #1b1b19, line #2c2c28, text #ecebe5, muted #aeaba1, accent #ff7a1a.
+  Status greens/reds kept for success/error text.
+- 2026-11-25: Rail moved to the RIGHT (driver side, right-hand drive).
+- 2026-11-25: Layout B (three columns: readout / big action / rail) is a mockup only (`design/ui/layout-b-instrument.html`).
+  The app's ADB page still uses the card layout. Rebuilding it as B is a separate step.
+
+- 2026-11-25: UI direction = `mockup/dev-tool-mockup.html` (dark card dashboard: status strip, toggle card,
+  connect/QR card, history, left rail with 5 phases). Alternatives A–D in `mockup/` were rejected.
+- 2026-11-25: Build with SDK tools only (aapt2 → javac → d8 → zipalign → apksigner, `build.sh`); JVM tests run first.
+- 2026-11-25: GMW transport VERIFIED on car: raw command text (<=1000 bytes) to 127.0.0.1:57577 returns `ACK1`
+  and runs as root (`id` -> uid 0, context netd). Output must go to a file; ACK only means accepted. Probe file removed.
+- 2026-11-25: Car display measured 2560x1600, density 160.
+- 2026-11-25: Auto-off uses an EXACT alarm (`setExactAndAllowWhileIdle`, no permission below Android 12). The first
+  version used `setAndAllowWhileIdle` and dumpsys showed a ~22 min window on a 30 min timer, so it fired late.
+  It only closes sessions this app started; ADB opened elsewhere is left alone. The visible app also self-checks.
+- 2026-11-25: "Keep ADB on after reboot?" writes `persist.adb.tcp.port` (5566 on, -1 off) after a confirm dialog and a PIN for ON.
+  Car value today is 5555, so the row reads as ON there; turning it off changes boot behaviour (not tested on the car).
+- 2026-11-25: Gear-based auto-off is NOT built: it needs a background service holding the VHAL stream.
+- 2026-11-25: Live Status reads VHAL over our own plain-java.net HTTP/2 client (`VhalStream`), read-only, no polling.
+  Verified on the real car from a PC JVM (669 values; gear 4=P, speed 0, Wh level/capacity, odometer).
+  EV_BATTERY_LEVEL is energy in Wh, so % is shown as an approximation (level / capacity).
+- 2026-11-25: Signal Explorer (phase 3, VHAL half): every (property, area) the VHAL stream pushes, with names from a
+  table pulled from the car's `get-carpropertyconfig` (`app/assets/vhal_props.tsv`, 644 props, only ~94 have standard
+  names; vendor ids show as hex), search, pin, snapshot diff, only-changed filter, CSV export in EVCC's 22 columns.
+  Strings, bytes and mixed values are NEVER decoded or exported (INFO_VIN is a string property): only `[string]`.
+  CSV leaves columns we cannot know empty (group, area name, description, options, write history).
+- 2026-11-25: APVP signals (gRPC :40005, ~3200 ids, request > 64 KB so HTTP/2 flow control is needed) are NOT built yet.
+- 2026-11-25: PIN guards turning ADB ON only (off never asks). 4-8 digits, salted SHA-256, 5 wrong = 30 s lockout.
+  It only protects the UI switch: anything with root (GMW, adb root) bypasses it.
+- 2026-11-25: QR uses ZXing core 3.5.3 (Apache-2.0, `libs/`, sha1 checked against Maven Central). QR text is
+  `adb connect <ip>:5566` (decoded back from a screenshot to confirm).
+
+- 2026-11-27: Watchdog for wireless ADB (opt-in, default off). Why: adbd on the car restarts without a reason we know (2026-11-27: at ~09:44 and ~11:58), and any session drops with it. What: while an ADB session THIS app turned on is running, `WatchdogReceiver` probes 127.0.0.1:5566 every 15 s; after 2 misses it re-sends the enable command through GMW, at most once per 60 s. Auto-off and the owner's OFF disarm it, so the timer still wins. Enabling needs confirm + PIN. Not re-armed after a reboot (the next ON from the app arms it); the app re-arms its alarm when opened. Emulator-verified: revive after drop (~25 s), OFF and auto-off stop it. Not yet tested on the car. Known risk: if Custom Profiles restarts adbd on purpose, the watchdog will fight it (cooldown limits the rate).
+
+- 2026-11-27: BootReceiver (RECEIVE_BOOT_COMPLETED). After a car boot, a watched session of an enabled watchdog resumes (auto-off deadline re-armed, watchdog chain re-armed); if the auto-off time passed while the car was off, ADB is closed instead. Emulator real-reboot test: app resumed with the UI closed, watchdog re-enabled ADB 30 s after boot. Not yet tested on the car (user 11 start timing, GMW readiness at boot).
+
+- 2026-12-01: App UI is English only. The Thai/English switcher (Lang) and every Thai string were removed, per owner request (the repo must be English). 258 JVM tests pass, 0 FAIL.

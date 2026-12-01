@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><title>Layout A · Circuit panel</title>
+<style>
+  /* Tokens named after the workshop world: graphite bench, HV-orange cable, ink labels. */
+  :root{
+    --bench:#131312; --panel:#1b1b19; --raised:#24241f; --inset:#0e0e0d;
+    --edge:rgba(255,255,255,.08); --edge-strong:rgba(255,255,255,.14);
+    --ink:#ecebe5; --ink-2:#aeaba1; --ink-3:#77746b; --ink-4:#55534c;
+    --hv:#ff7a1a; --hv-dim:rgba(255,122,26,.14); --fault:#e5484d;
+    --mono:"JetBrains Mono","Cascadia Mono",Consolas,monospace;
+    --sans:"Noto Sans Thai","Leelawadee UI","Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0}
+  html,body{background:#000}
+  body{font-family:var(--sans);color:var(--ink);-webkit-font-smoothing:antialiased}
+  #fit{transform-origin:0 0}
+  .screen{width:1280px;height:800px;background:var(--bench);display:grid;grid-template-columns:1fr 232px;grid-template-rows:64px 1fr}
+  /* top bar: pin row = connector pins, filled when live */
+  .top{grid-column:1 / 3;display:flex;align-items:center;gap:28px;padding:0 24px;border-bottom:1px solid var(--edge)}
+  .brand{font-size:18px;font-weight:600;letter-spacing:-.01em}
+  .brand span{color:var(--ink-3);font-weight:400;font-size:13px;margin-left:8px}
+  .pins{display:flex;gap:18px;margin-left:auto;margin-right:8px}
+  .pin{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-2)}
+  .pin i{width:12px;height:12px;border-radius:50%;border:2px solid var(--ink-3)}
+  .pin.live i{background:var(--hv);border-color:var(--hv)}
+  .pin.ok i{background:var(--ink-2);border-color:var(--ink-2)}
+  .main{padding:20px 24px;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto 1fr;gap:16px;min-height:0}
+  /* hero: the one focal point */
+  .hero{grid-column:1 / 3;position:relative;background:var(--panel);border-radius:16px;box-shadow:0 0 0 1px var(--edge);
+        display:grid;grid-template-columns:1fr auto;align-items:center;padding:28px 32px 28px 40px;overflow:hidden}
+  .hero::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--hv)}
+  .eyebrow{font-size:13px;color:var(--ink-3);font-weight:500;letter-spacing:.02em}
+  .state{font-size:60px;font-weight:700;color:var(--hv);letter-spacing:-.02em;line-height:1.1;margin-top:4px}
+  .state small{font-size:20px;font-weight:500;color:var(--ink-2);letter-spacing:0;margin-left:14px}
+  .warn{font-size:15px;color:var(--ink-2);margin-top:10px}
+  .ctl{display:flex;flex-direction:column;align-items:flex-end;gap:14px}
+  .bigswitch{width:168px;height:76px;border-radius:38px;background:var(--hv);position:relative;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)}
+  .bigswitch::after{content:"";position:absolute;right:8px;top:8px;width:60px;height:60px;border-radius:50%;background:#fff6ee}
+  .bigswitch b{position:absolute;left:24px;top:24px;font-size:20px;color:#2a1405;font-weight:700}
+  /* LOTO tag: who locked it and when it releases */
+  .tag{display:flex;align-items:center;gap:12px;background:var(--hv-dim);border:1px solid rgba(255,122,26,.35);border-radius:10px;padding:8px 14px 8px 10px}
+  .tag .hole{width:14px;height:14px;border-radius:50%;background:var(--bench);box-shadow:0 0 0 2px rgba(255,122,26,.5)}
+  .tag .t{font-family:var(--mono);font-size:22px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+  .tag .l{font-size:13px;color:var(--ink-2)}
+  .card{background:var(--panel);border-radius:14px;box-shadow:0 0 0 1px var(--edge);padding:18px 22px;min-height:0}
+  .card h3{font-size:13px;color:var(--ink-3);font-weight:500;margin-bottom:12px}
+  .addr{display:grid;grid-template-columns:1fr 132px;gap:18px;align-items:center}
+  .ip{font-family:var(--mono);font-size:34px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+  .cmd{font-family:var(--mono);font-size:14px;color:var(--ink-3);margin-top:6px}
+  .qr{width:132px;height:132px;border-radius:10px;background:#fff;display:grid;place-items:center;color:#000;font-size:11px}
+  .btns{display:flex;gap:10px;margin-top:16px}
+  .btn{height:48px;padding:0 20px;border-radius:10px;background:var(--raised);box-shadow:0 0 0 1px var(--edge);display:inline-flex;align-items:center;font-size:15px;color:var(--ink)}
+  .row{display:flex;align-items:center;justify-content:space-between;min-height:56px;border-bottom:1px solid var(--edge)}
+  .row:last-child{border-bottom:0}
+  .row .n{font-size:15px}.row .h{font-size:12px;color:var(--ink-3);margin-top:2px}
+  .sw{width:72px;height:40px;border-radius:20px;background:var(--raised);box-shadow:inset 0 0 0 1px var(--edge-strong);position:relative}
+  .sw::after{content:"";position:absolute;left:5px;top:5px;width:30px;height:30px;border-radius:50%;background:var(--ink-2)}
+  .seg{display:flex;background:var(--inset);border-radius:10px;padding:3px;box-shadow:inset 0 0 0 1px var(--edge)}
+  .seg span{height:42px;min-width:58px;padding:0 10px;display:grid;place-items:center;font-size:14px;color:var(--ink-2);border-radius:8px}
+  .seg span.on{background:var(--raised);color:var(--ink);box-shadow:0 0 0 1px var(--edge-strong)}
+  .soon{font-size:12px;color:var(--ink-3);border:1px dashed var(--ink-4);border-radius:6px;padding:3px 8px}
+  /* history as a trace: orange where the circuit was live */
+  .trace{grid-column:1 / 3;padding:14px 22px 16px;display:flex;flex-direction:column}
+  .evs{margin-top:14px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .evs div{background:var(--inset);border-radius:10px;padding:10px 14px;font-size:13px;color:var(--ink-2)}
+  .evs b{display:block;font-family:var(--mono);font-size:15px;color:var(--ink);font-weight:600}
+  .line{position:relative;height:28px;margin-top:6px}
+  .line::before{content:"";position:absolute;left:0;right:0;top:13px;height:2px;background:var(--edge-strong)}
+  .seg-live{position:absolute;top:10px;height:8px;border-radius:4px;background:var(--hv)}
+  .ticks{display:flex;justify-content:space-between;font-family:var(--mono);font-size:12px;color:var(--ink-3)}
+  .ev{font-size:13px;color:var(--ink-2);margin-top:6px}
+  /* rail on the driver side (right-hand drive) */
+  .rail{border-left:1px solid var(--edge);padding:16px 12px;display:flex;flex-direction:column;gap:4px}
+  .nav{height:56px;border-radius:12px;display:flex;align-items:center;gap:12px;padding:0 14px;font-size:15px;color:var(--ink-2)}
+  .nav em{font-style:normal;font-family:var(--mono);font-size:13px;color:var(--ink-4);width:14px}
+  .nav.on{background:var(--panel);color:var(--ink);box-shadow:0 0 0 1px var(--edge)}
+  .nav.on em{color:var(--hv)}
+  .nav .s{margin-left:auto;font-size:11px;color:var(--ink-4)}
+</style></head><body>
+<div id="fit"><div class="screen">
+  <div class="top">
+    <div class="brand">EX5 Dev Tool<span>Offline · read-only by default</span></div>
+    <div class="pins">
+      <div class="pin live"><i></i>ADB</div>
+      <div class="pin ok"><i></i>GMW</div>
+      <div class="pin ok"><i></i>VHAL</div>
+      <div class="pin"><i></i>Network out</div>
+    </div>
+  </div>
+  <div class="main">
+    <div class="hero">
+      <div>
+        <div class="eyebrow">Wireless ADB · port 5566</div>
+        <div class="state">On<small>Checked 20:04</small></div>
+        <div class="warn">Any device on the same Wi-Fi can reach the head unit. Turn it off when you're done.</div>
+      </div>
+      <div class="ctl">
+        <div class="bigswitch"><b>ON</b></div>
+        <div class="tag"><span class="hole"></span><span class="t">29:49</span><span class="l">Auto-off · locked with PIN</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Connect from a computer or phone</h3>
+      <div class="addr">
+        <div><div class="ip">192.0.2.112:5566</div><div class="cmd">adb connect 192.0.2.112:5566</div>
+          <div class="btns"><span class="btn">Copy</span><span class="btn">Refresh</span></div></div>
+        <div class="qr">QR</div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Settings</h3>
+      <div class="row"><div><div class="n">Auto-off after</div></div>
+        <div class="seg"><span>15</span><span class="on">30 min</span><span>60</span><span>Never</span></div></div>
+      <div class="row"><div><div class="n">Keep ADB on after reboot?</div><div class="h">persist.adb.tcp.port = 5555</div></div><div class="sw"></div></div>
+      <div class="row"><div><div class="n">Turn off when leaving gear P</div></div><span class="soon">Coming soon</span></div>
+      <div class="row"><div><div class="n">PIN</div><div class="h">Used only when turning on</div></div><span class="btn">Change PIN</span></div>
+    </div>
+    <div class="card trace">
+      <h3 style="margin-bottom:0">Today</h3>
+      <div class="line"><span class="seg-live" style="left:30%;width:18%"></span><span class="seg-live" style="left:72%;width:28%"></span></div>
+      <div class="ticks"><span>08:00</span><span>12:00</span><span>16:00</span><span>20:00</span></div>
+      <div class="evs"><div><b>20:04</b>On · via GMW · checked</div><div><b>14:30</b>Off · timed out after 30 min</div><div><b>12:00</b>On · manual</div></div>
+    </div>
+  </div>
+  <div class="rail">
+    <div class="nav on"><em>1</em>ADB</div>
+    <div class="nav"><em>2</em>Car status</div>
+    <div class="nav"><em>3</em>Signals</div>
+    <div class="nav"><em>4</em>Tools<span class="s">Coming soon</span></div>
+    <div class="nav"><em>5</em>Risky commands<span class="s">Locked</span></div>
+    <div class="nav"><em>6</em>Remote<span class="s">Coming soon</span></div>
+  </div>
+</div></div>
+<script>
+  function fit(){const s=Math.min(1,innerWidth/1280);const f=document.getElementById('fit');f.style.transform='scale('+s+')';document.body.style.height=(800*s)+'px';}
+  addEventListener('resize',fit);fit();
+</script>
+</body></html>

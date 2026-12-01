@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><title>Mock D: Status-first</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI","Noto Sans Thai",system-ui,sans-serif;background:#0f1218;color:#e7ecf2}
+  .screen{width:100vw;height:100vh;display:flex;flex-direction:column;padding:18px 24px;gap:16px}
+  @media (max-width:820px){ .body{grid-template-columns:1fr} .strip{flex-wrap:wrap} }
+  .head{display:flex;align-items:center;gap:12px}
+  .head h1{font-size:17px;margin:0;font-weight:600}
+  .head .sp{flex:1}
+  .light{width:12px;height:12px;border-radius:50%;background:#3ddc84;box-shadow:0 0 12px #3ddc84}
+  .light.off{background:#ff6b6b;box-shadow:0 0 12px #ff6b6b}
+  .strip{display:flex;gap:10px}
+  .seg{flex:1;background:#171c24;border-radius:12px;padding:12px 14px;border-left:4px solid #3ddc84}
+  .seg.warn{border-left-color:#f5b942}
+  .seg.grey{border-left-color:#4a5563}
+  .seg .k{font-size:12px;color:#8a95a3}
+  .seg .v{font-size:19px;font-weight:600;margin-top:4px}
+  .body{flex:1;display:grid;grid-template-columns:260px 1fr;gap:16px;min-height:0}
+  .side{background:#171c24;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
+  .side .on{font-size:15px;font-weight:600;color:#3ddc84}
+  .side .ip{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+  .side .small{font-size:12px;color:#8a95a3}
+  .side .btn{margin-top:auto;padding:12px;border-radius:10px;background:#2a323d;text-align:center;font-size:14px}
+  .side .btn.red{background:#3a1f22;color:#ff9a9a}
+  .main{display:flex;flex-direction:column;gap:12px}
+  .rule{background:#171c24;border-radius:14px;padding:14px 16px;display:flex;align-items:center;gap:14px}
+  .rule .t{flex:1}
+  .rule .t b{display:block;font-size:15px;font-weight:600}
+  .rule .t span{font-size:12px;color:#8a95a3}
+  .sw{width:46px;height:26px;border-radius:999px;background:#3a4350;position:relative}
+  .sw::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#e7ecf2}
+  .sw.on{background:#3ddc84} .sw.on::after{left:23px}
+  .sel{font-size:13px;padding:7px 12px;border-radius:8px;background:#2a323d}
+  .hist{background:#171c24;border-radius:14px;padding:14px 16px;flex:1;font-size:13px;color:#a9b4c0;line-height:2}
+  .hist b{color:#e7ecf2;font-weight:500}
+</style></head><body>
+<div class="screen">
+  <div class="head">
+    <span class="light"></span><h1>ADB wireless is on</h1>
+    <span class="sp"></span><span style="font-size:12px;color:#8a95a3">EX5 Dev Tool · Sample</span>
+  </div>
+  <div class="strip">
+    <div class="seg"><div class="k">Status</div><div class="v">On</div></div>
+    <div class="seg warn"><div class="k">Auto-off in</div><div class="v">24:10</div></div>
+    <div class="seg"><div class="k">Shell permissions</div><div class="v">root</div></div>
+    <div class="seg grey"><div class="k">Gear</div><div class="v">P</div></div>
+    <div class="seg grey"><div class="k">Network</div><div class="v">No internet</div></div>
+  </div>
+  <div class="body">
+    <div class="side">
+      <div class="on">Ready to connect</div>
+      <div class="ip">192.0.2.112<br>:5566</div>
+      <div class="small">Command on PC</div>
+      <div class="small" style="color:#e7ecf2">adb connect 192.0.2.112:5566</div>
+      <div class="btn">Copy</div>
+      <div class="btn">Show QR</div>
+      <div class="btn red">Turn ADB off now</div>
+    </div>
+    <div class="main">
+      <div class="rule"><div class="t"><b>Turn ADB on over Wi-Fi</b><span>Turn it off after use; anyone on the same Wi-Fi can connect</span></div><div class="sw on"></div></div>
+      <div class="rule"><div class="t"><b>Auto-off when leaving gear P</b><span>Read from VHAL</span></div><div class="sw on"></div></div>
+      <div class="rule"><div class="t"><b>Auto-off after the timer</b><span>Turns off as soon as time runs out</span></div><div class="sel">30 min ▾</div></div>
+      <div class="rule"><div class="t"><b>Keep ADB on after reboot?</b><span>Saves persist.adb.tcp.port</span></div><div class="sw on"></div></div>
+      <div class="hist"><b>History</b><br>18:52 On · via GMW<br>18:20 Off · timed out after 30 min<br>17:10 On · manual</div>
+    </div>
+  </div>
+</div></body></html>
