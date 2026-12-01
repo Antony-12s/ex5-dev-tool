@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Remote D · status first</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:800px;overflow:hidden;background:#131312;color:#ecebe5;font-family:"Segoe UI",system-ui,sans-serif}
+.app{display:flex;height:800px}
+.main{flex:1;padding:22px 24px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.rail{width:250px;background:#1b1b19;border-left:1px solid #2c2c28;padding:18px 14px;display:flex;flex-direction:column}
+.brand{font-weight:600;font-size:18px;margin:4px 8px 18px}
+.nav{padding:11px 14px;border-radius:10px;color:#aeaba1;font-size:15px;margin-bottom:2px}
+.nav.on{background:#262622;color:#ecebe5;border:1px solid #2c2c28}
+.foot{margin-top:auto;color:#aeaba1;font-size:12px;padding:8px}
+.cap{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#aeaba1}
+.card{background:#1b1b19;border:1px solid #2c2c28;border-radius:16px;padding:20px}
+.mono{font-family:Consolas,"Courier New",monospace}
+.muted{color:#aeaba1}
+.btn{display:inline-block;padding:12px 18px;border-radius:12px;font-size:15px;border:1px solid #2c2c28;background:#262622;color:#ecebe5}
+.btn.acc{background:#ff7a1a;border-color:#ff7a1a;color:#131312;font-weight:600}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff7a1a;margin-right:8px}
+.bar{height:6px;background:#2c2c28;border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:#ff7a1a}
+.sw{width:46px;height:26px;border-radius:13px;background:#2c2c28;position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#aeaba1}
+.sw.on{background:#ff7a1a}.sw.on::after{left:23px;background:#131312}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.perm{padding:16px 0;border-bottom:1px solid #2c2c28}
+.perm:last-child{border-bottom:0}
+.pname{font-size:17px;font-weight:600}
+.pdesc{font-size:13px;color:#aeaba1;margin-top:4px}
+.note{font-size:12px;color:#aeaba1;margin-top:12px}
+
+.band{display:flex;align-items:center;justify-content:space-between;background:#1b1b19;border:1px solid #2c2c28;border-radius:16px;padding:16px 22px}
+.cols{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;flex:1}
+.big{font-size:88px;font-weight:600;letter-spacing:.06em;text-align:center;margin:16px 0 4px}
+.seg{display:flex;gap:8px}
+.seg span{flex:1;text-align:center;padding:12px;border-radius:10px;border:1px solid #2c2c28;background:#131312;color:#aeaba1;font-size:15px}
+.seg span.on{background:#ff7a1a;border-color:#ff7a1a;color:#131312;font-weight:600}
+</style></head><body><div class="app"><main class="main"><div class="band">
+ <div><span class="dot"></span><span style="font-size:20px;font-weight:600">Remote on</span><span class="muted" style="margin-left:12px">30 min left</span></div>
+ <div class="mono" style="font-size:22px">ABCD-2345</div>
+</div>
+<div class="cols">
+<section class="card" style="display:flex;flex-direction:column">
+ <div class="cap" style="text-align:center">Code · valid 45 s</div>
+ <div class="big mono">482 915</div>
+ <div class="bar" style="margin:10px 0"><i style="width:68%"></i></div>
+ <div class="muted" style="text-align:center;font-size:13px">Expires in 31 s, then a new code appears</div>
+ <div style="margin-top:auto;display:flex;gap:12px"><span class="btn acc" style="flex:1;text-align:center">Stop</span><span class="btn" style="flex:1;text-align:center">Pair PC</span></div>
+</section>
+<section class="card">
+ <div class="cap">Session permissions</div>
+ <div class="perm"><div class="pname">Shell <span class="muted" style="font-weight:400;font-size:13px">· root on this car</span></div>
+  <div class="seg" style="margin-top:10px"><span class="on">On</span><span>Off</span></div></div>
+ <div class="perm"><div class="pname">Files</div>
+  <div class="seg" style="margin-top:10px"><span>On</span><span class="on">Off</span></div></div>
+ <div class="perm"><div class="pname">Install APK <span class="muted" style="font-weight:400;font-size:13px">· needs Files</span></div>
+  <div class="seg" style="margin-top:10px"><span>On</span><span class="on">Off</span></div></div>
+ <div class="note">Applies to the next connection. Files and Install need the PIN.</div>
+</section></div></main><aside class="rail"><div class="brand">EX5 Dev Tool</div>
+<div class="nav">ADB</div><div class="nav">Car status</div><div class="nav">Signals</div><div class="nav">Permissions</div>
+<div class="nav">Files</div><div class="nav">Install APK</div><div class="nav on">Remote</div><div class="nav">Risky actions · Locked</div>
+<div class="foot">Offline · sends no data out<br>v0.1</div></aside></div></body></html>

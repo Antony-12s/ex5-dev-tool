@@ -8,22 +8,27 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Callable;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
-/** Car-side gate: OTP line in, then raw proxy to adb. One connection = one attempt. */
+/** Car-side gate: code line in, then raw proxy to adb. One connection = one attempt. */
 public final class RemoteGate {
     static final int MAX_FAILS = 5;
     static final long LOCKOUT_MS = 10 * 60 * 1000L;
 
-    private final byte[] key;
+    private final RemoteCode code;
+    private final Supplier<RemoteFilter.Permissions> perms;
+    private volatile String lastDenied;
     private final LongSupplier clock;
     private final Callable<Socket> adb;
     private int fails = 0;
     private long lockedUntil = 0;
-    private long lastStep = -1;
-    private boolean active = false;
+    private Socket curClient, curAdb;
+    private long gen = 0;
 
-    public RemoteGate(byte[] key, LongSupplier clockMs, Callable<Socket> adbConnector) {
-        this.key = key;
+    public RemoteGate(RemoteCode code, LongSupplier clockMs, Callable<Socket> adbConnector,
+                      Supplier<RemoteFilter.Permissions> permissions) {
+        this.code = code;
+        this.perms = permissions;
         this.clock = clockMs;
         this.adb = adbConnector;
     }
@@ -73,12 +78,12 @@ public final class RemoteGate {
         }
     }
 
-    /** Result: "LOCKED", "NO", "BUSY" or "GO" (code ok, session slot taken). */
+    /** Result: "LOCKED", "NO" or "GO" (code ok; a new session replaces the old one). */
     private synchronized String check(String line) {
         long now = clock.getAsLong();
         if (now < lockedUntil) return "LOCKED";
-        long step = line == null ? -1 : RemoteTotp.matchStep(key, line, now, lastStep);
-        if (step < 0) {
+        boolean ok = code.consume(line, now);
+        if (!ok) {
             if (++fails >= MAX_FAILS) {
                 lockedUntil = now + LOCKOUT_MS;
                 fails = 0;
@@ -86,18 +91,31 @@ public final class RemoteGate {
             return "NO";
         }
         fails = 0;
-        if (active) return "BUSY";
-        lastStep = step;
-        active = true;
         return "GO";
     }
 
-    private synchronized void release() {
-        active = false;
+    /** Reason the last session was cut by the filter (never contains secrets), or null. */
+    public String lastDenied() { return lastDenied; }
+
+    /** A valid code takes over: a dead PC leaves no FIN, so the old session would hold the slot. */
+    private synchronized long takeOver(Socket client) {
+        close(curClient);
+        close(curAdb);
+        curClient = client;
+        curAdb = null;
+        return ++gen;
+    }
+
+    private synchronized void setAdb(long mine, Socket a) {
+        if (gen == mine) curAdb = a; else close(a);
+    }
+
+    private synchronized void release(long mine) {
+        if (gen == mine) { curClient = null; curAdb = null; }
     }
 
     public void handle(Socket client) {
-        boolean slot = false;
+        long mine = -1;
         Socket a = null;
         try {
             String line = readLine(client);
@@ -106,20 +124,22 @@ public final class RemoteGate {
                 reply(client, r);
                 return;
             }
-            slot = true;
+            mine = takeOver(client);
             try {
                 a = adb.call();
             } catch (Exception e) {
                 a = null;
             }
+            if (a != null) setAdb(mine, a);
             if (a == null) {
                 reply(client, "OFF");
                 return;
             }
             client.setSoTimeout(0);
+            final RemoteFilter.Permissions p = perms.get();
             reply(client, "OK");
             final Socket fa = a;
-            Thread t = new Thread(() -> pipe(client, fa), "remote-gate-up");
+            Thread t = new Thread(() -> filtered(client, fa, p), "remote-gate-up");
             t.setDaemon(true);
             t.start();
             pipe(fa, client);
@@ -127,7 +147,18 @@ public final class RemoteGate {
         } finally {
             close(client);
             if (a != null) close(a);
-            if (slot) release();
+            if (mine >= 0) release(mine);
+        }
+    }
+
+    private void filtered(Socket from, Socket to, RemoteFilter.Permissions p) {
+        try {
+            String why = RemoteFilter.pump(from.getInputStream(), to.getOutputStream(), p);
+            if (why != null) lastDenied = why;
+        } catch (Exception ignored) {
+        } finally {
+            close(from);
+            close(to);
         }
     }
 

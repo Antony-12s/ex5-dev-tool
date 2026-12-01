@@ -10,7 +10,7 @@ OUT=out; rm -rf "$OUT"; mkdir -p "$OUT/classes" "$OUT/gen"
 
 # JVM tests on pure logic first
 PURE=app/src/main/java/com/ex5/devtool
-javac -encoding UTF-8 -d "$OUT/test" $PURE/WirelessAdb.java $PURE/GmwClient.java $PURE/NetInfo.java $PURE/PinStore.java $PURE/AutoOff.java $PURE/VhalCodec.java $PURE/SysFormat.java $PURE/VhalNames.java $PURE/SignalStore.java $PURE/SignalCsv.java $PURE/MiniJson.java $PURE/ApvpConfig.java $PURE/ApvpCodec.java $PURE/PermSummary.java $PURE/PermCommand.java $PURE/FileOps.java $PURE/ApkInstall.java $PURE/WebShare.java $PURE/VhalStream.java $PURE/ApvpStream.java $PURE/Watchdog.java $PURE/AdbMonitor.java $PURE/RemoteTotp.java $PURE/RemoteIdentity.java $PURE/RemoteGate.java test/WirelessAdbTest.java test/GmwClientTest.java test/PinStoreTest.java test/LiveLogicTest.java test/SignalLogicTest.java test/ApvpLogicTest.java test/ApvpStreamTest.java test/PermCommandTest.java test/FileShareTest.java test/WatchdogTest.java test/AdbMonitorTest.java test/RemoteTotpTest.java test/RemoteIdentityTest.java test/RemoteGateTest.java
+javac -encoding UTF-8 -d "$OUT/test" $PURE/WirelessAdb.java $PURE/GmwClient.java $PURE/NetInfo.java $PURE/PinStore.java $PURE/AutoOff.java $PURE/VhalCodec.java $PURE/SysFormat.java $PURE/VhalNames.java $PURE/SignalStore.java $PURE/SignalCsv.java $PURE/MiniJson.java $PURE/ApvpConfig.java $PURE/ApvpCodec.java $PURE/PermSummary.java $PURE/PermCommand.java $PURE/FileOps.java $PURE/ApkInstall.java $PURE/WebShare.java $PURE/VhalStream.java $PURE/ApvpStream.java $PURE/Watchdog.java $PURE/AdbMonitor.java $PURE/RemoteCode.java $PURE/RemoteFilter.java $PURE/RemoteIdentity.java $PURE/RemoteGate.java test/WirelessAdbTest.java test/GmwClientTest.java test/PinStoreTest.java test/LiveLogicTest.java test/SignalLogicTest.java test/ApvpLogicTest.java test/ApvpStreamTest.java test/PermCommandTest.java test/FileShareTest.java test/WatchdogTest.java test/AdbMonitorTest.java test/RemoteCodeTest.java test/RemoteFilterTest.java test/RemoteIdentityTest.java test/RemoteGateTest.java
 java -cp "$OUT/test" com.ex5.devtool.WirelessAdbTest
 java -cp "$OUT/test" com.ex5.devtool.GmwClientTest
 java -cp "$OUT/test" com.ex5.devtool.PinStoreTest
@@ -22,7 +22,8 @@ java -cp "$OUT/test" com.ex5.devtool.PermCommandTest
 java -cp "$OUT/test" com.ex5.devtool.FileShareTest
 java -cp "$OUT/test" com.ex5.devtool.WatchdogTest
 java -cp "$OUT/test" com.ex5.devtool.AdbMonitorTest
-java -cp "$OUT/test" com.ex5.devtool.RemoteTotpTest
+java -cp "$OUT/test" com.ex5.devtool.RemoteCodeTest
+java -cp "$OUT/test" com.ex5.devtool.RemoteFilterTest
 java -cp "$OUT/test" com.ex5.devtool.RemoteIdentityTest
 java -cp "$OUT/test" com.ex5.devtool.RemoteGateTest
 

@@ -1,0 +1,54 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Remote C · list</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:800px;overflow:hidden;background:#131312;color:#ecebe5;font-family:"Segoe UI",system-ui,sans-serif}
+.app{display:flex;height:800px}
+.main{flex:1;padding:22px 24px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.rail{width:250px;background:#1b1b19;border-left:1px solid #2c2c28;padding:18px 14px;display:flex;flex-direction:column}
+.brand{font-weight:600;font-size:18px;margin:4px 8px 18px}
+.nav{padding:11px 14px;border-radius:10px;color:#aeaba1;font-size:15px;margin-bottom:2px}
+.nav.on{background:#262622;color:#ecebe5;border:1px solid #2c2c28}
+.foot{margin-top:auto;color:#aeaba1;font-size:12px;padding:8px}
+.cap{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#aeaba1}
+.card{background:#1b1b19;border:1px solid #2c2c28;border-radius:16px;padding:20px}
+.mono{font-family:Consolas,"Courier New",monospace}
+.muted{color:#aeaba1}
+.btn{display:inline-block;padding:12px 18px;border-radius:12px;font-size:15px;border:1px solid #2c2c28;background:#262622;color:#ecebe5}
+.btn.acc{background:#ff7a1a;border-color:#ff7a1a;color:#131312;font-weight:600}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff7a1a;margin-right:8px}
+.bar{height:6px;background:#2c2c28;border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:#ff7a1a}
+.sw{width:46px;height:26px;border-radius:13px;background:#2c2c28;position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#aeaba1}
+.sw.on{background:#ff7a1a}.sw.on::after{left:23px;background:#131312}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.perm{padding:16px 0;border-bottom:1px solid #2c2c28}
+.perm:last-child{border-bottom:0}
+.pname{font-size:17px;font-weight:600}
+.pdesc{font-size:13px;color:#aeaba1;margin-top:4px}
+.note{font-size:12px;color:#aeaba1;margin-top:12px}
+
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:36px;flex:1}
+.kv{display:flex;justify-content:space-between;align-items:baseline;padding:14px 0;border-bottom:1px solid #2c2c28}
+.kv b{font-weight:500;color:#aeaba1;font-size:14px}
+.kv span{font-size:20px}
+.hdr{font-size:26px;font-weight:600;margin-bottom:6px}
+</style></head><body><div class="app"><main class="main"><div class="cols">
+<section>
+ <div class="hdr">Remote</div><div class="muted" style="margin-bottom:14px">On · stops in 30 min</div>
+ <div class="kv"><b>Device ID</b><span class="mono">ABCD-2345</span></div>
+ <div class="kv"><b>Code</b><span class="mono" style="font-size:44px;font-weight:600;letter-spacing:.08em">482 915</span></div>
+ <div class="kv"><b>Expires</b><span class="mono">31 s</span></div>
+ <div class="kv"><b>Pairing</b><span>QR only, PIN required</span></div>
+ <div style="margin-top:22px;display:flex;gap:12px"><span class="btn acc">Stop</span><span class="btn">Pair PC</span></div>
+</section>
+<section>
+ <div class="hdr">Permissions</div><div class="muted" style="margin-bottom:14px">For the next connection</div>
+ <div class="kv"><b>Shell · root on this car</b><span class="sw on"></span></div>
+ <div class="kv"><b>Files · adb push / pull</b><span class="sw"></span></div>
+ <div class="kv"><b>Install APK · needs Files</b><span class="sw"></span></div>
+ <div class="note">Files and Install need the PIN to turn on.</div>
+</section></div></main><aside class="rail"><div class="brand">EX5 Dev Tool</div>
+<div class="nav">ADB</div><div class="nav">Car status</div><div class="nav">Signals</div><div class="nav">Permissions</div>
+<div class="nav">Files</div><div class="nav">Install APK</div><div class="nav on">Remote</div><div class="nav">Risky actions · Locked</div>
+<div class="foot">Offline · sends no data out<br>v0.1</div></aside></div></body></html>

@@ -558,7 +558,7 @@ public class MainActivity extends Activity {
         filesPage.setVisibility(page == 4 ? View.VISIBLE : View.GONE);
         apkPage.setVisibility(page == 5 ? View.VISIBLE : View.GONE);
         remotePage.setVisibility(page == 6 ? View.VISIBLE : View.GONE);
-        if (page != 6) { remoteAddr.setText(""); remoteQr.setImageDrawable(null); } else paintRemote();
+        if (page != 6) { dismissPair(); remoteCodeText.setText(""); remoteIdText.setText(""); } else paintRemote();
         if (page == 4) openFilesPage();
         if (page == 5) scanApks();
         for (int i = 0; i < navs.length; i++) styleNav(navs[i], i == page);
@@ -1199,52 +1199,132 @@ public class MainActivity extends Activity {
         });
     }
 
-    // ---- Remote (tailcat tunnel + TOTP gate) ----------------------------------------------
+    // ---- Remote (tailcat tunnel + car-screen code gate) -------------------------------------
 
     private static final long REMOTE_MS = 30 * 60 * 1000L;
+    private static final long PAIR_MS = 60 * 1000L;
     private RemoteHost remoteHost;
+    private RemoteCode remoteCode;
     private long remoteEnd;
-    private TextView remoteStatus, remoteIdText, remoteAddr, remoteMsg, remoteStart;
-    private ImageView remoteQr;
+    private TextView remoteStatus, remoteIdText, remoteCodeText, remoteLeft, remoteMsg, remoteStart, remotePair;
+    private View remoteDot;
+    private RingView remoteRing;
+    private SwitchView permShell, permFiles, permInstall;
+    private Dialog pairDialog;
+    private final Runnable pairClose = this::dismissPair;
+
+    private LinearLayout permRow(String title, String hint, SwitchView sw, String key, boolean risky) {
+        LinearLayout line = row();
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setPadding(0, dp(18), 0, dp(18));
+        LinearLayout text = column();
+        text.addView(label(title, 17, TEXT, true));
+        TextView d = label(hint, 13, MUTED, false);
+        d.setPadding(0, dp(4), 0, 0);
+        text.addView(d);
+        line.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
+        sw.accent = true;
+        sw.setChecked(remotePerms().getBoolean(key, key.equals("shell")));
+        sw.setOnClickListener(v -> {
+            final boolean want = !sw.isChecked();
+            if (want && risky) {
+                confirm("Allow " + title + " for remote sessions?", hint + "\nApplies to the next connection.",
+                        () -> requirePin(() -> setRemotePerm(sw, key, true)));
+            } else setRemotePerm(sw, key, want);
+        });
+        line.addView(sw, new LinearLayout.LayoutParams(dp(46), dp(26)));
+        return line;
+    }
+
+    private android.content.SharedPreferences remotePerms() {
+        return getSharedPreferences("remote", MODE_PRIVATE);
+    }
+
+    private void setRemotePerm(SwitchView sw, String key, boolean on) {
+        remotePerms().edit().putBoolean(key, on).apply();
+        sw.setChecked(on);
+    }
+
+    private RemoteFilter.Permissions currentPerms() {
+        android.content.SharedPreferences sp = remotePerms();
+        return new RemoteFilter.Permissions(sp.getBoolean("shell", true), sp.getBoolean("files", false), sp.getBoolean("install", false));
+    }
+
+    private static final String REMOTE_HINT = "A new code appears after expiry or first use";
 
     private void buildRemotePage(LinearLayout main) {
+        LinearLayout cols = row();
         LinearLayout c = card("Remote access");
-        remoteStatus = label("Off", 16, TEXT, true);
-        c.addView(remoteStatus);
-        remoteIdText = label("", 40, TEXT, true);
-        remoteIdText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        remoteIdText.setPadding(0, dp(10), 0, dp(10));
-        c.addView(remoteIdText);
-        remoteAddr = label("", 13, MUTED, false);
-        remoteAddr.setTypeface(Typeface.MONOSPACE);
-        remoteAddr.setTextIsSelectable(true);
-        c.addView(remoteAddr);
-        remoteQr = new ImageView(this);
-        remoteQr.setBackground(rounded(Color.WHITE, Color.WHITE, 10));
-        remoteQr.setPadding(dp(8), dp(8), dp(8), dp(8));
-        c.addView(remoteQr, new LinearLayout.LayoutParams(dp(200), dp(200)));
-        remoteQr.setVisibility(View.GONE);
-        remoteMsg = label("Needs car ADB on and the PIN. Stops by itself after 30 min.", 13, MUTED, false);
-        remoteMsg.setPadding(0, dp(10), 0, dp(10));
-        c.addView(remoteMsg);
+        c.removeViewAt(0);
+        LinearLayout head = row();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(cap("REMOTE ACCESS"), new LinearLayout.LayoutParams(0, -2, 1f));
+        remoteDot = new View(this);
+        remoteDot.setBackground(rounded(ACCENT, ACCENT, 5));
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(9), dp(9));
+        dl.rightMargin = dp(8);
+        head.addView(remoteDot, dl);
+        remoteStatus = label("Off", 13, MUTED, false);
+        head.addView(remoteStatus);
+        c.addView(head);
+        FrameLayout ringBox = new FrameLayout(this);
+        remoteRing = new RingView(this);
+        ringBox.addView(remoteRing, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout inner = column();
+        inner.setGravity(Gravity.CENTER);
+        inner.addView(cap("CODE · 45 S"));
+        remoteCodeText = label("", 38, TEXT, true);
+        remoteCodeText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        remoteCodeText.setLetterSpacing(0.04f);
+        remoteCodeText.setPadding(0, dp(6), 0, 0);
+        inner.addView(remoteCodeText);
+        remoteLeft = label("", 13, MUTED, false);
+        remoteLeft.setPadding(0, dp(6), 0, 0);
+        inner.addView(remoteLeft);
+        ringBox.addView(inner, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(dp(250), dp(250));
+        rl.gravity = Gravity.CENTER_HORIZONTAL;
+        rl.topMargin = dp(14);
+        c.addView(ringBox, rl);
+        remoteIdText = label("", 20, MUTED, false);
+        remoteIdText.setTypeface(Typeface.MONOSPACE);
+        remoteIdText.setGravity(Gravity.CENTER);
+        remoteIdText.setPadding(0, dp(16), 0, 0);
+        c.addView(remoteIdText, new LinearLayout.LayoutParams(-1, -2));
+        remoteMsg = label(REMOTE_HINT, 12, MUTED, false);
+        remoteMsg.setGravity(Gravity.CENTER);
+        remoteMsg.setPadding(0, dp(6), 0, 0);
+        c.addView(remoteMsg, new LinearLayout.LayoutParams(-1, -2));
+        c.addView(spacer(), new LinearLayout.LayoutParams(0, 0, 1f));
         LinearLayout buttons = row();
         remoteStart = button("Start", true);
         remoteStart.setOnClickListener(v -> {
             if (remoteHost != null) stopRemote(true); else requirePin(this::startRemote);
         });
-        buttons.addView(remoteStart);
-        TextView enroll = button("Show authenticator QR", false);
-        enroll.setOnClickListener(v -> requirePin(this::showEnrollQr));
-        buttons.addView(enroll, marginLeft(10));
+        buttons.addView(remoteStart, new LinearLayout.LayoutParams(0, -2, 1f));
+        remotePair = button("Pair PC", false);
+        remotePair.setOnClickListener(v -> {
+            if (remoteHost == null) { remoteMsg.setText("Start remote access first"); return; }
+            requirePin(this::showPairQr);
+        });
+        buttons.addView(remotePair, withMarginLeft(0, -2, 1f, 12));
         c.addView(buttons);
-        main.addView(c, new LinearLayout.LayoutParams(-1, -2));
-    }
+        cols.addView(c, new LinearLayout.LayoutParams(0, -1, 1.2f));
 
-    private String remoteSecret() {
-        android.content.SharedPreferences sp = getSharedPreferences("remote", MODE_PRIVATE);
-        String s = sp.getString("secret", null);
-        if (s == null) { s = RemoteHost.newSecret(); sp.edit().putString("secret", s).apply(); }
-        return s;
+        LinearLayout p = card("Session permissions");
+        permShell = new SwitchView(this);
+        permFiles = new SwitchView(this);
+        permInstall = new SwitchView(this);
+        p.addView(permRow("Shell", "adb shell · root on this car", permShell, "shell", false));
+        p.addView(divider());
+        p.addView(permRow("Files", "adb push / pull (sync)", permFiles, "files", true));
+        p.addView(divider());
+        p.addView(permRow("Install APK", "adb install · also needs Files", permInstall, "install", true));
+        TextView note = label("Changes apply to the next connection. Turning Files or Install on asks for the PIN.", 12, MUTED, false);
+        note.setPadding(0, dp(12), 0, 0);
+        p.addView(note);
+        cols.addView(p, withMarginLeft(0, -1, 1f, 16));
+        main.addView(cols, new LinearLayout.LayoutParams(-1, 0, 1f));
     }
 
     private void startRemote() {
@@ -1254,15 +1334,17 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             String err = null;
             RemoteHost h = new RemoteHost(getApplicationInfo().nativeLibraryDir + "/libtailcat.so", getFilesDir());
+            RemoteCode rc = new RemoteCode();
             if (!RemoteHost.adbUp()) err = "Turn car ADB on first";
-            else try { h.start(remoteSecret()); } catch (Exception e) { err = "Remote failed: " + e.getMessage(); }
+            else try { h.start(rc, this::currentPerms); } catch (Exception e) { err = "Remote failed: " + e.getMessage(); }
             final String fe = err;
             runOnUiThread(() -> {
                 busy = false;
                 if (fe != null) { remoteMsg.setText(fe); return; }
                 remoteHost = h;
+                remoteCode = rc;
                 remoteEnd = System.currentTimeMillis() + REMOTE_MS;
-                remoteMsg.setText("On. Stops by itself after 30 min.");
+                remoteMsg.setText(REMOTE_HINT);
                 addHistory("Remote on");
                 paintRemote();
             });
@@ -1273,43 +1355,60 @@ public class MainActivity extends Activity {
         RemoteHost h = remoteHost;
         if (h == null) return;
         remoteHost = null;
+        remoteCode = null;
+        dismissPair();
         new Thread(h::stop).start();
-        if (log) { addHistory("Remote off"); paintRemote(); }
+        if (log) { addHistory("Remote off"); remoteMsg.setText(REMOTE_HINT); paintRemote(); }
     }
 
     private void paintRemote() {
         if (remoteStatus == null) return;
         RemoteHost h = remoteHost;
         if (h != null && System.currentTimeMillis() >= remoteEnd) { stopRemote(true); h = null; }
-        if (h == null || h.address() == null) {
+        if (h == null || h.address() == null || remoteCode == null) {
             remoteStatus.setText("Off");
+            remoteDot.setVisibility(View.GONE);
             remoteIdText.setText("");
-            remoteAddr.setText("");
-            remoteQr.setVisibility(View.GONE);
+            remoteCodeText.setText("");
+            remoteLeft.setText("");
+            remoteRing.setRemaining(0);
             remoteStart.setText("Start");
             return;
         }
-        long min = Math.max(1, (remoteEnd - System.currentTimeMillis() + 59999) / 60000);
-        String id = RemoteIdentity.deviceId(h.address());
-        remoteStatus.setText("On \u00b7 ID " + id + " \u00b7 stops in " + min + " min");
+        long now = System.currentTimeMillis();
+        long min = Math.max(1, (remoteEnd - now + 59999) / 60000);
+        remoteStatus.setText("On \u00b7 " + min + " min");
+        remoteDot.setVisibility(View.VISIBLE);
         remoteStart.setText("Stop");
         if (currentPage != 6) return;
-        remoteIdText.setText(id);
-        if (!h.address().contentEquals(remoteAddr.getText())) {
-            remoteAddr.setText(h.address());
-            try { remoteQr.setImageBitmap(qrBitmap(h.address(), 400)); } catch (WriterException e) { remoteQr.setImageDrawable(null); }
-        }
-        remoteQr.setVisibility(View.VISIBLE);
+        remoteIdText.setText("ID " + RemoteIdentity.deviceId(h.address()));
+        String code = remoteCode.current(now);
+        remoteCodeText.setText(code.substring(0, 3) + " " + code.substring(3));
+        long left = remoteCode.expiresInMs(now);
+        remoteLeft.setText(((left + 999) / 1000) + " s left");
+        remoteRing.setRemaining(left);
     }
 
-    private void showEnrollQr() {
+    private void dismissPair() {
+        ticker.removeCallbacks(pairClose);
+        Dialog d = pairDialog;
+        pairDialog = null;
+        if (d != null) d.dismiss();
+    }
+
+    /** One-time pairing: the tailcat address is shown only as a QR code, for 60 seconds. */
+    private void showPairQr() {
+        RemoteHost h = remoteHost;
+        if (h == null || h.address() == null) return;
         final Bitmap bitmap;
-        try { bitmap = qrBitmap(RemoteHost.otpauth(remoteSecret()), 720); } catch (WriterException e) { remoteMsg.setText("QR failed"); return; }
+        try { bitmap = qrBitmap(h.address(), 720); } catch (WriterException e) { remoteMsg.setText("QR failed"); return; }
+        dismissPair();
         Dialog dialog = new Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
         LinearLayout box = column();
         box.setGravity(Gravity.CENTER_HORIZONTAL);
         box.setPadding(dp(24), dp(20), dp(24), dp(20));
-        box.addView(label("Scan with an authenticator app", 18, TEXT, true));
+        box.addView(label("Scan with the PC pairing tool", 18, TEXT, true));
+        box.addView(label("Closes by itself after 60 seconds", 12, MUTED, false));
         ImageView image = new ImageView(this);
         image.setImageBitmap(bitmap);
         image.setBackgroundColor(Color.WHITE);
@@ -1318,11 +1417,14 @@ public class MainActivity extends Activity {
         ip.topMargin = dp(14);
         box.addView(image, ip);
         TextView close = button("Close", true);
-        close.setOnClickListener(v -> dialog.dismiss());
+        close.setOnClickListener(v -> dismissPair());
         box.addView(close);
         dialog.setContentView(box, new ViewGroup.LayoutParams(dp(520), -2));
         dialog.getWindow().setBackgroundDrawable(rounded(PANEL, LINE, 14));
+        dialog.setOnDismissListener(d -> { image.setImageDrawable(null); ticker.removeCallbacks(pairClose); });
+        pairDialog = dialog;
         dialog.show();
+        ticker.postDelayed(pairClose, PAIR_MS);
     }
 
     // ---- Wi-Fi share ---------------------------------------------------------------------
@@ -2808,10 +2910,40 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Ring countdown: dim track plus an accent arc that shrinks with the remaining code life. */
+    final class RingView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private long remaining;
+
+        RingView(Context context) {
+            super(context);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(12));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+        }
+
+        void setRemaining(long ms) {
+            if (ms != remaining) { remaining = ms; invalidate(); }
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            float pad = dp(12) / 2f + 1;
+            RectF r = new RectF(pad, pad, getWidth() - pad, getHeight() - pad);
+            paint.setColor(LINE);
+            canvas.drawOval(r, paint);
+            float sweep = RemoteCode.sweepDegrees(remaining);
+            if (sweep > 0) {
+                paint.setColor(ACCENT);
+                canvas.drawArc(r, -90, sweep, false, paint);
+            }
+        }
+    }
+
     /** iOS-style switch drawn by hand, same look as the mockup. */
     static final class SwitchView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private boolean checked;
+        boolean accent;
 
         SwitchView(Context context) { super(context); }
 
@@ -2822,9 +2954,9 @@ public class MainActivity extends Activity {
 
         @Override protected void onDraw(Canvas canvas) {
             float w = getWidth(), h = getHeight();
-            paint.setColor(checked ? OK : LINE);
+            paint.setColor(checked ? (accent ? ACCENT : OK) : LINE);
             canvas.drawRoundRect(new RectF(0, 0, w, h), h / 2, h / 2, paint);
-            paint.setColor(TEXT);
+            paint.setColor(accent ? (checked ? Color.parseColor("#131312") : MUTED) : TEXT);
             float r = h / 2 - h * 0.1f;
             float cx = checked ? w - h / 2 : h / 2;
             canvas.drawCircle(cx, h / 2, r, paint);

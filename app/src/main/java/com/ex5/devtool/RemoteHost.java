@@ -7,11 +7,11 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.security.SecureRandom;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Runs the tailcat serve process and the TOTP gate. Never logs the address. */
+/** Runs the tailcat serve process and the code gate. Never logs the address. */
 public final class RemoteHost {
     public static final int PORT = 47001;
     private final String bin;
@@ -21,17 +21,6 @@ public final class RemoteHost {
     private volatile String address;
 
     public RemoteHost(String bin, File home) { this.bin = bin; this.home = home; }
-
-    public static String newSecret() {
-        byte[] k = new byte[20];
-        new SecureRandom().nextBytes(k);
-        return RemoteTotp.base32Encode(k);
-    }
-
-    public static String otpauth(String secret) {
-        return "otpauth://totp/EX5%20Dev%20Tool?secret=" + secret
-                + "&issuer=EX5%20Dev%20Tool&algorithm=SHA1&digits=6&period=30";
-    }
 
     public static boolean adbUp() {
         try (Socket s = new Socket()) {
@@ -64,17 +53,17 @@ public final class RemoteHost {
     }
 
     /** Blocking: call off the UI thread. Throws if the gate or tailcat cannot start. */
-    public synchronized void start(String secretBase32) throws Exception {
+    public synchronized void start(RemoteCode code, Supplier<RemoteFilter.Permissions> perms) throws Exception {
         if (proc != null) return;
         new File(home, "config").mkdirs();
         if (!run("genkey", "--list").contains("ex5")) run("genkey", "--key=ex5");
         server = new ServerSocket(PORT, 50, InetAddress.getByName("127.0.0.1"));
         final ServerSocket srv = server;
-        final RemoteGate gate = new RemoteGate(RemoteTotp.base32Decode(secretBase32), System::currentTimeMillis, () -> {
+        final RemoteGate gate = new RemoteGate(code, System::currentTimeMillis, () -> {
             Socket s = new Socket();
             s.connect(new InetSocketAddress("127.0.0.1", 5566), 2000);
             return s;
-        });
+        }, perms);
         new Thread(() -> gate.serve(srv), "remote-serve").start();
         try {
             proc = pb("serve", "--key=ex5", String.valueOf(PORT)).start();
