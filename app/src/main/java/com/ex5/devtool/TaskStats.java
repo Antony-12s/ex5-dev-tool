@@ -10,41 +10,51 @@ import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 /**
- * Pure logic for the Tasks page (Windows 11 Task Manager style). One self-exiting root script (started through GMW
- * while the page is visible) lists app processes every 2 s and measures app data folders once (du). This class builds
- * that script and the force-stop command, parses the reports, does the CPU delta math and groups processes per package
- * and user with filtered totals. No Android APIs.
+ * Pure logic for the Tasks page (Windows 11 Task Manager style). One self-exiting root script (started
+ * through GMW while the page is visible) reads per-uid CPU from /acct every 2 s and writes tasks.txt;
+ * every ~10 s the same script also runs dumpsys activity processes + dumpsys meminfo and writes
+ * tasks_ds.txt for package names and PSS memory. /proc is not used: the car mounts it hidepid=invisible
+ * and GMW (uid 0, no readproc group) cannot see other users' processes there. No Android APIs.
  */
 public final class TaskStats {
-    public static final String REPORT = "tasks.txt";
+    public static final String REPORT    = "tasks.txt";
     public static final String HEARTBEAT = "tasks.hb";
     public static final String DU_REPORT = "tasks_du.txt";
-    public static final long PAGE_BYTES = 4096;
+    public static final String DS_REPORT = "tasks_ds.txt";
+
     /** Heat shading: alpha 0.55 at these values (from the approved mock). */
-    public static final float CPU_FULL = 6.3f;
+    public static final float CPU_FULL   = 6.3f;
     public static final float BYTES_FULL = 340f * 1024 * 1024;
-    public static final float MAX_ALPHA = 0.55f;
+    public static final float MAX_ALPHA  = 0.55f;
 
     private static final Pattern SAFE_DIR = Pattern.compile("/[A-Za-z0-9_./-]+");
-    private static final Pattern PKG = Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+");
+    private static final Pattern PKG      = Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+");
 
     public enum Filter { ALL, USER0, USER11, SYSTEM }
 
     private TaskStats() {}
 
-    /** Script text for an already-checked directory (package-private so the mock check can use a placeholder). */
+    // ---- Script builder ----------------------------------------------------------------
+
+    /**
+     * Script text for an already-checked directory (package-private so the mock check can use a
+     * placeholder). Main loop every 2 s: reads /proc/stat for the cpu total and /acct/uid_* for
+     * per-uid tick counts and pid lists, writes tasks.txt. Every 5th iteration (~10 s): dumps
+     * dumpsys activity processes | grep *APP* and dumpsys meminfo | grep K: into tasks_ds.txt.
+     * du runs once in the background at start.
+     */
     static String script(String dir) {
         return "D=" + dir + ";"
-                + "(du -sk /data/user/*/* >$D/.du.tmp 2>/dev/null;chmod 666 $D/.du.tmp;mv $D/.du.tmp $D/" + DU_REPORT + ") </dev/null >/dev/null 2>&1 &"
-                + "(while [ $(($(date +%s)-$(cat $D/" + HEARTBEAT + " 2>/dev/null||echo 0))) -le 5 ];do "
-                + "ls -ln /proc|awk 'BEGIN{getline t<\"/proc/stat\";print t}"
-                + "$NF~/^[0-9]+$/{p=\"/proc/\"$NF;c=\"\";getline c<(p\"/cmdline\");close(p\"/cmdline\");"
-                + "if($3<10000&&c!~/^[a-z][A-Za-z0-9_]*\\.[A-Za-z0-9_]/)next;"
-                + "s=\"\";getline s<(p\"/stat\");close(p\"/stat\");print \"P|\"$3\"|\"c\"|\"s}' >$D/.tasks.tmp 2>/dev/null;"
-                + "chmod 666 $D/.tasks.tmp;mv $D/.tasks.tmp $D/" + REPORT + ";sleep 2;done) </dev/null >/dev/null 2>&1 &";
+            + "(du -sk /data/user/*/* >$D/.du.tmp 2>/dev/null;chmod 666 $D/.du.tmp;mv $D/.du.tmp $D/" + DU_REPORT + ") </dev/null >/dev/null 2>&1 &"
+            + "(I=0;while [ $(($(date +%s)-$(cat $D/" + HEARTBEAT + " 2>/dev/null||echo 0))) -le 5 ];do"
+            + "{grep '^cpu ' /proc/stat;"
+            + "for u in /acct/uid_*;do awk -v uid=\"${u##*_}\" -v pids=\"$(ls $u/pid_* 2>/dev/null|sed 's|.*/pid_||'|tr '\\n' ,)\" 'NR==1{a=$2}NR==2{print \"U|\"uid\"|\"a\"|\"$2\"|\"pids}' $u/cpuacct.stat 2>/dev/null;done"
+            + "}>$D/.t 2>/dev/null;chmod 666 $D/.t;mv $D/.t $D/" + REPORT + ";"
+            + "I=$((I+1));[ $((I%5)) -eq 0 ]&&{(dumpsys activity processes|grep -F '*APP*';dumpsys meminfo|grep -F 'K:')>$D/.d 2>/dev/null;chmod 666 $D/.d;mv $D/.d $D/" + DS_REPORT + "};"
+            + "sleep 2;done) </dev/null >/dev/null 2>&1 &";
     }
 
-    /** Root command for GMW, or null when the directory is not a plain absolute path. Read-only apart from the reports. */
+    /** Root command for GMW, or null when the directory is not a plain absolute path or over the byte limit. */
     public static String command(String dir) {
         if (dir == null || !SAFE_DIR.matcher(dir).matches() || dir.contains("..")) return null;
         String s = script(dir);
@@ -57,17 +67,43 @@ public final class TaskStats {
         return "am force-stop --user " + user + " " + pkg;
     }
 
+    // ---- Data structures ----------------------------------------------------------------
+
+    /**
+     * One uid entry from /acct/uid_N (one per running uid per sample). pkg is null until
+     * {@link #enrich} fills it in from a Names lookup.
+     */
     public static final class Proc {
-        public int pid, uid, user;
-        public String pkg, process;   // pkg without the ":suffix", process = full name
-        public long ticks, rssBytes;
+        public int uid, user;
+        public String pkg;                                     // set by enrich(); null until then
+        public long ticks;                                     // user+sys clock ticks from cpuacct.stat
+        public final List<Integer> pids = new ArrayList<>();   // from /acct/uid_N/pid_* dirs
     }
 
+    /** Main tick sample (from tasks.txt, written every ~2 s). */
     public static final class Sample {
-        public long totalTicks;
-        public final List<Proc> procs = new ArrayList<>();
+        public long totalTicks;         // aggregate cpu ticks from /proc/stat
+        public final List<Proc> procs = new ArrayList<>();  // one entry per uid
     }
 
+    /**
+     * Package names and PSS memory from dumpsys (from tasks_ds.txt, written every ~10 s).
+     * Update taskNames on the UI thread when a newer file arrives, then call enrich().
+     */
+    public static final class Names {
+        /** pid to base package name (ProcessRecord lines; colon-suffix stripped). */
+        public final Map<Integer, String> pidPkg = new HashMap<>();
+        /** pid to PSS in bytes (dumpsys meminfo comma-KB format, multiplied by 1024). */
+        public final Map<Integer, Long>   pidPss = new HashMap<>();
+    }
+
+    // ---- Parsing ------------------------------------------------------------------------
+
+    /**
+     * Parse tasks.txt: a {@code cpu} line from /proc/stat followed by
+     * {@code U|uid|user_ticks|sys_ticks|pid1,pid2,...} lines from /acct.
+     * Returns null when there is no cpu header (stale or partial write).
+     */
     public static Sample parse(String text) {
         if (text == null) return null;
         Sample s = new Sample();
@@ -79,55 +115,98 @@ public final class TaskStats {
                 if (t != null) { s.totalTicks = t[0]; header = true; }
                 continue;
             }
-            if (!line.startsWith("P|")) continue;
-            String[] f = line.split("\\|", 4);
+            if (!line.startsWith("U|")) continue;
+            String[] f = line.split("\\|", 5);   // U|uid|user_ticks|sys_ticks|pids
             if (f.length < 4) continue;
             Proc p = new Proc();
-            try { p.uid = Integer.parseInt(f[1].trim()); } catch (NumberFormatException e) { continue; }
-            p.user = p.uid / 100000;
-            String cmd = f[2];
-            int nul = cmd.indexOf('\u0000');
-            if (nul >= 0) cmd = cmd.substring(0, nul);
-            cmd = cmd.trim();
-            int colon = cmd.indexOf(':');
-            p.process = cmd;
-            p.pkg = colon > 0 ? cmd.substring(0, colon) : cmd;
-            if (!PKG.matcher(p.pkg).matches()) continue;
-            String stat = f[3];
-            int close = stat.lastIndexOf(')');
-            if (close < 0) continue;
             try {
-                p.pid = Integer.parseInt(stat.substring(0, stat.indexOf(' ')).trim());
-                String[] t = stat.substring(close + 1).trim().split("\\s+");
-                if (t.length < 22) continue;
-                p.ticks = Long.parseLong(t[11]) + Long.parseLong(t[12]);  // utime + stime (fields 14, 15)
-                p.rssBytes = Long.parseLong(t[21]) * PAGE_BYTES;          // rss pages (field 24)
-            } catch (RuntimeException e) {
-                continue;
+                p.uid = Integer.parseInt(f[1].trim());
+                long u = Long.parseLong(f[2].trim());
+                long y = Long.parseLong(f[3].trim());
+                p.ticks = u + y;
+            } catch (NumberFormatException e) { continue; }
+            p.user = p.uid / 100000;
+            if (f.length >= 5) {
+                for (String ps : f[4].split(",")) {
+                    ps = ps.trim();
+                    if (ps.isEmpty()) continue;
+                    try { p.pids.add(Integer.parseInt(ps)); } catch (NumberFormatException ignored) {}
+                }
             }
             s.procs.add(p);
         }
         return header ? s : null;
     }
 
-    /** du -sk lines ("123\t/data/user/11/com.foo") -> "11/com.foo" -> bytes. */
-    public static Map<String, Long> parseDu(String text) {
-        Map<String, Long> out = new HashMap<>();
-        if (text == null) return out;
-        for (String line : text.split("\n")) {
-            String[] f = line.trim().split("\\s+", 2);
-            if (f.length < 2 || !f[1].startsWith("/data/user/")) continue;
-            String[] parts = f[1].substring("/data/user/".length()).split("/");
-            if (parts.length != 2) continue;
-            try { out.put(parts[0] + "/" + parts[1], Long.parseLong(f[0]) * 1024); } catch (NumberFormatException ignored) { }
+    /**
+     * Parse tasks_ds.txt: ProcessRecord lines for pid-to-pkg and meminfo lines for pid-to-PSS.
+     * ProcessRecord format: {@code *APP* UID N ProcessRecord{hex pid:pkg/user}}
+     * Meminfo format: {@code    NN,NNNK: pkg.name (pid N)}
+     */
+    public static Names parseDs(String text) {
+        Names names = new Names();
+        if (text == null) return names;
+        for (String raw : text.split("\n")) {
+            String line = raw.replace("\r", "");
+            // ProcessRecord line
+            if (line.contains("*APP*") && line.contains("ProcessRecord{")) {
+                int brace = line.indexOf("ProcessRecord{");
+                if (brace < 0) continue;
+                String inner = line.substring(brace + 14);
+                int end = inner.indexOf('}');
+                if (end >= 0) inner = inner.substring(0, end);
+                String[] parts = inner.trim().split("\\s+");
+                if (parts.length < 2) continue;
+                String pidProc = parts[1];   // "21610:com.catfish.unstable/u11a155"
+                int c1 = pidProc.indexOf(':');
+                int sl = pidProc.indexOf('/');
+                if (c1 < 0 || sl <= c1) continue;
+                try {
+                    int pid = Integer.parseInt(pidProc.substring(0, c1));
+                    String proc = pidProc.substring(c1 + 1, sl);  // "com.pkg" or "com.pkg:push"
+                    int c2 = proc.indexOf(':');
+                    String pkg = c2 > 0 ? proc.substring(0, c2) : proc;
+                    if (PKG.matcher(pkg).matches()) names.pidPkg.put(pid, pkg);
+                } catch (NumberFormatException ignored) {}
+                continue;
+            }
+            // meminfo PSS line: "   509,488K: com.foo (pid 5934)"
+            if (line.contains("K:") && line.contains("(pid ")) {
+                try {
+                    int kIdx = line.indexOf("K:");
+                    String kStr = line.substring(0, kIdx).trim().replace(",", "");
+                    long pss = Long.parseLong(kStr) * 1024L;
+                    int pidStart = line.indexOf("(pid ") + 5;
+                    int pidEnd   = line.indexOf(")", pidStart);
+                    if (pidEnd <= pidStart) continue;
+                    int pid = Integer.parseInt(line.substring(pidStart, pidEnd).trim());
+                    names.pidPss.put(pid, pss);
+                } catch (RuntimeException ignored) {}
+            }
         }
-        return out;
+        return names;
     }
 
     /**
-     * pid -> CPU % like Windows: process ticks over the ticks of ALL cores in the same interval (the aggregate "cpu"
-     * line already counts every core, i.e. elapsed x cores), so the per-process values add up to the CPU total.
-     * Empty when there is no previous sample; a process new since the previous sample reads 0.
+     * Fill in {@link Proc#pkg} for each Proc in s by looking up its pids in names.
+     * Call on the UI thread before build() or running(). Safe to call multiple times.
+     */
+    public static void enrich(Sample s, Names names) {
+        if (s == null || names == null) return;
+        for (Proc p : s.procs) {
+            for (int pid : p.pids) {
+                String pkg = names.pidPkg.get(pid);
+                if (pkg != null) { p.pkg = pkg; break; }
+            }
+        }
+    }
+
+    // ---- CPU delta ----------------------------------------------------------------------
+
+    /**
+     * uid to CPU % (same scale as the former per-pid cpuPcts: uid tick delta / total tick delta x 100,
+     * so values add up to the CPU total shown in the header). Key is uid. Empty when there is no
+     * previous sample; uids new since the previous sample read 0.
      */
     public static Map<Integer, Float> cpuPcts(Sample prev, Sample cur) {
         Map<Integer, Float> out = new HashMap<>();
@@ -135,33 +214,39 @@ public final class TaskStats {
         long dt = cur.totalTicks - prev.totalTicks;
         if (dt <= 0) return out;
         Map<Integer, Long> before = new HashMap<>();
-        for (Proc p : prev.procs) before.put(p.pid, p.ticks);
+        for (Proc p : prev.procs) before.put(p.uid, p.ticks);
         for (Proc p : cur.procs) {
-            Long b = before.get(p.pid);
+            Long b = before.get(p.uid);
             long d = b == null || p.ticks < b ? 0 : p.ticks - b;
-            out.put(p.pid, 100f * d / dt);
+            out.put(p.uid, 100f * d / dt);
         }
         return out;
     }
+
+    // ---- App metadata -------------------------------------------------------------------
 
     /** What PackageManager says about a package; null from the lookup = unknown (treated as system). */
     public static final class AppInfo {
         public final String label;
         public final boolean system;
         public final long apkBytes;
-        public AppInfo(String label, boolean system, long apkBytes) { this.label = label; this.system = system; this.apkBytes = apkBytes; }
+        public AppInfo(String label, boolean system, long apkBytes) {
+            this.label = label; this.system = system; this.apkBytes = apkBytes;
+        }
     }
 
     public interface Apps { AppInfo info(String pkg); }
 
+    // ---- Table rows ---------------------------------------------------------------------
+
     public static final class Row {
         public String pkg, label, detail;
-        public int user = -1;            // -1 on a group row
+        public int user = -1;             // -1 on a group row
         public boolean system, self, group, child;
-        public int count = 1;            // users in a group
+        public int count = 1;             // users in a group
         public float cpu;
         public long mem;
-        public long storage = -1;        // -1 = not shown ("—" for system apps, blank on child rows)
+        public long storage = -1;         // -1 = not shown
         public final List<Row> children = new ArrayList<>();
     }
 
@@ -174,24 +259,32 @@ public final class TaskStats {
 
     public static boolean visible(Filter f, int user, boolean system) {
         switch (f) {
-            case USER0: return user == 0;
+            case USER0:  return user == 0;
             case USER11: return user == 11;
             case SYSTEM: return system;
-            default: return true;
+            default:     return true;
         }
     }
 
-    public static Table build(Sample cur, Map<Integer, Float> pcts, Apps apps, Map<String, Long> du, Filter filter, String selfPkg) {
+    /**
+     * Build the display table from cur + per-uid cpu percents + names (pkg and PSS from dumpsys) +
+     * app metadata + du sizes. Procs with null pkg (not yet enriched, or uid unknown to dumpsys) are
+     * skipped. Keep the existing Filter/visible/heat behaviour.
+     */
+    public static Table build(Sample cur, Map<Integer, Float> pcts, Names names, Apps apps,
+                              Map<String, Long> du, Filter filter, String selfPkg) {
         Table table = new Table();
         if (cur == null) return table;
         table.cpuKnown = pcts != null && !pcts.isEmpty();
         Map<String, TreeMap<Integer, List<Proc>>> byPkg = new TreeMap<>();
         Map<String, AppInfo> infos = new HashMap<>();
         for (Proc p : cur.procs) {
+            if (p.pkg == null) continue;
             AppInfo info = infos.computeIfAbsent(p.pkg, k -> apps == null ? null : apps.info(k));
             boolean system = info == null || info.system;
             if (!visible(filter, p.user, system)) continue;
-            byPkg.computeIfAbsent(p.pkg, k -> new TreeMap<>()).computeIfAbsent(p.user, k -> new ArrayList<>()).add(p);
+            byPkg.computeIfAbsent(p.pkg, k -> new TreeMap<>())
+                 .computeIfAbsent(p.user, k -> new ArrayList<>()).add(p);
         }
         for (Map.Entry<String, TreeMap<Integer, List<Proc>>> e : byPkg.entrySet()) {
             String pkg = e.getKey();
@@ -203,14 +296,17 @@ public final class TaskStats {
             for (Map.Entry<Integer, List<Proc>> u : e.getValue().entrySet()) {
                 Row r = row(pkg, info, system, selfPkg);
                 r.user = u.getKey();
-                java.util.TreeSet<String> extra = new java.util.TreeSet<>();
                 for (Proc p : u.getValue()) {
-                    Float pct = pcts == null ? null : pcts.get(p.pid);
+                    Float pct = pcts == null ? null : pcts.get(p.uid);
                     r.cpu += pct == null ? 0 : pct;
-                    r.mem += p.rssBytes;
-                    if (!p.process.equals(pkg)) extra.add(p.process.substring(pkg.length()));
+                    if (names != null) {
+                        for (int pid : p.pids) {
+                            Long ps = names.pidPss.get(pid);
+                            if (ps != null) r.mem += ps;
+                        }
+                    }
                 }
-                r.detail = pkg + (extra.isEmpty() ? "" : " · " + String.join(" ", extra));
+                r.detail = pkg;
                 Long d = du == null ? null : du.get(r.user + "/" + pkg);
                 if (d != null) { data += d; dataKnown = true; }
                 if (!system) r.storage = storageOf(info, d);
@@ -226,7 +322,7 @@ public final class TaskStats {
                 top.detail = pkg;
                 for (Row c : perUser) {
                     c.child = true;
-                    c.storage = -1;   // the package's storage is shown once, on the group row
+                    c.storage = -1;
                     top.cpu += c.cpu;
                     top.mem += c.mem;
                     top.children.add(c);
@@ -261,11 +357,26 @@ public final class TaskStats {
         return Math.max(0, apk) + (data == null ? 0 : data);
     }
 
-    /** True when any process of {@code pkg} still runs under {@code user}. */
+    /** True when any proc of {@code pkg} still runs under {@code user} (requires enrich to have set pkg). */
     public static boolean running(Sample s, String pkg, int user) {
         if (s == null) return false;
-        for (Proc p : s.procs) if (p.user == user && p.pkg.equals(pkg)) return true;
+        for (Proc p : s.procs) if (p.user == user && pkg.equals(p.pkg)) return true;
         return false;
+    }
+
+    /** du -sk lines ("123\t/data/user/11/com.foo") -> "11/com.foo" -> bytes. */
+    public static Map<String, Long> parseDu(String text) {
+        Map<String, Long> out = new HashMap<>();
+        if (text == null) return out;
+        for (String line : text.split("\n")) {
+            String[] f = line.trim().split("\\s+", 2);
+            if (f.length < 2 || !f[1].startsWith("/data/user/")) continue;
+            String[] parts = f[1].substring("/data/user/".length()).split("/");
+            if (parts.length != 2) continue;
+            try { out.put(parts[0] + "/" + parts[1], Long.parseLong(f[0]) * 1024); }
+            catch (NumberFormatException ignored) {}
+        }
+        return out;
     }
 
     /** Accent alpha for a heat-shaded cell: 0 for nothing, MAX_ALPHA at {@code full} and above. */

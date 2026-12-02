@@ -174,6 +174,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        startGraphFrames();
         refresh();
     }
 
@@ -628,6 +629,7 @@ public class MainActivity extends Activity {
     private void showPage(int page) {
         int previous = currentPage;
         currentPage = page;
+        if (page == P_SYS) startGraphFrames();
         View[] pages = pageViews();
         for (int i = 0; i < pages.length; i++) {
             pages[i].animate().cancel();
@@ -2618,6 +2620,7 @@ public class MainActivity extends Activity {
     private StatsRunner taskRunner;
     private TaskStats.Sample taskCur;
     private Map<Integer, Float> taskPcts = new HashMap<>();
+    private volatile TaskStats.Names taskNames;
     private Map<String, Long> taskDu;
     private final Map<String, TaskStats.AppInfo> appInfoCache = Collections.synchronizedMap(new HashMap<>());
     private TaskStats.Filter taskFilter = TaskStats.Filter.ALL;
@@ -2971,6 +2974,7 @@ public class MainActivity extends Activity {
         taskActionMsg = false;
         appInfoCache.clear();
         taskDu = null;
+        taskNames = null;
         taskOpenMs = System.currentTimeMillis();
         taskCur = null;
         taskPcts = new HashMap<>();
@@ -3005,11 +3009,18 @@ public class MainActivity extends Activity {
             String text = runner.beat();
             TaskStats.Sample s = text == null ? null : TaskStats.parse(text);
             Map<String, Long> du = needDu ? TaskStats.parseDu(runner.readSide(TaskStats.DU_REPORT, taskOpenMs)) : null;
+            String dsText = runner.readSide(TaskStats.DS_REPORT, taskOpenMs);
+            final TaskStats.Names ns = dsText != null ? TaskStats.parseDs(dsText) : null;
             // warm the app-info cache on this worker thread so PackageManager lookups don't block the UI
-            if (s != null) for (TaskStats.Proc p : s.procs) appInfo(p.pkg);
-            if (s != null || (du != null && !du.isEmpty())) runOnUiThread(() -> {
+            final TaskStats.Names toWarm = ns != null ? ns : taskNames;
+            if (toWarm != null) for (String pkg : new java.util.HashSet<>(toWarm.pidPkg.values())) appInfo(pkg);
+            if (s != null || (du != null && !du.isEmpty()) || ns != null) runOnUiThread(() -> {
                 if (!tasksVisible) return;
                 if (du != null && !du.isEmpty()) taskDu = du;
+                if (ns != null) {
+                    taskNames = ns;
+                    if (taskCur != null) TaskStats.enrich(taskCur, ns);   // re-enrich existing sample with new names
+                }
                 if (s != null) applyTaskSample(s);
                 if (taskCollapsing == 0) paintTasks();   // a stopped row is still fading out: its end rebuilds
             });
@@ -3022,6 +3033,7 @@ public class MainActivity extends Activity {
     }
 
     private void applyTaskSample(TaskStats.Sample s) {
+        if (taskNames != null) TaskStats.enrich(s, taskNames);
         taskPcts = TaskStats.cpuPcts(taskCur, s);
         taskCur = s;
         taskReportMs = SystemClock.elapsedRealtime();
@@ -3111,7 +3123,7 @@ public class MainActivity extends Activity {
             taskAdapter.notifyDataSetChanged();
             return;
         }
-        TaskStats.Table t = TaskStats.build(taskCur, taskPcts, this::appInfo, taskDu, taskFilter, getPackageName());
+        TaskStats.Table t = TaskStats.build(taskCur, taskPcts, taskNames, this::appInfo, taskDu, taskFilter, getPackageName());
         taskCpuKnown = t.cpuKnown;
         taskCpuTotal.setText(t.cpuKnown ? String.format(Locale.US, "%.0f %%", t.cpu) : "…");
         ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
@@ -3815,6 +3827,27 @@ public class MainActivity extends Activity {
     }
 
     /** 60 s area graph like Windows Task Manager: series a = accent line + fill, b = muted line; NaN = gap. */
+    /** Every System graph, redrawn together by one clock (see {@link #drawGraphFrame()}). */
+    private final List<GraphView> graphs = new ArrayList<>();
+    private final Handler graphClock = new Handler(Looper.getMainLooper());
+    private final Runnable graphFrame = this::drawGraphFrame;
+
+    /** Restart the System graph clock; it stops itself when the page is hidden or the activity paused. */
+    private void startGraphFrames() {
+        graphClock.removeCallbacks(graphFrame);
+        graphClock.post(graphFrame);
+    }
+
+    /**
+     * One clock for all graphs at ~30 fps. Each graph used to post its own 33 ms redraw, so ten timers drifted out of
+     * phase and the page ran near 60 fps (522 frames in 5 s on the car, app at ~33 % CPU).
+     */
+    private void drawGraphFrame() {
+        if (!(animsOn() && resumed && currentPage == P_SYS)) return;
+        for (GraphView g : graphs) g.invalidate();
+        graphClock.postDelayed(graphFrame, 33);
+    }
+
     final class GraphView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
@@ -3825,7 +3858,7 @@ public class MainActivity extends Activity {
         private long sampleMs;   // uptime of the last set(): the line glides one step left over the next second
         private float glide = 1f;
 
-        GraphView(Context context) { super(context); }
+        GraphView(Context context) { super(context); graphs.add(this); }
 
         void set(float[] a, float[] b, float max) {
             this.a = a;
@@ -3839,7 +3872,6 @@ public class MainActivity extends Activity {
             float w = getWidth(), h = getHeight(), r = dp(6);
             boolean live = animsOn() && resumed && currentPage == P_SYS;
             glide = live ? Motion.glideFraction(SystemClock.uptimeMillis(), sampleMs, 1000) : 1f;
-            if (glide < 1f) postInvalidateDelayed(33);   // cap at ~30 fps; stops at 1 or when hidden
             canvas.save();
             canvas.clipRect(0, 0, w, h);
             paint.setStyle(Paint.Style.FILL);
