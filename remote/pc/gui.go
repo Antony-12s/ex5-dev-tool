@@ -42,10 +42,11 @@ type gui struct {
 
 // runGUI opens the window. Bound functions run on the UI thread, so anything slow runs in a goroutine.
 func runGUI() int {
+	enableDPIAware()
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
 		Debug: os.Getenv("EX5REMOTE_DEBUG") != "",
 		WindowOptions: webview2.WindowOptions{
-			Title: "EX5 Remote", Width: 820, Height: 540, Center: true,
+			Title: "EX5 Remote", Width: scaleToDPI(820), Height: scaleToDPI(540), Center: true,
 		},
 	})
 	if w == nil {
