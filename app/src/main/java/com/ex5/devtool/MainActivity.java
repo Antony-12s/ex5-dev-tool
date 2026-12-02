@@ -1,5 +1,9 @@
 package com.ex5.devtool;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.TimeInterpolator;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.widget.ImageView;
 import android.content.ClipData;
@@ -28,6 +32,8 @@ import android.os.SystemClock;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.PathInterpolator;
 import android.view.WindowManager;
 import android.text.Editable;
 import android.text.SpannableStringBuilder;
@@ -88,6 +94,9 @@ public class MainActivity extends Activity {
     private static final int INK3 = Color.parseColor("#77746b");
     private static final int INK4 = Color.parseColor("#4d4b45");
     private static final String PREFS = "devtool";
+    /** Motion (design/ui/motion/motion-v1.html): ease-out curve shared by every UI animation. */
+    private static final TimeInterpolator EASE = new PathInterpolator(0.2f, 0.8f, 0.2f, 1f);
+    private static final int FLASH = alpha(ACCENT, 0x73); // value-changed flash, accent at ~0.45
     private static final String KEY_HISTORY = "history";
 
     private float density;
@@ -124,6 +133,7 @@ public class MainActivity extends Activity {
     private View adbPage, remotePage;
     private View statusPage, tasksPage;
     private int currentPage;
+    private boolean resumed;
     private final Handler ticker = new Handler(Looper.getMainLooper());
     private int tickCount;
     private final Runnable tick = new Runnable() {
@@ -174,7 +184,44 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
         refresh();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        resumed = false;   // graph glide and ring sweep stop drawing frames; short animations jump to their end
+        for (View v : pageViews()) { v.animate().cancel(); v.setAlpha(1f); v.setTranslationY(0f); }
+        remoteCodeText.animate().cancel();
+        remoteCodeText.setText(codeTarget);
+        remoteCodeText.setAlpha(1f);
+    }
+
+    /** Animators honour the system animator duration scale; "Remove animations" turns them off. */
+    private static boolean animsOn() { return ValueAnimator.areAnimatorsEnabled(); }
+
+    /** Dialog content fades in with a slight scale (160 ms). */
+    private void showAnimated(Dialog dialog) {
+        dialog.show();
+        View v = dialog.getWindow().getDecorView();
+        v.animate().cancel();
+        if (!animsOn()) { v.setAlpha(1f); v.setScaleX(1f); v.setScaleY(1f); return; }
+        v.setAlpha(0f);
+        v.setScaleX(0.96f);
+        v.setScaleY(0.96f);
+        v.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(160).setInterpolator(EASE).start();
+    }
+
+    /** Closing is faster than opening: fade out in 100 ms, then the real dismiss (listeners run as before). */
+    private void dismissAnimated(Dialog dialog) {
+        if (dialog == null || !dialog.isShowing()) return;
+        View v = dialog.getWindow().getDecorView();
+        v.animate().cancel();
+        if (!animsOn() || isFinishing() || isDestroyed()) { dialog.dismiss(); return; }
+        v.animate().alpha(0f).setDuration(100).setInterpolator(EASE).withEndAction(() -> {
+            if (dialog.isShowing() && !isDestroyed()) dialog.dismiss();
+        }).start();
     }
 
     @Override
@@ -515,14 +562,14 @@ public class MainActivity extends Activity {
         sl.topMargin = dp(12);
         box.addView(scroll, sl);
         TextView close = button("Close", true);
-        close.setOnClickListener(v -> dialog.dismiss());
+        close.setOnClickListener(v -> dismissAnimated(dialog));
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2);
         cl.topMargin = dp(14);
         cl.gravity = Gravity.END;
         box.addView(close, cl);
         dialog.setContentView(box, new ViewGroup.LayoutParams(dp(900), -2));
         dialog.getWindow().setBackgroundDrawable(rounded(PANEL, LINE, 14));
-        dialog.show();
+        showAnimated(dialog);
     }
 
     /** Timestamp dimmed; result lines tinted by their marker so success/failure reads without parsing words. */
@@ -545,15 +592,26 @@ public class MainActivity extends Activity {
 
     // ---- pages, timer, persist ---------------------------------------------------------
 
+    /** Page views in rail order (index = P_* constant). */
+    private View[] pageViews() { return new View[] {adbPage, statusPage, tasksPage, signalPage, filesPage, remotePage}; }
+
     private void showPage(int page) {
+        int previous = currentPage;
         currentPage = page;
-        adbPage.setVisibility(page == P_ADB ? View.VISIBLE : View.GONE);
-        statusPage.setVisibility(page == P_SYS ? View.VISIBLE : View.GONE);
-        tasksPage.setVisibility(page == P_TASKS ? View.VISIBLE : View.GONE);
-        signalPage.setVisibility(page == P_SIGNALS ? View.VISIBLE : View.GONE);
-        filesPage.setVisibility(page == P_FILES ? View.VISIBLE : View.GONE);
-        remotePage.setVisibility(page == P_REMOTE ? View.VISIBLE : View.GONE);
-        if (page != P_REMOTE) { dismissPair(); remoteCodeText.setText(""); remoteIdText.setText(""); } else paintRemote();
+        View[] pages = pageViews();
+        for (int i = 0; i < pages.length; i++) {
+            pages[i].animate().cancel();
+            pages[i].setAlpha(1f);
+            pages[i].setTranslationY(0f);
+            pages[i].setVisibility(i == page ? View.VISIBLE : View.GONE);   // the old page hides at once
+        }
+        if (page != previous && animsOn()) {   // page fades up 10 dp, 180 ms
+            View in = pages[page];
+            in.setAlpha(0f);
+            in.setTranslationY(dp(10));
+            in.animate().alpha(1f).translationY(0f).setDuration(180).setInterpolator(EASE).start();
+        }
+        if (page != P_REMOTE) { dismissPair(); setCodeText(""); remoteIdText.setText(""); } else paintRemote();
         if (page == P_FILES) openFilesPage();
         for (int i = 0; i < navs.length; i++) styleNav(navs[i], i == page);
         if (page == P_SYS) sysOpen(); else sysClose();
@@ -697,9 +755,9 @@ public class MainActivity extends Activity {
         LinearLayout buttons = row();
         buttons.setGravity(Gravity.END);
         TextView cancel = button("Cancel", false);
-        cancel.setOnClickListener(v -> dialog.dismiss());
+        cancel.setOnClickListener(v -> dismissAnimated(dialog));
         TextView yes = button("Confirm", true);
-        yes.setOnClickListener(v -> { dialog.dismiss(); onYes.run(); });
+        yes.setOnClickListener(v -> { dismissAnimated(dialog); onYes.run(); });
         buttons.addView(cancel);
         buttons.addView(yes, marginLeft(10));
         LinearLayout.LayoutParams buttonsParams = new LinearLayout.LayoutParams(-1, -2);
@@ -711,7 +769,7 @@ public class MainActivity extends Activity {
         bg.setCornerRadius(dp(14));
         dialog.setContentView(box, new ViewGroup.LayoutParams(dp(560), -2));
         dialog.getWindow().setBackgroundDrawable(bg);
-        dialog.show();
+        showAnimated(dialog);
     }
 
     /** Interface of the active network via ConnectivityManager (apps cannot read /proc/net/route on Android 10+). */
@@ -774,6 +832,10 @@ public class MainActivity extends Activity {
     private static final class SigHolder {
         View edge;
         TextView star, id, hex, name, desc, type, area, access, mode, value, updated;
+        long key = Long.MIN_VALUE;   // row last bound here, with its source and shown value (for the change flash)
+        int source = -1;
+        String shown;
+        Flash flash;
     }
 
     private TextView smallButton(String text, boolean primary) {
@@ -963,6 +1025,7 @@ public class MainActivity extends Activity {
         h.value = label("", 14, TEXT, false);
         h.value.setTypeface(Typeface.MONOSPACE);
         h.value.setGravity(Gravity.END);
+        h.flash = new Flash(h.value);
         h.updated = label("", 12, MUTED, false);
         h.updated.setTypeface(Typeface.MONOSPACE);
         h.updated.setGravity(Gravity.END);
@@ -1013,6 +1076,16 @@ public class MainActivity extends Activity {
         h.area.setText(String.valueOf(row.area));
         h.mode.setText(mode);
         h.value.setText(row.display);
+        // flash only when the same row's text changed since its last bind; a recycled row (new key) never flashes
+        int source = adaptMode ? 2 : apvpMode ? 1 : 0;
+        boolean sameRow = h.key == row.key && h.source == source;
+        String before = h.shown;
+        h.key = row.key;
+        h.source = source;
+        h.shown = row.display;
+        h.flash.rest(Color.TRANSPARENT);
+        if (!sameRow) h.flash.stop();
+        else if (Motion.shouldFlash(before, row.display)) h.flash.fire();
         long now = System.currentTimeMillis();
         boolean fresh = row.changedAtMs > 0 && now - row.changedAtMs < 5000;
         h.value.setTextColor(row.status != 0 ? MUTED : fresh ? ACCENT : TEXT);
@@ -1400,16 +1473,16 @@ public class MainActivity extends Activity {
         box.addView(info);
         LinearLayout actions = column();
         actions.setPadding(0, dp(14), 0, 0);
-        if (FileOps.isApk(f)) actions.addView(actionButton("Install this APK", true, () -> { dialog.dismiss(); installApk(f); }));
+        if (FileOps.isApk(f)) actions.addView(actionButton("Install this APK", true, () -> { dismissAnimated(dialog); installApk(f); }));
         for (Map.Entry<String, File> e : fileRoots.entrySet()) {
             File dest = e.getKey().equals("internal") ? new File(e.getValue(), "Download") : e.getValue();
             if (dest.equals(f.getParentFile())) continue;
             final String label = rootLabels.get(e.getKey());
             actions.addView(actionButton("Copy to " + label + (e.getKey().equals("internal") ? " /Download" : ""), false,
-                    () -> { dialog.dismiss(); copyFile(f, dest, label); }));
+                    () -> { dismissAnimated(dialog); copyFile(f, dest, label); }));
         }
         actions.addView(actionButton("Delete", false, () -> {
-            dialog.dismiss();
+            dismissAnimated(dialog);
             confirm("Delete?", f.getPath() + (f.isDirectory() ? "\n\nDeletes the folder and everything in it. Cannot be undone."
                     : "\n\nCannot be undone."), () -> {
                 boolean ok = FileOps.deleteTree(f);
@@ -1418,11 +1491,11 @@ public class MainActivity extends Activity {
                 openDir(fileDir);
             });
         }));
-        actions.addView(actionButton("Close", false, dialog::dismiss));
+        actions.addView(actionButton("Close", false, () -> dismissAnimated(dialog)));
         box.addView(actions);
         dialog.setContentView(box, new ViewGroup.LayoutParams(dp(620), -2));
         dialog.getWindow().setBackgroundDrawable(rounded(PANEL, LINE, 14));
-        dialog.show();
+        showAnimated(dialog);
     }
 
     private View actionButton(String text, boolean primary, Runnable onClick) {
@@ -1489,6 +1562,24 @@ public class MainActivity extends Activity {
     private SwitchView permShell, permFiles, permInstall;
     private Dialog pairDialog;
     private final Runnable pairClose = this::dismissPair;
+    private String codeTarget = "";
+
+    /** New code: digits fade out (100 ms), the text swaps, then fade back in (100 ms). Empty or first code snaps. */
+    private void setCodeText(String value) {
+        if (value.equals(codeTarget)) return;
+        codeTarget = value;
+        TextView t = remoteCodeText;
+        t.animate().cancel();
+        if (!animsOn() || value.isEmpty() || t.getText().length() == 0 || !t.isShown() || !resumed) {
+            t.setText(value);
+            t.setAlpha(1f);
+            return;
+        }
+        t.animate().alpha(0f).setDuration(100).setInterpolator(EASE).withEndAction(() -> {
+            t.setText(codeTarget);
+            t.animate().alpha(1f).setDuration(100).setInterpolator(EASE).start();
+        }).start();
+    }
 
     private LinearLayout permRow(String title, String hint, SwitchView sw, String key, boolean risky) {
         LinearLayout line = row();
@@ -1649,7 +1740,7 @@ public class MainActivity extends Activity {
             remoteStatus.setText("Off");
             remoteDot.setVisibility(View.GONE);
             remoteIdText.setText("");
-            remoteCodeText.setText("");
+            setCodeText("");
             remoteLeft.setText("");
             remoteRing.setRemaining(0);
             remoteStart.setText("Start");
@@ -1663,7 +1754,7 @@ public class MainActivity extends Activity {
         if (currentPage != P_REMOTE) return;
         remoteIdText.setText("ID " + RemoteIdentity.deviceId(h.address()));
         String code = remoteCode.current(now);
-        remoteCodeText.setText(code.substring(0, 3) + " " + code.substring(3));
+        setCodeText(code.substring(0, 3) + " " + code.substring(3));
         long left = remoteCode.expiresInMs(now);
         remoteLeft.setText(((left + 999) / 1000) + " s left");
         remoteRing.setRemaining(left);
@@ -1673,7 +1764,7 @@ public class MainActivity extends Activity {
         ticker.removeCallbacks(pairClose);
         Dialog d = pairDialog;
         pairDialog = null;
-        if (d != null) d.dismiss();
+        dismissAnimated(d);
     }
 
     /** One-time pairing: the tailcat address is shown only as a QR code, for 60 seconds. */
@@ -1703,7 +1794,7 @@ public class MainActivity extends Activity {
         dialog.getWindow().setBackgroundDrawable(rounded(PANEL, LINE, 14));
         dialog.setOnDismissListener(d -> { image.setImageDrawable(null); ticker.removeCallbacks(pairClose); });
         pairDialog = dialog;
-        dialog.show();
+        showAnimated(dialog);
         ticker.postDelayed(pairClose, PAIR_MS);
     }
 
@@ -1980,7 +2071,7 @@ public class MainActivity extends Activity {
             }
         });
         list.setOnItemClickListener((parent, view, position, id) -> {
-            dialog.dismiss();
+            dismissAnimated(dialog);
             String m = modules.get(position);
             if (m.equals(adaptModule)) return;
             stopAdapt();
@@ -1996,7 +2087,7 @@ public class MainActivity extends Activity {
         box.addView(list, lp);
         dialog.setContentView(box, new ViewGroup.LayoutParams(dp(420), -2));
         dialog.getWindow().setBackgroundDrawable(rounded(PANEL, LINE, 14));
-        dialog.show();
+        showAnimated(dialog);
     }
 
     /** Loads the car's APVP table once (world-readable firmware file), then subscribes. */
@@ -2520,6 +2611,9 @@ public class MainActivity extends Activity {
     private final List<Object> taskItems = new ArrayList<>();   // String = section title, Row = table row
     private BaseAdapter taskAdapter;
     private boolean taskCpuKnown, taskActionMsg;
+    private ListView taskList;
+    private final Set<String> stoppingTasks = new HashSet<>();   // "pkg:user" sent a force-stop, waiting for the check
+    private int taskCollapsing;                                  // rows fading out; the list rebuild waits for them
 
     private static final class PendingStop {
         final String pkg;
@@ -2531,6 +2625,13 @@ public class MainActivity extends Activity {
     private static final class TaskHolder {
         TextView chev, name, detail, badge, status, cpu, mem, store, action;
         LinearLayout nameCell;
+        String rowKey, stopKey;              // row last bound here; "pkg:user" of its Force stop (null when none)
+        TaskStats.Row item;
+        float cpuShown = Float.NaN;
+        double memShownMb = Double.NaN;
+        Flash cpuFlash, memFlash;
+        SpinDrawable spin;
+        ValueAnimator collapse;
     }
 
     private LinearLayout taskGrid(View... cells) { return taskGrid(false, cells); }
@@ -2598,6 +2699,7 @@ public class MainActivity extends Activity {
         wt.addView(taskMessage);
 
         ListView list = new ListView(this);
+        taskList = list;
         list.setDividerHeight(0);
         taskAdapter = new BaseAdapter() {
             @Override public int getCount() { return taskItems.size(); }
@@ -2656,6 +2758,8 @@ public class MainActivity extends Activity {
             t.setTypeface(Typeface.MONOSPACE);
             t.setPadding(0, 0, dp(10), 0);
         }
+        h.cpuFlash = new Flash(h.cpu);
+        h.memFlash = new Flash(h.mem);
         h.action = label("", 13, TEXT, false);
         h.action.setGravity(Gravity.CENTER);
         h.action.setPadding(dp(12), dp(6), dp(12), dp(6));
@@ -2671,9 +2775,79 @@ public class MainActivity extends Activity {
 
     private static int heat(float alpha) { return Color.argb(Math.round(alpha * 255), 255, 122, 26); }
 
+    /** Value-changed flash on one table cell: accent ~0.45 fading to the cell's resting colour over 900 ms. */
+    private final class Flash {
+        final TextView cell;
+        int rest = Color.TRANSPARENT;
+        ValueAnimator anim;
+
+        Flash(TextView cell) { this.cell = cell; }
+
+        /** Resting background (heat shading or none); a running flash fades into the latest one. */
+        void rest(int color) {
+            rest = color;
+            if (anim == null) cell.setBackgroundColor(color);
+        }
+
+        void fire() {
+            stop();
+            if (!animsOn() || !cell.isShown()) return;
+            final ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
+            a.setDuration(900);
+            a.setInterpolator(new DecelerateInterpolator());
+            a.addUpdateListener(x -> {
+                if (!cell.isShown()) { stop(); return; }   // page hidden or row gone: end at the resting colour
+                cell.setBackgroundColor(Motion.blend(FLASH, rest, (float) x.getAnimatedValue()));
+            });
+            a.addListener(new AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(Animator x) { if (anim == a) { anim = null; cell.setBackgroundColor(rest); } }
+            });
+            anim = a;
+            a.start();
+        }
+
+        void stop() {
+            ValueAnimator a = anim;
+            anim = null;
+            if (a != null) a.cancel();
+            cell.setBackgroundColor(rest);
+        }
+    }
+
+    /** Small indeterminate arc for the Tasks "stopping" label; draws frames only while its row is on screen. */
+    private final class SpinDrawable extends android.graphics.drawable.Drawable {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        SpinDrawable() {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(dp(2));
+            setBounds(0, 0, dp(12), dp(12));
+        }
+
+        @Override public void draw(Canvas c) {
+            float in = dp(1);
+            RectF r = new RectF(getBounds().left + in, getBounds().top + in, getBounds().right - in, getBounds().bottom - in);
+            p.setColor(LINE);
+            c.drawOval(r, p);
+            boolean live = animsOn() && resumed && currentPage == P_TASKS;
+            float angle = live ? (SystemClock.uptimeMillis() % 700) * 360f / 700f : 0f;   // one turn per 700 ms
+            p.setColor(ACCENT);
+            c.drawArc(r, angle - 90, 90, false, p);
+            if (live) invalidateSelf();
+        }
+
+        @Override public void setAlpha(int alpha) { p.setAlpha(alpha); }
+        @Override public void setColorFilter(android.graphics.ColorFilter cf) { p.setColorFilter(cf); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+
     private void bindTaskRow(View v, TaskStats.Row r) {
         TaskHolder h = (TaskHolder) v.getTag();
         LinearLayout line = (LinearLayout) v;
+        if (h.collapse != null) { ValueAnimator c = h.collapse; h.collapse = null; c.cancel(); }
+        line.setAlpha(1f);
+        ViewGroup.LayoutParams lp = line.getLayoutParams();
+        if (lp != null && lp.height != ViewGroup.LayoutParams.WRAP_CONTENT) { lp.height = ViewGroup.LayoutParams.WRAP_CONTENT; line.setLayoutParams(lp); }
         line.setMinimumHeight(dp(r.child ? 38 : 44));
         line.setBackgroundColor(r.child ? BG : Color.TRANSPARENT);
         h.nameCell.setPadding(r.child ? dp(16) : 0, 0, 0, 0);
@@ -2693,9 +2867,26 @@ public class MainActivity extends Activity {
         }
         h.status.setText(r.system ? "System" : "Running");
         h.cpu.setText(taskCpuKnown ? TaskStats.pct(r.cpu) : "…");
-        h.cpu.setBackgroundColor(heat(taskCpuKnown ? TaskStats.heatAlpha(r.cpu, TaskStats.CPU_FULL) : 0f));
+        h.cpuFlash.rest(heat(taskCpuKnown ? TaskStats.heatAlpha(r.cpu, TaskStats.CPU_FULL) : 0f));
         h.mem.setText(TaskStats.size(r.mem));
-        h.mem.setBackgroundColor(heat(TaskStats.heatAlpha(r.mem, TaskStats.BYTES_FULL)));
+        h.memFlash.rest(heat(TaskStats.heatAlpha(r.mem, TaskStats.BYTES_FULL)));
+        // flash on a visible step of the same row (CPU 0.5 point, memory 1 MB); a recycled row never flashes
+        String rowKey = (r.group ? "g:" : r.child ? "c:" : "r:") + r.pkg + ":" + r.user;
+        float cpuNow = taskCpuKnown ? r.cpu : Float.NaN;
+        double memNowMb = r.mem / (1024.0 * 1024);
+        if (!rowKey.equals(h.rowKey)) {
+            h.cpuFlash.stop();
+            h.memFlash.stop();
+        } else {
+            if (Motion.shouldFlash(h.cpuShown, cpuNow, 0.5)) h.cpuFlash.fire();
+            if (Motion.shouldFlash(h.memShownMb, memNowMb, 1.0)) h.memFlash.fire();
+        }
+        h.rowKey = rowKey;
+        h.item = r;
+        h.cpuShown = cpuNow;
+        h.memShownMb = memNowMb;
+        h.stopKey = r.self || r.group ? null : r.pkg + ":" + r.user;
+        h.action.setCompoundDrawables(null, null, null, null);
         h.store.setText(r.system ? "—" : r.child ? "" : r.storage < 0 ? "n/a" : TaskStats.size(r.storage));
         h.store.setBackgroundColor(heat(r.system || r.child ? 0f : TaskStats.heatAlpha(r.storage, TaskStats.BYTES_FULL)));
         if (r.self) {
@@ -2706,6 +2897,15 @@ public class MainActivity extends Activity {
             h.action.setVisibility(View.VISIBLE);
         } else if (r.group) {
             h.action.setVisibility(View.INVISIBLE);
+            h.action.setOnClickListener(null);
+        } else if (stoppingTasks.contains(h.stopKey)) {
+            h.action.setVisibility(View.VISIBLE);
+            h.action.setText("stopping");
+            h.action.setTextColor(MUTED);
+            h.action.setBackground(rounded(RAISED, LINE, 8));
+            if (h.spin == null) h.spin = new SpinDrawable();
+            h.action.setCompoundDrawablePadding(dp(6));
+            h.action.setCompoundDrawables(h.spin, null, null, null);
             h.action.setOnClickListener(null);
         } else {
             h.action.setVisibility(View.VISIBLE);
@@ -2761,6 +2961,11 @@ public class MainActivity extends Activity {
         tasksVisible = false;
         for (PendingStop p : pendingStops) History.add(this, "? force-stop " + p.pkg + " u" + p.user + " · sent, not verified (page closed)");
         pendingStops.clear();
+        stoppingTasks.clear();
+        for (int i = 0; i < taskList.getChildCount(); i++) {
+            Object tag = taskList.getChildAt(i).getTag();
+            if (tag instanceof TaskHolder && ((TaskHolder) tag).collapse != null) ((TaskHolder) tag).collapse.cancel();
+        }
         taskCur = null;
         taskDu = null;
         taskItems.clear();
@@ -2781,7 +2986,7 @@ public class MainActivity extends Activity {
                 if (!tasksVisible) return;
                 if (du != null && !du.isEmpty()) taskDu = du;
                 if (s != null) applyTaskSample(s);
-                paintTasks();
+                if (taskCollapsing == 0) paintTasks();   // a stopped row is still fading out: its end rebuilds
             });
         });
         if (taskCur != null && SystemClock.elapsedRealtime() - taskReportMs > 5000) {
@@ -2800,10 +3005,53 @@ public class MainActivity extends Activity {
             PendingStop p = it.next();
             if (now - p.sentAtMs < 2500) continue;   // the report must be newer than the stop
             boolean still = TaskStats.running(s, p.pkg, p.user);
+            stoppingTasks.remove(p.pkg + ":" + p.user);
+            if (!still) collapseStopped(p.pkg + ":" + p.user);
             History.add(this, still ? "? force-stop " + p.pkg + " u" + p.user + " · still running" : "✓ force-stop " + p.pkg + " u" + p.user);
             taskSay(still ? p.pkg + " u" + p.user + " is still running" : "Stopped " + p.pkg + " u" + p.user, still ? WARN : OK);
             it.remove();
         }
+    }
+
+    /** Verified stop: the row bound to pkg:user fades (180 ms) and closes its height (220 ms, from 120 ms), then leaves the list. */
+    private void collapseStopped(String key) {
+        View row = null;
+        for (int i = 0; i < taskList.getChildCount() && row == null; i++) {
+            View c = taskList.getChildAt(i);
+            if (c.getTag() instanceof TaskHolder && key.equals(((TaskHolder) c.getTag()).stopKey)) row = c;
+        }
+        if (row == null || !animsOn() || !row.isShown() || !resumed) return;   // the next paint drops it at once
+        final View v = row;
+        final TaskHolder h = (TaskHolder) v.getTag();
+        final TaskStats.Row item = h.item;
+        final int startHeight = v.getHeight();
+        v.setMinimumHeight(0);
+        final ValueAnimator a = ValueAnimator.ofFloat(0f, 340f);   // timeline in ms
+        a.setDuration(340);
+        a.setInterpolator(new android.view.animation.LinearInterpolator());
+        a.addUpdateListener(x -> {
+            float t = (float) x.getAnimatedValue();
+            v.setAlpha(1f - EASE.getInterpolation(Math.min(1f, t / 180f)));
+            float c = Math.max(0f, Math.min(1f, (t - 120f) / 220f));
+            ViewGroup.LayoutParams lp = v.getLayoutParams();
+            lp.height = Math.round(startHeight * (1f - EASE.getInterpolation(c)));
+            v.setLayoutParams(lp);
+        });
+        a.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator x) {
+                if (h.collapse == a) h.collapse = null;
+                taskCollapsing = Math.max(0, taskCollapsing - 1);
+                taskList.post(() -> {
+                    if (!tasksVisible) return;
+                    taskItems.remove(item);
+                    taskAdapter.notifyDataSetChanged();
+                    if (taskCollapsing == 0) paintTasks();
+                });
+            }
+        });
+        h.collapse = a;
+        taskCollapsing++;
+        a.start();
     }
 
     /** Result of a user action; stays until the page is opened again. */
@@ -2891,11 +3139,11 @@ public class MainActivity extends Activity {
         box.addView(warn);
         LinearLayout buttons = row();
         TextView cancel = button("Cancel", false);
-        cancel.setOnClickListener(x -> dialog.dismiss());
+        cancel.setOnClickListener(x -> dismissAnimated(dialog));
         TextView stop = button("Stop anyway · PIN", false);
         stop.setTextColor(BAD);
         stop.setBackground(rounded(RAISED, BAD, 12));
-        stop.setOnClickListener(x -> { dialog.dismiss(); requirePin(() -> sendForceStop(r.pkg, r.user, cmd)); });
+        stop.setOnClickListener(x -> { dismissAnimated(dialog); requirePin(() -> sendForceStop(r.pkg, r.user, cmd)); });
         buttons.addView(cancel, new LinearLayout.LayoutParams(0, -2, 1f));
         buttons.addView(stop, withMarginLeft(0, -2, 1f, 12));
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
@@ -2903,11 +3151,13 @@ public class MainActivity extends Activity {
         box.addView(buttons, bp);
         dialog.setContentView(box, new ViewGroup.LayoutParams(dp(520), -2));
         dialog.getWindow().setBackgroundDrawable(rounded(PANEL, alpha(BAD, 0x88), 16));
-        dialog.show();
+        showAnimated(dialog);
     }
 
     private void sendForceStop(String pkg, int user, String cmd) {
         taskSay("Stopping " + pkg + " u" + user + "…", MUTED);
+        stoppingTasks.add(pkg + ":" + user);
+        taskAdapter.notifyDataSetChanged();
         new Thread(() -> {
             String error = null;
             boolean sent = false;
@@ -2919,6 +3169,8 @@ public class MainActivity extends Activity {
                     pendingStops.add(new PendingStop(pkg, user, System.currentTimeMillis()));
                     taskSay("force-stop sent: " + pkg + " u" + user + " · checking on the next refresh", MUTED);
                 } else {
+                    stoppingTasks.remove(pkg + ":" + user);
+                    taskAdapter.notifyDataSetChanged();
                     History.add(this, "✗ force-stop " + pkg + " u" + user + " · " + why);
                     taskSay("Could not send force-stop: " + why, BAD);
                 }
@@ -3250,10 +3502,10 @@ public class MainActivity extends Activity {
         box.addView(pad, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout buttons = row();
         TextView cancel = button("Cancel", false);
-        cancel.setOnClickListener(v -> dialog.dismiss());
+        cancel.setOnClickListener(v -> dismissAnimated(dialog));
         ok.setOnClickListener(v -> {
             String pin = digits.toString();
-            dialog.dismiss();
+            dismissAnimated(dialog);
             callback.onPin(pin);
         });
         buttons.addView(cancel, new LinearLayout.LayoutParams(0, dp(60), 1f));
@@ -3266,7 +3518,7 @@ public class MainActivity extends Activity {
         redraw.run();
         dialog.setContentView(box, new ViewGroup.LayoutParams(dp(460), -2));
         dialog.getWindow().setBackgroundDrawable(rounded(PANEL, LINE, 14));
-        dialog.show();
+        showAnimated(dialog);
     }
 
     private void showQr() {
@@ -3295,7 +3547,7 @@ public class MainActivity extends Activity {
         text.setPadding(0, dp(12), 0, dp(12));
         box.addView(text);
         TextView close = button("Close", true);
-        close.setOnClickListener(v -> dialog.dismiss());
+        close.setOnClickListener(v -> dismissAnimated(dialog));
         box.addView(close);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(PANEL);
@@ -3303,7 +3555,7 @@ public class MainActivity extends Activity {
         bg.setCornerRadius(dp(14));
         dialog.setContentView(box, new ViewGroup.LayoutParams(dp(520), -2));
         dialog.getWindow().setBackgroundDrawable(bg);
-        dialog.show();
+        showAnimated(dialog);
     }
 
     private static Bitmap qrBitmap(String text, int size) throws WriterException {
@@ -3602,6 +3854,8 @@ public class MainActivity extends Activity {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private float[] a, b;
         private float max = 100f;
+        private long sampleMs;   // uptime of the last set(): the line glides one step left over the next second
+        private float glide = 1f;
 
         GraphView(Context context) { super(context); }
 
@@ -3609,11 +3863,17 @@ public class MainActivity extends Activity {
             this.a = a;
             this.b = b;
             this.max = max > 0 ? max : 1f;
+            sampleMs = SystemClock.uptimeMillis();
             invalidate();
         }
 
         @Override protected void onDraw(Canvas canvas) {
             float w = getWidth(), h = getHeight(), r = dp(6);
+            boolean live = animsOn() && resumed && currentPage == P_SYS;
+            glide = live ? Motion.glideFraction(SystemClock.uptimeMillis(), sampleMs, 1000) : 1f;
+            if (glide < 1f) postInvalidateOnAnimation();   // stops by itself at 1, when hidden or paused
+            canvas.save();
+            canvas.clipRect(0, 0, w, h);
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(INSET);
             canvas.drawRoundRect(new RectF(0, 0, w, h), r, r, paint);
@@ -3624,6 +3884,7 @@ public class MainActivity extends Activity {
             canvas.drawLine(0, h / 2f, w, h / 2f, paint);
             series(canvas, b, MUTED, false, w, h);
             series(canvas, a, ACCENT, true, w, h);
+            canvas.restore();
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1);
             paint.setColor(LINE);
@@ -3631,21 +3892,22 @@ public class MainActivity extends Activity {
         }
 
         private void series(Canvas canvas, float[] s, int color, boolean fill, float w, float h) {
-            if (s == null || s.length < 2) return;
-            float step = w / (s.length - 1);
+            if (s == null || s.length < 3) return;
+            // newest sample enters from one step past the right edge (glide 0) and reaches it at glide 1
+            float step = w / (s.length - 2), off = -glide * step;
             int i = 0;
             while (i < s.length) {
                 while (i < s.length && Float.isNaN(s[i])) i++;
                 if (i >= s.length) break;
                 int first = i;
                 android.graphics.Path line = new android.graphics.Path();
-                line.moveTo(i * step, yOf(s[i], h));
-                for (i++; i < s.length && !Float.isNaN(s[i]); i++) line.lineTo(i * step, yOf(s[i], h));
+                line.moveTo(off + i * step, yOf(s[i], h));
+                for (i++; i < s.length && !Float.isNaN(s[i]); i++) line.lineTo(off + i * step, yOf(s[i], h));
                 int last = i - 1;
                 if (fill && last > first) {
                     android.graphics.Path area = new android.graphics.Path(line);
-                    area.lineTo(last * step, h);
-                    area.lineTo(first * step, h);
+                    area.lineTo(off + last * step, h);
+                    area.lineTo(off + first * step, h);
                     area.close();
                     paint.setStyle(Paint.Style.FILL);
                     paint.setColor((color & 0x00ffffff) | 0x33000000);
@@ -3654,7 +3916,7 @@ public class MainActivity extends Activity {
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(1.6f * density);
                 paint.setColor(color);
-                if (last == first) canvas.drawPoint(first * step, yOf(s[first], h), paint);
+                if (last == first) canvas.drawPoint(off + first * step, yOf(s[first], h), paint);
                 else canvas.drawPath(line, paint);
             }
         }
@@ -3674,7 +3936,10 @@ public class MainActivity extends Activity {
             paint.setStrokeCap(Paint.Cap.ROUND);
         }
 
+        private long setAtMs;
+
         void setRemaining(long ms) {
+            setAtMs = SystemClock.uptimeMillis();
             if (ms != remaining) { remaining = ms; invalidate(); }
         }
 
@@ -3683,7 +3948,12 @@ public class MainActivity extends Activity {
             RectF r = new RectF(pad, pad, getWidth() - pad, getHeight() - pad);
             paint.setColor(LINE);
             canvas.drawOval(r, paint);
-            float sweep = RemoteCode.sweepDegrees(remaining);
+            // continuous sweep: count down between the 1 s ticks, one frame at a time, only while the page is on screen
+            boolean live = animsOn() && resumed && currentPage == P_REMOTE && remoteHost != null && remaining > 0;
+            long elapsed = Math.min(1000, Math.max(0, SystemClock.uptimeMillis() - setAtMs));
+            long shown = live ? Math.max(0, remaining - elapsed) : remaining;
+            if (live && shown > 0 && elapsed < 1000) postInvalidateOnAnimation();
+            float sweep = RemoteCode.sweepDegrees(shown);
             if (sweep > 0) {
                 paint.setColor(ACCENT);
                 canvas.drawArc(r, -90, sweep, false, paint);
@@ -3694,23 +3964,56 @@ public class MainActivity extends Activity {
     /** iOS-style switch drawn by hand, same look as the mockup. */
     static final class SwitchView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private boolean checked;
+        private boolean checked, bound;
+        private float frac;            // 0 = off, 1 = on; animated between the two
+        private ValueAnimator anim;
         boolean accent = true; // one theme: every switch is accent orange when on
 
         SwitchView(Context context) { super(context); }
 
-        void setChecked(boolean value) { checked = value; invalidate(); }
+        /** Thumb and track colour move over 150 ms; the first bind, a hidden switch or "Remove animations" snap. */
+        void setChecked(boolean value) {
+            checked = value;
+            float target = value ? 1f : 0f;
+            if (anim != null) anim.cancel();
+            anim = null;
+            if (!bound || frac == target || !isShown() || !ValueAnimator.areAnimatorsEnabled()) {
+                bound = true;
+                frac = target;
+                invalidate();
+                return;
+            }
+            anim = ValueAnimator.ofFloat(frac, target);
+            anim.setDuration(150);
+            anim.setInterpolator(EASE);
+            anim.addUpdateListener(a -> { frac = (float) a.getAnimatedValue(); invalidate(); });
+            anim.start();
+        }
         boolean isChecked() { return checked; }
+
+        @Override protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            snap();
+        }
+
+        @Override public void onVisibilityAggregated(boolean isVisible) {
+            super.onVisibilityAggregated(isVisible);
+            if (!isVisible) snap();   // page hidden: nothing keeps running
+        }
+
+        private void snap() {
+            if (anim != null) { anim.cancel(); anim = null; frac = checked ? 1f : 0f; invalidate(); }
+        }
 
         @Override public void setEnabled(boolean enabled) { super.setEnabled(enabled); setAlpha(enabled ? 1f : 0.45f); }
 
         @Override protected void onDraw(Canvas canvas) {
             float w = getWidth(), h = getHeight();
-            paint.setColor(checked ? (accent ? ACCENT : OK) : LINE);
+            paint.setColor(Motion.blend(LINE, accent ? ACCENT : OK, frac));
             canvas.drawRoundRect(new RectF(0, 0, w, h), h / 2, h / 2, paint);
-            paint.setColor(accent ? (checked ? ON_ACCENT : MUTED) : TEXT);
+            paint.setColor(accent ? Motion.blend(MUTED, ON_ACCENT, frac) : TEXT);
             float r = h / 2 - h * 0.1f;
-            float cx = checked ? w - h / 2 : h / 2;
+            float cx = h / 2 + (w - h) * frac;
             canvas.drawCircle(cx, h / 2, r, paint);
         }
     }
