@@ -19,6 +19,13 @@ public final class RemoteGateTest {
         return b.array();
     }
 
+    static byte[] openMsg(String svc) {
+        byte[] d = (svc + "\0").getBytes();
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(24 + d.length).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        b.putInt(0x4E45504F).putInt(1).putInt(0).putInt(d.length).putInt(0).putInt(0x4E45504F ^ 0xFFFFFFFF).put(d);
+        return b.array();
+    }
+
     static String line(Socket s) throws Exception {
         java.io.InputStream in = s.getInputStream();
         StringBuilder sb = new StringBuilder();
@@ -115,6 +122,22 @@ public final class RemoteGateTest {
         check("old session cut by takeover", a.getInputStream().read() == -1);
         b2.close();
         a.close();
+        Thread.sleep(300);
+        // a denied OPEN cuts the session and tells the listener why (service kind, no command text)
+        java.util.List<String> cuts = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        gate.onDenied(cuts::add);
+        Socket dn = open(port);
+        dn.getOutputStream().write((code.get() + "\n").getBytes());
+        check("deny test connect -> OK", line(dn).equals("OK"));
+        dn.getOutputStream().write(openMsg("tcpip:5555"));
+        dn.getOutputStream().flush();
+        check("denied OPEN closes the PC socket", dn.getInputStream().read() == -1);
+        for (int i = 0; i < 100 && cuts.isEmpty(); i++) Thread.sleep(10);
+        check("listener told the reason", cuts.size() == 1 && cuts.get(0).equals("service denied: tcpip"));
+        check("reason has no command text", !cuts.isEmpty() && !cuts.get(0).contains("5555"));
+        check("lastDenied matches", "service denied: tcpip".equals(gate.lastDenied()));
+        dn.close();
+        gate.onDenied(null);
         Thread.sleep(300);
         // replay
         check("replay -> NO", attempt(port, used).equals("NO") || !code.get().equals(used));

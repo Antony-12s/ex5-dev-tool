@@ -66,6 +66,20 @@ public final class RemoteFilterTest {
         check("reverse: denied", denied("reverse:forward:tcp:1;tcp:2", true, true, true));
         check("host: denied", denied("host:version", true, true, true));
         check("jdwp: denied", denied("jdwp:123", true, true, true));
+        // scrcpy over the tunnel: its own abstract socket only, and only with Shell ON
+        check("scrcpy socket allowed with Shell ON", allowed("localabstract:scrcpy_431e4236", true, false, false));
+        check("old scrcpy socket name allowed with Shell ON", allowed("localabstract:scrcpy", true, false, false));
+        check("scrcpy socket denied with Shell OFF", denied("localabstract:scrcpy_431e4236", false, true, true));
+        check("other abstract socket denied (all ON)", denied("localabstract:jdwp-control", true, true, true));
+        check("scrcpy look-alike: upper-case id denied", denied("localabstract:scrcpy_431E4236", true, true, true));
+        check("scrcpy look-alike: short id denied", denied("localabstract:scrcpy_1234", true, true, true));
+        check("scrcpy look-alike: suffix denied", denied("localabstract:scrcpy_431e4236x", true, true, true));
+        check("scrcpy look-alike: prefix denied", denied("localabstract:xscrcpy_431e4236", true, true, true));
+        check("localreserved denied (all ON)", denied("localreserved:scrcpy_431e4236", true, true, true));
+        check("localfilesystem denied (all ON)", denied("localfilesystem:/dev/socket/scrcpy", true, true, true));
+        check("tcp: denied (all ON)", denied("tcp:27183", true, true, true));
+        check("exec-out still denied with Shell ON", denied("exec:screencap -p", true, false, false));
+        check("deny reason names the service kind", "localabstract denied".equals(RemoteFilter.check("localabstract:jdwp-control", new RemoteFilter.Permissions(true, true, true))));
         byte[] cnxn = msg(0x4E584E43L, 0x01000001L, 4096, "host::\0".getBytes(), 0x4E584E43L ^ 0xFFFFFFFFL);
         Object[] r = run(cnxn, new RemoteFilter.Permissions(false, false, false));
         check("CNXN forwarded unchanged", r[0] == null && java.util.Arrays.equals(cnxn, (byte[]) r[1]));

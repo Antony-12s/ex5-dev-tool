@@ -35,8 +35,25 @@ public final class RemoteFilter {
         }
         if (s.startsWith("sync:")) return p.files || p.install ? null : "sync denied";
         if (s.startsWith("root:") || s.startsWith("unroot:")) return p.shell ? null : "root denied";
+        if (s.startsWith("localabstract:")) {
+            return p.shell && isScrcpySocket(s.substring("localabstract:".length())) ? null : "localabstract denied";
+        }
         int c = s.indexOf(':');
         return "service denied: " + (c > 0 ? s.substring(0, c) : "?");
+    }
+
+    /**
+     * scrcpy's own socket on the car: "scrcpy" (old versions) or "scrcpy_" + 8 lowercase hex digits (the session id).
+     * Shell ON already lets the PC start the scrcpy server, so this adds only the stream it serves; no other socket.
+     */
+    static boolean isScrcpySocket(String name) {
+        if (name.equals("scrcpy")) return true;
+        if (name.length() != 15 || !name.startsWith("scrcpy_")) return false;
+        for (int i = 7; i < 15; i++) {
+            char ch = name.charAt(i);
+            if (!(ch >= '0' && ch <= '9' || ch >= 'a' && ch <= 'f')) return false;
+        }
+        return true;
     }
 
     /** "shell:pm install ..." or "shell,v2,raw:pm install ...", with no shell chaining characters. */

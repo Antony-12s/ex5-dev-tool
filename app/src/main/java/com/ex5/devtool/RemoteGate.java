@@ -18,6 +18,7 @@ public final class RemoteGate {
     private final RemoteCode code;
     private final Supplier<RemoteFilter.Permissions> perms;
     private volatile String lastDenied;
+    private volatile java.util.function.Consumer<String> deniedListener;
     private final LongSupplier clock;
     private final Callable<Socket> adb;
     private int fails = 0;
@@ -129,6 +130,9 @@ public final class RemoteGate {
     /** Reason the last session was cut by the filter (never contains secrets), or null. */
     public String lastDenied() { return lastDenied; }
 
+    /** Called on the filter thread with the reason each time the filter cuts a session (service kind only). */
+    public void onDenied(java.util.function.Consumer<String> listener) { deniedListener = listener; }
+
     /** A valid code takes over: a dead PC leaves no FIN, so the old session would hold the slot. */
     private synchronized long takeOver(Socket client) {
         close(curClient);
@@ -188,7 +192,11 @@ public final class RemoteGate {
     private void filtered(Socket from, Socket to, RemoteFilter.Permissions p) {
         try {
             String why = RemoteFilter.pump(from.getInputStream(), to.getOutputStream(), p);
-            if (why != null) lastDenied = why;
+            if (why != null) {
+                lastDenied = why;
+                java.util.function.Consumer<String> l = deniedListener;
+                if (l != null) l.accept(why);
+            }
         } catch (Exception ignored) {
         } finally {
             close(from);

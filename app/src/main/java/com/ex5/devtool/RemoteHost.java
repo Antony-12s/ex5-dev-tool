@@ -57,7 +57,8 @@ public final class RemoteHost {
     }
 
     /** Blocking: call off the UI thread. Throws if the gate or tailcat cannot start. */
-    public synchronized void start(RemoteCode code, Supplier<RemoteFilter.Permissions> perms) throws Exception {
+    public synchronized void start(RemoteCode code, Supplier<RemoteFilter.Permissions> perms,
+                                   java.util.function.Consumer<String> onDenied) throws Exception {
         if (proc != null) return;
         new File(home, "config").mkdirs();
         if (!run("genkey", "--list").contains("ex5")) run("genkey", "--key=ex5");
@@ -68,6 +69,7 @@ public final class RemoteHost {
             s.connect(new InetSocketAddress("127.0.0.1", 5566), 2000);
             return s;
         }, perms);
+        gate.onDenied(onDenied);
         this.gate = gate;
         new Thread(() -> gate.serve(srv), "remote-serve").start();
         try {

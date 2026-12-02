@@ -1859,6 +1859,12 @@ public class MainActivity extends Activity {
         return box;
     }
 
+    /** The filter cut the PC session: log why (service kind only, never the command text or address). */
+    private void remoteDenied(String why) {
+        android.util.Log.w("DevTool", "Remote session cut: " + why);
+        runOnUiThread(() -> addHistory("\u2717 Remote session cut: " + why));
+    }
+
     private void startRemote() {
         if (remoteHost != null || busy) return;
         busy = true;
@@ -1868,7 +1874,7 @@ public class MainActivity extends Activity {
             RemoteHost h = new RemoteHost(getApplicationInfo().nativeLibraryDir + "/libtailcat.so", getFilesDir());
             RemoteCode rc = new RemoteCode();
             if (!RemoteHost.adbUp()) err = "Turn car ADB on first";
-            else try { h.start(rc, this::currentPerms); } catch (Exception e) { err = "Remote failed: " + e.getMessage(); }
+            else try { h.start(rc, this::currentPerms, this::remoteDenied); } catch (Exception e) { err = "Remote failed: " + e.getMessage(); }
             final String fe = err;
             runOnUiThread(() -> {
                 busy = false;
