@@ -51,6 +51,23 @@ body{margin:0;padding:16px;background:#111;font:14px/20px "Segoe UI Variable Tex
 .idboxes{display:flex;gap:5px;align-items:center}
 .idboxes span{width:26px;height:34px;display:grid;place-items:center;font:600 16px "Cascadia Mono",Consolas,monospace;color:var(--text);background:#1f1f1f;border:1px solid var(--stroke2);border-bottom:2px solid #6a6a6a;border-radius:4px}
 .idboxes span.slot{color:transparent;background:#1a1a1a;border-color:#333;border-bottom-color:#444}
+.idrow{display:flex;gap:2px;margin-top:3px;align-items:center}
+.idrow span{width:14px;height:18px;display:grid;place-items:center;font:600 11px/1 "Cascadia Mono",Consolas,monospace;color:var(--text2);background:#1f1f1f;border:1px solid var(--stroke2);border-bottom:2px solid #5a5a5a;border-radius:3px}
+.idrow .dash{width:8px;background:none;border:none;color:var(--text3)}
+.car.sel .idrow span{border-bottom-color:var(--accent)}
+.car+.car{margin-top:4px}
+.car.enter{animation:carIn .35s cubic-bezier(.23,1,.32,1) backwards}
+@keyframes carIn{from{opacity:0;transform:translateX(-14px)}}
+.scrim.show{animation:fadeIn .18s cubic-bezier(.23,1,.32,1)}
+.scrim.out{animation:fadeOut .17s cubic-bezier(.23,1,.32,1) forwards}
+.scrim.out .dlg{animation:popOut .17s cubic-bezier(.23,1,.32,1) forwards}
+@keyframes fadeIn{from{opacity:0}}
+@keyframes fadeOut{to{opacity:0}}
+@keyframes popOut{to{opacity:0;transform:scale(.97)}}
+#pairId span{animation-delay:calc(var(--i,0)*30ms)}
+.idboxes span.hop{animation:wave .42s cubic-bezier(.23,1,.32,1) backwards}
+.dlg textarea{transition:border-color .25s}
+.dlg textarea.ok{border-bottom-color:var(--accent)}
 .idboxes .dash{width:auto;background:none;border:none;color:var(--text3);font-size:16px;padding:0 2px}
 .hdr .rename{margin-left:auto;font-size:12px;color:var(--text3);cursor:pointer}
 .sub{color:var(--text2);margin-top:4px}
@@ -160,7 +177,7 @@ body{margin:0;padding:16px;background:#111;font:14px/20px "Segoe UI Variable Tex
     <aside class="rail">
       <h3>Paired cars</h3>
       <div id="cars">
-        <div class="car sel"><div class="ic">🚗</div><div><div class="nm">My EX5</div><div class="id">DHUP-OIXR</div></div><div class="dot" id="cardot"></div></div>
+        <div class="car sel" data-name="My EX5" data-id="DHUP-OIXR"><div class="ic">🚗</div><div><div class="nm">My EX5</div><div class="idrow"></div></div><div class="dot" id="cardot"></div></div>
       </div>
       <div class="spacer"></div>
       <button class="btn" id="pairBtn">＋ Pair a car</button>
@@ -224,8 +241,9 @@ body{margin:0;padding:16px;background:#111;font:14px/20px "Segoe UI Variable Tex
 
 <script>
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const ID='DHUP-OIXR';
-{let n=0;$('#bigId').innerHTML=ID.split('').map(c=>c==='-'?'<span class="dash">–</span>':'<span style="--i:'+(n++)+'">'+c+'</span>').join('');}
+function renderId(el,id){let n=0;el.innerHTML=id.split('').map(c=>c==='-'?'<span class="dash">–</span>':'<span style="--i:'+(n++)+'">'+c+'</span>').join('')}
+$$('.car').forEach(c=>renderId(c.querySelector('.idrow'),c.dataset.id));
+renderId($('#bigId'),'DHUP-OIXR');
 const boxes=$$('#code input'), cells=boxes.map(b=>b.parentElement), RM=matchMedia('(prefers-reduced-motion: reduce)');
 const ANIM=['pop','drop','wave','bad'];
 function play(el,cls,delay){if(RM.matches)return;el.style.animationDelay=(delay||0)+'ms';el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls)}
@@ -253,7 +271,7 @@ function flow(lit,run,bad){$$('.node').forEach((n,i)=>{n.classList.toggle('lit',
 function set(s,keep){
   state=s; clearInterval(timerH);
   $$('.switcher button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));
-  $('#scrim').classList.toggle('show',s==='pair');
+  scrimToggle(s==='pair');
   const empty=s==='empty'; $('#empty').classList.toggle('show',empty); $('#main').style.display=empty?'none':'flex';
   $('#cars').style.display=empty?'none':'block';
   if(s==='pair'){$('#main').style.display='flex';$('#cars').style.display='block'}
@@ -276,14 +294,30 @@ $('#connect').onclick=()=>{
 };
 $$('.switcher button').forEach(b=>b.onclick=()=>set(b.dataset.s));
 $('#pairBtn').onclick=$('#pairBtn2').onclick=()=>set('pair');
-$('#cancelPair').onclick=()=>set('ready');
+$('#cancelPair').onclick=()=>{set('ready');setTimeout(resetPair,220)};
 const SAMPLE_PAIR_ID='T7GA-PF4R';
+function scrimToggle(open){const sc=$('#scrim');
+  if(open){sc.classList.remove('out');sc.classList.add('show');return}
+  if(!sc.classList.contains('show'))return;
+  if(RM.matches){sc.classList.remove('show');return}
+  sc.classList.add('out');setTimeout(()=>sc.classList.remove('show','out'),170)}
+let pairOn=false,paired2=false;
+function resetPair(){$('#addr').value='';$('#addr').classList.remove('ok');$('#doPair').disabled=true;pairOn=false;renderPairId(null)}
+function addCar(){if(paired2)return false;paired2=true;const d=document.createElement('div');d.className='car enter';d.dataset.name='EX5 #2';d.dataset.id=SAMPLE_PAIR_ID;
+  d.innerHTML='<div class="ic">🚗</div><div><div class="nm">EX5 #2</div><div class="idrow"></div></div><div class="dot"></div>';
+  renderId(d.querySelector('.idrow'),SAMPLE_PAIR_ID);$('#cars').appendChild(d);return true}
+$('#cars').addEventListener('click',e=>{const c=e.target.closest('.car');if(!c||c.classList.contains('sel'))return;
+  if(state==='connected'||state==='connecting'){toast('Disconnect before switching car');return}
+  $$('.car').forEach(x=>x.classList.toggle('sel',x===c));$('.hdr h1').textContent=c.dataset.name;renderId($('#bigId'),c.dataset.id);
+  boxes.forEach(b=>b.value='');syncAll()});
 function renderPairId(id){const el=$('#pairId');
   if(!id){el.innerHTML=[0,1,2,3,4,5,6,7,8].map(i=>i===4?'<span class="dash">–</span>':'<span class="slot" style="--i:'+(i>4?i-1:i)+'">·</span>').join('');return}
   let n=0;el.innerHTML=id.split('').map(c=>c==='-'?'<span class="dash">–</span>':'<span style="--i:'+(n++)+'">'+c+'</span>').join('')}
 renderPairId(null);
-$('#addr').addEventListener('input',e=>{const ok=/^tc[a-z0-9]{8,}/i.test(e.target.value.trim());$('#doPair').disabled=!ok;renderPairId(ok?SAMPLE_PAIR_ID:null)});
-$('#doPair').onclick=()=>{set('ready');toast('Paired. Device ID: T7GA-PF4R (sample)')};
+$('#addr').addEventListener('input',e=>{const ok=/^tc[a-z0-9]{8,}/i.test(e.target.value.trim());$('#doPair').disabled=!ok;e.target.classList.toggle('ok',ok);if(ok!==pairOn){pairOn=ok;renderPairId(ok?SAMPLE_PAIR_ID:null);if(ok)play($('#doPair'),'ping',250)}});
+$('#doPair').onclick=()=>{if(!pairOn)return;
+  $$('#pairId span:not(.dash)').forEach((el,i)=>{el.classList.remove('hop');void el.offsetWidth;el.style.animationDelay=(i*40)+'ms';el.classList.add('hop')});
+  setTimeout(()=>{set('ready');const added=addCar();toast(added?'Paired. Device ID: '+SAMPLE_PAIR_ID+' (sample)':'Already paired (sample)');setTimeout(resetPair,220)},RM.matches?0:520)};
 $('#copy').onclick=()=>toast('Copied 127.0.0.1:'+$('#port').value);
 $('#port').oninput=e=>$$('.pv').forEach(p=>p.textContent=e.target.value);
 $('#scrcpy').onclick=()=>toast('Opens scrcpy on this session (not built yet)');
