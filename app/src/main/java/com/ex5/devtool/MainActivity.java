@@ -312,10 +312,10 @@ public class MainActivity extends Activity {
         }
         rail.addView(navItem("Risky actions", false, "Locked"));
         rail.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
-        TextView foot = label("Offline · sends no data out\nv0.1", 12, INK3, false);
-        foot.setPadding(dp(8), 0, 0, 0);
-        foot.setLineSpacing(0, 1.4f);
-        rail.addView(foot);
+        railFoot = label(footText(), 12, INK3, false);
+        railFoot.setPadding(dp(8), 0, 0, 0);
+        railFoot.setLineSpacing(0, 1.4f);
+        rail.addView(railFoot);
         screen.addView(vline(), new LinearLayout.LayoutParams(1, -1));
         screen.addView(rail, new LinearLayout.LayoutParams(dp(212), -1));
         return screen;
@@ -682,7 +682,19 @@ public class MainActivity extends Activity {
         }
         setPin(pinVhal, vhalConnected ? 1 : 0);
         setPin(pinNet, remoteHost != null ? 1 : 0);
+        String foot = footText();
+        if (railFoot != null && !foot.contentEquals(railFoot.getText())) {
+            railFoot.setText(foot);
+            railFoot.setTextColor(remoteHost != null ? ACCENT : INK3);
+        }
         if (historyText != null) renderHistory();
+    }
+
+    private TextView railFoot;
+
+    /** Rail footer: says plainly when the Remote tunnel is sending data out of the car. */
+    private String footText() {
+        return (remoteHost != null ? "Remote on · tunnel to PC open" : "Offline · sends no data out") + "\nv0.1";
     }
 
     // ---- Switch row helper (D5) ------------------------------------------------
