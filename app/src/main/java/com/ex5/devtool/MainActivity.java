@@ -1588,11 +1588,11 @@ public class MainActivity extends Activity {
 
     // ---- Remote (tailcat tunnel + car-screen code gate) -------------------------------------
 
-    private static final long REMOTE_MS = 30 * 60 * 1000L;
     private static final long PAIR_MS = 60 * 1000L;
     private RemoteHost remoteHost;
     private RemoteCode remoteCode;
     private long remoteEnd;
+    private boolean remoteNoLimit;
     private TextView remoteStatus, remoteIdText, remoteCodeText, remoteLeft, remoteMsg, remoteStart, remotePair, remoteCap;
     private final View[] pathDot = new View[4], pathLink = new View[3];
     private final TextView[] pathLabel = new TextView[4];
@@ -1783,11 +1783,51 @@ public class MainActivity extends Activity {
         p.addView(permRow("Files", "adb push / pull (sync)", permFiles, "files", true));
         p.addView(divider());
         p.addView(permRow("Install APK", "adb install · also needs Files", permInstall, "install", true));
+        p.addView(divider());
+        p.addView(sessionLimitRow());
         TextView note = label("Changes apply to the next connection. Turning Files or Install on asks for the PIN.", 12, MUTED, false);
         note.setPadding(0, dp(12), 0, 0);
         p.addView(note);
         cols.addView(p, withMarginLeft(0, -1, 1f, 16));
         main.addView(cols, new LinearLayout.LayoutParams(-1, 0, 1f));
+    }
+
+    /** Session length slider (RemoteLimit steps). Saved at once; applies to the next connection. */
+    private LinearLayout sessionLimitRow() {
+        LinearLayout box = column();
+        box.setPadding(0, dp(18), 0, dp(6));
+        LinearLayout head = row();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(label("Session limit", 16, TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView value = label("", 16, ACCENT, true);
+        head.addView(value);
+        box.addView(head);
+        int minutes = remotePerms().getInt("limit", RemoteLimit.DEFAULT_MINUTES);
+        value.setText(RemoteLimit.label(minutes));
+        android.widget.SeekBar bar = new android.widget.SeekBar(this);
+        bar.setMax(RemoteLimit.MINUTES.length - 1);
+        bar.setProgress(RemoteLimit.stepOf(minutes));
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(LINE));
+        bar.setThumbTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar b, int progress, boolean fromUser) {
+                int m = RemoteLimit.MINUTES[progress];
+                value.setText(RemoteLimit.label(m));
+                if (fromUser) remotePerms().edit().putInt("limit", m).apply();
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar b) { }
+            @Override public void onStopTrackingTouch(android.widget.SeekBar b) { }
+        });
+        box.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout ticks = row();
+        for (String t : new String[]{"15 min", "1 h", "2 h", "Off"}) {
+            TextView tv = label(t, 11, INK3, false);
+            tv.setGravity(Gravity.CENTER);
+            ticks.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
+        }
+        box.addView(ticks);
+        return box;
     }
 
     private void startRemote() {
@@ -1806,7 +1846,8 @@ public class MainActivity extends Activity {
                 if (fe != null) { remoteMsg.setText(fe); return; }
                 remoteHost = h;
                 remoteCode = rc;
-                remoteEnd = System.currentTimeMillis() + REMOTE_MS;
+                remoteEnd = RemoteLimit.endMs(System.currentTimeMillis(), remotePerms().getInt("limit", RemoteLimit.DEFAULT_MINUTES));
+                remoteNoLimit = remotePerms().getInt("limit", RemoteLimit.DEFAULT_MINUTES) <= 0;
                 remoteMsg.setText(REMOTE_HINT);
                 addHistory("Remote on");
                 paintRemote();
@@ -1843,10 +1884,11 @@ public class MainActivity extends Activity {
             return;
         }
         long now = System.currentTimeMillis();
-        long min = Math.max(1, (remoteEnd - now + 59999) / 60000);
+        long min = remoteNoLimit ? 0 : Math.max(1, (remoteEnd - now + 59999) / 60000);   // MAX_VALUE + slack would overflow
+        String timeText = remoteNoLimit ? "no limit" : min + " min";
         RemoteGate.Session session = h.session();
         boolean connected = session != null;
-        remoteStatus.setText(connected ? "Connected \u00b7 " + (session.name == null ? "PC" : session.name) : "On \u00b7 " + min + " min");
+        remoteStatus.setText(connected ? "Connected \u00b7 " + (session.name == null ? "PC" : session.name) : "On \u00b7 " + timeText);
         remoteStatus.setTextColor(connected ? OK : MUTED);
         remoteDot.setBackground(rounded(connected ? OK : ACCENT, connected ? OK : ACCENT, 5));
         remoteDot.setVisibility(View.VISIBLE);
@@ -1862,7 +1904,7 @@ public class MainActivity extends Activity {
             remoteCap.setText("SESSION");
             remoteCodeText.setTextSize(28);
             setCodeText("Connected");
-            remoteLeft.setText(min + " min left");
+            remoteLeft.setText(remoteNoLimit ? "no limit" : min + " min left");
             remoteRing.setRemaining(0);
             return;
         }
