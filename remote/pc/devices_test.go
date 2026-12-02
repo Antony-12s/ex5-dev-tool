@@ -59,17 +59,17 @@ func TestRemoveDevice(t *testing.T) {
 	}
 }
 
-func TestGuiRefusesDeleteWhileConnected(t *testing.T) {
+func TestControllerRefusesDeleteWhileConnected(t *testing.T) {
 	p := seed(t)
-	g := &gui{cancel: func() {}}
-	if err := g.deleteWith(p, "T7GA-PF4R"); err == nil || errors.Is(err, nil) {
+	c := &controller{path: p, cancel: func() {}}
+	if err := c.remove("T7GA-PF4R"); err == nil || errors.Is(err, nil) {
 		t.Fatal("deleted while a session is open")
 	}
 	if m, _ := loadDevices(p); len(m) != 2 {
 		t.Fatal("car removed while connected")
 	}
-	g.cancel = nil
-	if err := g.deleteWith(p, "T7GA-PF4R"); err != nil {
+	c.cancel = nil
+	if err := c.remove("T7GA-PF4R"); err != nil {
 		t.Fatal(err)
 	}
 }

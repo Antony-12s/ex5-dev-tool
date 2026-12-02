@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/base64"
 	"image"
 	"image/color"
 	"image/png"
@@ -36,9 +35,8 @@ func qrPNG(t *testing.T, text string) []byte {
 	return buf.Bytes()
 }
 
-func TestQRFromDataURL(t *testing.T) {
-	url := "data:image/png;base64," + base64.StdEncoding.EncodeToString(qrPNG(t, "tcEXAMPLEADDRESS"))
-	img, err := decodeDataURL(url)
+func TestQRFromPNGBytes(t *testing.T) {
+	img, err := decodeImage(qrPNG(t, "tcEXAMPLEADDRESS"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,12 +46,23 @@ func TestQRFromDataURL(t *testing.T) {
 	}
 }
 
-func TestDataURLRejectsNonImage(t *testing.T) {
-	if _, err := decodeDataURL("data:text/plain;base64,aGk="); err == nil {
-		t.Fatal("text accepted as image")
+func TestDecodeImageRejectsNonImage(t *testing.T) {
+	if _, err := decodeImage([]byte("hello, not an image")); err != errNotImage {
+		t.Fatal("text accepted as image", err)
 	}
-	if _, err := decodeDataURL("not a data url"); err == nil {
-		t.Fatal("garbage accepted")
+	if _, err := decodeImage(make([]byte, maxImageBytes+1)); err != errTooLarge {
+		t.Fatal("oversized file accepted", err)
+	}
+}
+
+func TestDecodeImageRejectsHugePicture(t *testing.T) {
+	// A tiny file that claims 8000x8000 pixels must be refused before it is decoded.
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewGray(image.Rect(0, 0, 8000, 8000))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := decodeImage(buf.Bytes()); err != errTooLarge {
+		t.Fatal(err)
 	}
 }
 

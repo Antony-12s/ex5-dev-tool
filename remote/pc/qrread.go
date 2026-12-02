@@ -2,21 +2,29 @@ package main
 
 import (
 	"bytes"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
-	"strings"
 
 	"github.com/makiuchi-d/gozxing"
 	"github.com/makiuchi-d/gozxing/qrcode"
+	_ "golang.org/x/image/bmp"
+	_ "golang.org/x/image/webp"
 )
 
-// maxImageBytes caps a dropped or pasted screenshot before it is decoded.
+// maxImageBytes caps a dropped or pasted screenshot file before it is decoded.
 const maxImageBytes = 8 << 20
+
+// maxPixels caps the decoded size (a 4K screenshot is about 8.3 million pixels).
+const maxPixels = 40 << 20
+
+var (
+	errNotImage = errors.New("That is not an image. Drop a screenshot of the QR code.")
+	errTooLarge = errors.New("That image is too large. Crop it to the QR code.")
+)
 
 // decodeQR returns the payload of the first QR code in img.
 func decodeQR(img image.Image) (string, error) {
@@ -32,23 +40,21 @@ func decodeQR(img image.Image) (string, error) {
 	return res.GetText(), nil
 }
 
-// decodeDataURL turns a "data:image/...;base64,..." string (what the page sends) into an image.
-func decodeDataURL(s string) (image.Image, error) {
-	const head = "data:image/"
-	comma := strings.IndexByte(s, ',')
-	if !strings.HasPrefix(s, head) || comma < 0 {
-		return nil, errors.New("That is not an image. Drop a screenshot of the QR code.")
+// decodeImage turns the bytes of an image file (PNG, JPEG, GIF, BMP, WebP) into an image.
+func decodeImage(raw []byte) (image.Image, error) {
+	if len(raw) > maxImageBytes {
+		return nil, errTooLarge
 	}
-	if len(s)-comma-1 > maxImageBytes*4/3+4 {
-		return nil, errors.New("That image is too large. Crop it to the QR code.")
-	}
-	raw, err := base64.StdEncoding.DecodeString(s[comma+1:])
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil {
-		return nil, errors.New("That is not an image. Drop a screenshot of the QR code.")
+		return nil, errNotImage
+	}
+	if cfg.Width*cfg.Height > maxPixels {
+		return nil, errTooLarge
 	}
 	img, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
-		return nil, errors.New("That is not an image. Drop a screenshot of the QR code.")
+		return nil, errNotImage
 	}
 	return img, nil
 }
