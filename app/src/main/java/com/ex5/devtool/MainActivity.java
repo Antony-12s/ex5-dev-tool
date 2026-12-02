@@ -1792,41 +1792,70 @@ public class MainActivity extends Activity {
         main.addView(cols, new LinearLayout.LayoutParams(-1, 0, 1f));
     }
 
-    /** Session length slider (RemoteLimit steps). Saved at once; applies to the next connection. */
+    /**
+     * Session length slider, one tick label under every step. The track is inset by half a label cell so each thumb
+     * stop sits exactly over its label. Saved at once; applies to the next connection.
+     */
     private LinearLayout sessionLimitRow() {
+        final int steps = RemoteLimit.MINUTES.length;
         LinearLayout box = column();
         box.setPadding(0, dp(18), 0, dp(6));
         LinearLayout head = row();
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(label("Session limit", 16, TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView value = label("", 16, ACCENT, true);
+        final TextView value = label("", 16, ACCENT, true);
         head.addView(value);
         box.addView(head);
         int minutes = remotePerms().getInt("limit", RemoteLimit.DEFAULT_MINUTES);
-        value.setText(RemoteLimit.label(minutes));
-        android.widget.SeekBar bar = new android.widget.SeekBar(this);
-        bar.setMax(RemoteLimit.MINUTES.length - 1);
-        bar.setProgress(RemoteLimit.stepOf(minutes));
-        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ACCENT));
-        bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(LINE));
-        bar.setThumbTintList(android.content.res.ColorStateList.valueOf(ACCENT));
-        bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+        final android.widget.SeekBar bar = new android.widget.SeekBar(this);
+        bar.setMax(steps - 1);
+        GradientDrawable track = rounded(LINE, LINE, 5);
+        track.setSize(-1, dp(10));
+        GradientDrawable fill = rounded(ACCENT, ACCENT, 5);
+        fill.setSize(-1, dp(10));
+        android.graphics.drawable.LayerDrawable layers = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+                track, new android.graphics.drawable.ClipDrawable(fill, Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL)});
+        layers.setId(0, android.R.id.background);
+        layers.setId(1, android.R.id.progress);
+        bar.setProgressDrawable(layers);
+        GradientDrawable thumb = new GradientDrawable();
+        thumb.setShape(GradientDrawable.OVAL);
+        thumb.setColor(ACCENT);
+        thumb.setStroke(dp(3), BG);
+        thumb.setSize(dp(34), dp(34));
+        bar.setThumb(thumb);
+        bar.setThumbOffset(0);   // thumb centre on the track end, so the end stops line up with the end labels
+        bar.setSplitTrack(false);
+        bar.setPadding(0, dp(5), 0, dp(5));
+        box.addView(bar, new LinearLayout.LayoutParams(-1, dp(44)));
+        final TextView[] ticks = new TextView[steps];
+        LinearLayout labels = row();
+        for (int k = 0; k < steps; k++) {
+            int m = RemoteLimit.MINUTES[k];
+            ticks[k] = label(m == 0 ? "Off" : m == 90 ? "1 h 30" : m >= 60 ? m / 60 + " h" : m + " min", 11, INK3, false);
+            ticks[k].setGravity(Gravity.CENTER);
+            labels.addView(ticks[k], new LinearLayout.LayoutParams(0, -2, 1f));
+        }
+        box.addView(labels);
+        box.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int inset = (r - l) / (2 * steps);   // half a label cell on each side
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) bar.getLayoutParams();
+            // margins, not padding: a SeekBar only recomputes its track when its size changes
+            if (lp.leftMargin != inset) { lp.leftMargin = inset; lp.rightMargin = inset; bar.setLayoutParams(lp); }
+        });
+        android.widget.SeekBar.OnSeekBarChangeListener change = new android.widget.SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(android.widget.SeekBar b, int progress, boolean fromUser) {
                 int m = RemoteLimit.MINUTES[progress];
                 value.setText(RemoteLimit.label(m));
+                for (int k = 0; k < steps; k++) ticks[k].setTextColor(k == progress ? TEXT : INK3);
                 if (fromUser) remotePerms().edit().putInt("limit", m).apply();
             }
             @Override public void onStartTrackingTouch(android.widget.SeekBar b) { }
             @Override public void onStopTrackingTouch(android.widget.SeekBar b) { }
-        });
-        box.addView(bar, new LinearLayout.LayoutParams(-1, -2));
-        LinearLayout ticks = row();
-        for (String t : new String[]{"15 min", "1 h", "2 h", "Off"}) {
-            TextView tv = label(t, 11, INK3, false);
-            tv.setGravity(Gravity.CENTER);
-            ticks.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
-        }
-        box.addView(ticks);
+        };
+        bar.setOnSeekBarChangeListener(change);
+        bar.setProgress(RemoteLimit.stepOf(minutes));
+        change.onProgressChanged(bar, bar.getProgress(), false);
         return box;
     }
 
