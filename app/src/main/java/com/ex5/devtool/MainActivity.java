@@ -114,8 +114,8 @@ public class MainActivity extends Activity {
     private String currentTarget = "-";
 
     // pages and live state
-    private final TextView[] navs = new TextView[6];
-    private View filesPage, apkPage;
+    private final TextView[] navs = new TextView[5];
+    private View filesPage;
     private View adbPage, remotePage;
     private View statusPage;
     private int currentPage;
@@ -130,7 +130,7 @@ public class MainActivity extends Activity {
             if (currentPage == 1) updateStatusPage();
             if (currentPage == 2) updateSignalPage();
             checkShareIdle();
-            if (currentPage == 5 || remoteHost != null) paintRemote();
+            if (currentPage == 4 || remoteHost != null) paintRemote();
             ticker.postDelayed(this, 1000);
         }
     };
@@ -239,11 +239,6 @@ public class MainActivity extends Activity {
         filesMain.setVisibility(View.GONE);
         filesPage = filesMain;
         buildFilesPage(filesMain);
-        LinearLayout apkMain = column();
-        pages.addView(apkMain, new FrameLayout.LayoutParams(-1, -1));
-        apkMain.setVisibility(View.GONE);
-        apkPage = apkMain;
-        buildApkPage(apkMain);
         LinearLayout remoteMain = column();
         remoteMain.setPadding(dp(24), dp(22), dp(24), dp(22));
         pages.addView(remoteMain, new FrameLayout.LayoutParams(-1, -1));
@@ -266,8 +261,7 @@ public class MainActivity extends Activity {
         navs[1] = navItem("Car status", false, null);
         navs[2] = navItem("Signals", false, null);
         navs[3] = navItem("Files", false, null);
-        navs[4] = navItem("Install APK", false, null);
-        navs[5] = navItem("Remote", false, null);
+        navs[4] = navItem("Remote", false, null);
         for (int i = 0; i < navs.length; i++) {
             final int page = i;
             navs[i].setOnClickListener(v -> showPage(page));
@@ -549,11 +543,9 @@ public class MainActivity extends Activity {
         statusPage.setVisibility(page == 1 ? View.VISIBLE : View.GONE);
         signalPage.setVisibility(page == 2 ? View.VISIBLE : View.GONE);
         filesPage.setVisibility(page == 3 ? View.VISIBLE : View.GONE);
-        apkPage.setVisibility(page == 4 ? View.VISIBLE : View.GONE);
-        remotePage.setVisibility(page == 5 ? View.VISIBLE : View.GONE);
-        if (page != 5) { dismissPair(); remoteCodeText.setText(""); remoteIdText.setText(""); } else paintRemote();
+        remotePage.setVisibility(page == 4 ? View.VISIBLE : View.GONE);
+        if (page != 4) { dismissPair(); remoteCodeText.setText(""); remoteIdText.setText(""); } else paintRemote();
         if (page == 3) openFilesPage();
-        if (page == 4) scanApks();
         for (int i = 0; i < navs.length; i++) styleNav(navs[i], i == page);
         if (page == 1) updateStatusPage();
         if (page == 2) updateSignalPage();
@@ -932,7 +924,7 @@ public class MainActivity extends Activity {
     private void buildFilesPage(LinearLayout main) {
         main.setPadding(dp(24), dp(22), dp(24), dp(22));
         LinearLayout left = column();
-        main.addView(left, new LinearLayout.LayoutParams(0, -1, 1.6f));
+        main.addView(left, new LinearLayout.LayoutParams(0, -1, 1.25f));
         accessCard = column();
         accessCard.setBackground(rounded(PANEL, ACCENT, 14));
         accessCard.setPadding(dp(18), dp(14), dp(18), dp(14));
@@ -980,9 +972,17 @@ public class MainActivity extends Activity {
         TextView refreshBtn = button("Refresh", false);
         refreshBtn.setOnClickListener(v -> openFilesPage());
         nav.addView(refreshBtn, marginLeft(10));
+        filterAll = button("All", false);
+        filterAll.setOnClickListener(v -> setApkOnly(false));
+        nav.addView(filterAll, marginLeft(10));
+        filterApk = button("APK only", false);
+        filterApk.setOnClickListener(v -> setApkOnly(true));
+        nav.addView(filterApk, marginLeft(6));
         left.addView(nav);
-        fileMessage = label("", 13, MUTED, false);
+        fileMessage = label("", 12, MUTED, false);
+        fileMessage.setPadding(dp(2), dp(4), 0, 0);
         left.addView(fileMessage);
+        paintFilter();
 
         LinearLayout listCard = column();
         listCard.setBackground(rounded(INSET, LINE, 16));
@@ -997,17 +997,28 @@ public class MainActivity extends Activity {
             @Override public View getView(int position, View convertView, ViewGroup parent) {
                 LinearLayout line = convertView instanceof LinearLayout ? (LinearLayout) convertView : makeFileRow();
                 File f = fileItems.get(position);
-                ((TextView) line.getChildAt(0)).setText(f.isDirectory() ? "📁" : FileOps.isApk(f) ? "📦" : "📄");
-                ((TextView) line.getChildAt(1)).setText(f.getName());
-                ((TextView) line.getChildAt(2)).setText(f.isDirectory() ? "" : FileOps.size(f.length()));
-                ((TextView) line.getChildAt(3)).setText(new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(new Date(f.lastModified())));
+                boolean apk = FileOps.isApk(f);
+                ((TextView) line.getChildAt(0)).setText(f.isDirectory() ? "📁" : apk ? "📦" : "📄");
+                TextView name = (TextView) line.getChildAt(1);
+                name.setText(f.getName());
+                // keep the APK tag right after the name and visible for long names
+                name.setMaxWidth(Math.max(dp(80), parent.getWidth() - dp(40 + 24 + 220 + (apk ? 60 : 0))));
+                line.getChildAt(2).setVisibility(apk ? View.VISIBLE : View.GONE);
+                String date = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(new Date(f.lastModified()));
+                ((TextView) line.getChildAt(4)).setText(f.isDirectory() ? date : FileOps.size(f.length()) + " · " + date);
+                boolean sel = f.equals(selectedFile);
+                line.setBackground(sel ? new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+                        new android.graphics.drawable.ColorDrawable(ACCENT),
+                        new android.graphics.drawable.InsetDrawable(new android.graphics.drawable.ColorDrawable(RAISED), dp(3), 0, 0, 0)}) : null);
                 return line;
             }
         };
         list.setAdapter(fileAdapter);
         list.setOnItemClickListener((parent, view, position, id) -> {
             File f = fileItems.get(position);
-            if (f.isDirectory()) openDir(f); else showFileActions(f);
+            if (f.isDirectory()) openDir(f);
+            else if (f.equals(selectedFile)) showFileActions(f); // second tap: the copy/delete menu as before
+            else selectFile(f);
         });
         list.setOnItemLongClickListener((parent, view, position, id) -> { showFileActions(fileItems.get(position)); return true; });
         listCard.addView(list, new LinearLayout.LayoutParams(-1, -1));
@@ -1015,7 +1026,10 @@ public class MainActivity extends Activity {
         lcp.topMargin = dp(6);
         left.addView(listCard, lcp);
 
-        // right: Wi-Fi share
+        // right: selected file card, then Wi-Fi share
+        LinearLayout side = column();
+        main.addView(side, withMarginLeft(0, -1, 1f, 16));
+        side.addView(buildFileCard(), new LinearLayout.LayoutParams(-1, -2));
         LinearLayout right = column();
         right.setBackground(rounded(PANEL, LINE, 16));
         right.setPadding(dp(20), dp(16), dp(20), dp(18));
@@ -1029,7 +1043,7 @@ public class MainActivity extends Activity {
         shareQr = new ImageView(this);
         shareQr.setBackground(rounded(Color.WHITE, Color.WHITE, 10));
         shareQr.setPadding(dp(8), dp(8), dp(8), dp(8));
-        LinearLayout.LayoutParams qp = new LinearLayout.LayoutParams(dp(220), dp(220));
+        LinearLayout.LayoutParams qp = new LinearLayout.LayoutParams(dp(200), dp(200));
         qp.gravity = Gravity.CENTER_HORIZONTAL;
         right.addView(shareQr, qp);
         shareUrl = label("", 14, TEXT, true);
@@ -1044,8 +1058,11 @@ public class MainActivity extends Activity {
         shareLog.setTypeface(Typeface.MONOSPACE);
         shareLog.setPadding(0, dp(12), 0, 0);
         right.addView(shareLog, new LinearLayout.LayoutParams(-1, 0, 1f));
-        main.addView(right, withMarginLeft(0, -1, 1f, 16));
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, 0, 1f);
+        rp.topMargin = dp(14);
+        side.addView(right, rp);
         paintShare();
+        showSelected();
     }
 
     private LinearLayout makeFileRow() {
@@ -1057,16 +1074,22 @@ public class MainActivity extends Activity {
         TextView name = label("", 15, TEXT, false);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-        line.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView size = label("", 13, MUTED, false);
-        size.setTypeface(Typeface.MONOSPACE);
-        size.setGravity(Gravity.END);
-        line.addView(size, new LinearLayout.LayoutParams(dp(110), -2));
-        TextView date = label("", 12, INK3, false);
-        date.setTypeface(Typeface.MONOSPACE);
-        date.setGravity(Gravity.END);
-        line.addView(date, new LinearLayout.LayoutParams(dp(170), -2));
+        line.addView(name);
+        line.addView(apkTag(), marginLeft(10));
+        line.addView(spacer());
+        TextView meta = label("", 12, MUTED, false);
+        meta.setTypeface(Typeface.MONOSPACE);
+        meta.setGravity(Gravity.END);
+        line.addView(meta, new LinearLayout.LayoutParams(dp(220), -2));
         return line;
+    }
+
+    private TextView apkTag() {
+        TextView t = label("APK", 10, BG, true);
+        t.setLetterSpacing(0.08f);
+        t.setPadding(dp(6), dp(2), dp(6), dp(2));
+        t.setBackground(rounded(ACCENT, ACCENT, 5));
+        return t;
     }
 
     private void openFilesPage() {
@@ -1092,11 +1115,125 @@ public class MainActivity extends Activity {
         String rel;
         try { rel = FileOps.relative(root, dir); } catch (java.io.IOException e) { rel = dir.getPath(); }
         filePath.setText(rootLabels.get(fileRootId) + " /" + rel);
-        fileItems = FileOps.list(dir);
+        List<File> all = FileOps.list(dir);
+        fileItems = apkOnlyFilter ? FileOps.apkOnly(all) : all;
+        if (selectedFile != null && !fileItems.contains(selectedFile)) selectFile(null);
         fileAdapter.notifyDataSetChanged();
-        if (fileItems.isEmpty()) fileSay(dir.canRead() ? "Empty folder"
-                : "Cannot read this folder (no permission)", MUTED);
-        else fileSay(fileItems.size() + " items", INK3);
+        if (fileItems.isEmpty()) fileSay(!dir.canRead() ? "Cannot read this folder (no permission)"
+                : apkOnlyFilter && !all.isEmpty() ? "No APK files here" : "Empty folder", MUTED);
+        else fileSay(fileItems.size() + " items · " + FileOps.countApks(fileItems) + " APK", INK3);
+    }
+
+    // ---- Files: filter and selected-file card (design/ui/files/files-B-file-card.html) ----------
+
+    private boolean apkOnlyFilter;
+    private File selectedFile;
+    private TextView filterAll, filterApk, cardName, cardTag, cardNote, cardInstall, cardCopy;
+    private final TextView[] cardKeys = new TextView[5], cardVals = new TextView[5];
+    private final View[] cardRows = new View[5];
+
+    private void setApkOnly(boolean on) {
+        apkOnlyFilter = on;
+        paintFilter();
+        if (fileDir != null) openDir(fileDir);
+    }
+
+    private void paintFilter() {
+        filterAll.setBackground(apkOnlyFilter ? rounded(RAISED, LINE, 12) : rounded(PANEL, ACCENT, 12));
+        filterApk.setBackground(apkOnlyFilter ? rounded(PANEL, ACCENT, 12) : rounded(RAISED, LINE, 12));
+    }
+
+    private View buildFileCard() {
+        LinearLayout c = column();
+        c.setBackground(rounded(PANEL, LINE, 16));
+        c.setPadding(dp(20), dp(16), dp(20), dp(18));
+        LinearLayout head = row();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(cap("SELECTED FILE"), new LinearLayout.LayoutParams(0, -2, 1f));
+        cardTag = apkTag();
+        head.addView(cardTag);
+        c.addView(head);
+        cardName = label("", 17, TEXT, true);
+        cardName.setPadding(0, dp(10), 0, dp(6));
+        cardName.setSingleLine(true);
+        cardName.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        c.addView(cardName);
+        String[] keys = {"Size", "Package", "Version", "Signer", "On the car"};
+        for (int i = 0; i < keys.length; i++) {
+            LinearLayout kv = column();
+            LinearLayout r = row();
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPadding(0, dp(7), 0, dp(7));
+            cardKeys[i] = label(keys[i], 13, MUTED, false);
+            r.addView(cardKeys[i], new LinearLayout.LayoutParams(dp(96), -2));
+            cardVals[i] = label("", 13, TEXT, false);
+            cardVals[i].setTypeface(Typeface.MONOSPACE);
+            cardVals[i].setGravity(Gravity.END);
+            cardVals[i].setSingleLine(true);
+            cardVals[i].setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            r.addView(cardVals[i], new LinearLayout.LayoutParams(0, -2, 1f));
+            kv.addView(r);
+            if (i < keys.length - 1) kv.addView(divider());
+            cardRows[i] = kv;
+            c.addView(kv);
+        }
+        LinearLayout buttons = row();
+        buttons.setPadding(0, dp(14), 0, 0);
+        cardInstall = button("Install", true);
+        cardInstall.setOnClickListener(v -> { if (selectedFile != null && FileOps.isApk(selectedFile)) installApk(selectedFile); });
+        buttons.addView(cardInstall, new LinearLayout.LayoutParams(0, -2, 1f));
+        cardCopy = button("Copy to Received", false);
+        cardCopy.setOnClickListener(v -> { if (selectedFile != null) copyFile(selectedFile, inboxDir(), "Received"); });
+        buttons.addView(cardCopy, withMarginLeft(0, -2, 1f, 10));
+        c.addView(buttons);
+        cardNote = label("Install asks to confirm the package and signer, then the PIN.", 12, MUTED, false);
+        cardNote.setPadding(0, dp(12), 0, 0);
+        c.addView(cardNote);
+        return c;
+    }
+
+    private void selectFile(File f) {
+        selectedFile = f;
+        if (fileAdapter != null) fileAdapter.notifyDataSetChanged();
+        showSelected();
+    }
+
+    /** Fills the card; APK facts are parsed off the UI thread and dropped if the selection changed meanwhile. */
+    private void showSelected() {
+        File f = selectedFile;
+        boolean apk = f != null && FileOps.isApk(f);
+        cardName.setText(f == null ? "Select a file" : f.getName());
+        cardName.setTextColor(f == null ? MUTED : TEXT);
+        cardTag.setVisibility(apk ? View.VISIBLE : View.GONE);
+        cardRows[0].setVisibility(f != null && !apk ? View.VISIBLE : View.GONE);
+        for (int i = 1; i < cardRows.length; i++) { cardRows[i].setVisibility(apk ? View.VISIBLE : View.GONE); cardVals[i].setText("…"); }
+        if (f != null) cardVals[0].setText(FileOps.size(f.length()));
+        cardInstall.setVisibility(f == null ? View.GONE : View.VISIBLE);
+        cardInstall.setEnabled(apk);
+        cardInstall.setAlpha(apk ? 1f : 0.35f);
+        File parent = f == null ? null : f.getParentFile();
+        cardCopy.setVisibility(f != null && !inboxDir().equals(parent) ? View.VISIBLE : View.GONE);
+        cardNote.setVisibility(apk ? View.VISIBLE : View.GONE);
+        if (!apk) return;
+        new Thread(() -> {
+            android.content.pm.PackageManager pm = getPackageManager();
+            android.content.pm.PackageInfo info = pm.getPackageArchiveInfo(f.getPath(), 0);
+            final String[] v = new String[4];
+            if (info == null) { v[0] = "unreadable APK"; v[1] = v[2] = v[3] = "-"; }
+            else {
+                v[0] = info.packageName;
+                v[1] = info.versionName + " (" + info.getLongVersionCode() + ")";
+                v[2] = apkSigner(f, 4);
+                try {
+                    android.content.pm.PackageInfo cur = pm.getPackageInfo(info.packageName, 0);
+                    v[3] = cur.versionName + " · " + ApkInstall.compare(info.getLongVersionCode(), cur.getLongVersionCode());
+                } catch (android.content.pm.PackageManager.NameNotFoundException e) { v[3] = "not installed"; }
+            }
+            runOnUiThread(() -> {
+                if (f != selectedFile) return;
+                for (int i = 0; i < 4; i++) cardVals[i + 1].setText(v[i]);
+            });
+        }).start();
     }
 
     private void fileSay(String value, int color) {
@@ -1375,7 +1512,7 @@ public class MainActivity extends Activity {
         remoteStatus.setText("On \u00b7 " + min + " min");
         remoteDot.setVisibility(View.VISIBLE);
         remoteStart.setText("Stop");
-        if (currentPage != 5) return;
+        if (currentPage != 4) return;
         remoteIdText.setText("ID " + RemoteIdentity.deviceId(h.address()));
         String code = remoteCode.current(now);
         remoteCodeText.setText(code.substring(0, 3) + " " + code.substring(3));
@@ -1482,7 +1619,7 @@ public class MainActivity extends Activity {
         shareButton.setText(on ? "Stop sharing" : "Start sharing");
         String link = on ? shareLink() : null;
         shareUrl.setText(on ? (link == null ? "No car IP found" : link) : "");
-        shareQr.setVisibility(on && link != null ? View.VISIBLE : View.INVISIBLE);
+        shareQr.setVisibility(on && link != null ? View.VISIBLE : View.GONE);
         if (on && link != null) {
             try { shareQr.setImageBitmap(qrBitmap(link, 440)); } catch (WriterException e) { shareQr.setImageDrawable(null); }
         }
@@ -1496,92 +1633,6 @@ public class MainActivity extends Activity {
 
     // ---- APK installer -------------------------------------------------------------------
 
-    private List<File> apkFiles = new ArrayList<>();
-    private final Map<String, String> apkInfo = new ConcurrentHashMap<>();
-    private BaseAdapter apkAdapter;
-    private TextView apkMessage;
-
-    private void buildApkPage(LinearLayout main) {
-        main.setPadding(dp(24), dp(22), dp(24), dp(22));
-        LinearLayout top = row();
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout text = column();
-        text.addView(cap("INSTALL APK VIA GMW"));
-        text.addView(label("APKs in car storage, USB and Received · installs for this user · switches the verifier off only during the install", 13, MUTED, false));
-        top.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView rescan = button("Rescan", false);
-        rescan.setOnClickListener(v -> scanApks());
-        top.addView(rescan);
-        main.addView(top);
-        apkMessage = label("", 13, MUTED, false);
-        apkMessage.setPadding(dp(2), dp(12), 0, dp(6));
-        main.addView(apkMessage);
-        LinearLayout listCard = column();
-        listCard.setBackground(rounded(INSET, LINE, 16));
-        listCard.setPadding(dp(6), dp(6), dp(6), dp(6));
-        ListView list = new ListView(this);
-        list.setDividerHeight(1);
-        list.setDivider(new android.graphics.drawable.ColorDrawable(LINE));
-        apkAdapter = new BaseAdapter() {
-            @Override public int getCount() { return apkFiles.size(); }
-            @Override public Object getItem(int position) { return apkFiles.get(position); }
-            @Override public long getItemId(int position) { return position; }
-            @Override public View getView(int position, View convertView, ViewGroup parent) {
-                LinearLayout line = convertView instanceof LinearLayout ? (LinearLayout) convertView : makeApkRow();
-                File f = apkFiles.get(position);
-                LinearLayout names = (LinearLayout) line.getChildAt(0);
-                ((TextView) names.getChildAt(0)).setText(f.getName());
-                ((TextView) names.getChildAt(1)).setText(f.getParent());
-                String info = apkInfo.get(f.getPath());
-                ((TextView) line.getChildAt(1)).setText(info == null ? FileOps.size(f.length()) : info);
-                return line;
-            }
-        };
-        list.setAdapter(apkAdapter);
-        list.setOnItemClickListener((parent, view, position, id) -> installApk(apkFiles.get(position)));
-        listCard.addView(list, new LinearLayout.LayoutParams(-1, -1));
-        main.addView(listCard, new LinearLayout.LayoutParams(-1, 0, 1f));
-    }
-
-    private LinearLayout makeApkRow() {
-        LinearLayout line = row();
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(dp(14), dp(10), dp(14), dp(10));
-        line.setMinimumHeight(dp(64));
-        LinearLayout names = column();
-        names.addView(label("", 15, TEXT, true));
-        TextView path = label("", 12, INK3, false);
-        path.setTypeface(Typeface.MONOSPACE);
-        path.setSingleLine(true);
-        path.setEllipsize(android.text.TextUtils.TruncateAt.START);
-        names.addView(path);
-        line.addView(names, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView info = label("", 13, MUTED, false);
-        info.setGravity(Gravity.END);
-        line.addView(info, new LinearLayout.LayoutParams(dp(420), -2));
-        return line;
-    }
-
-    private void scanApks() {
-        if (!hasAllFiles()) { apkMessage.setText("Grant file access first (Files page)"); apkMessage.setTextColor(WARN); return; }
-        apkMessage.setText("Searching for APKs…");
-        apkMessage.setTextColor(MUTED);
-        computeRoots();
-        final List<File> roots = new ArrayList<>(fileRoots.values());
-        new Thread(() -> {
-            List<File> found = FileOps.findApks(roots, 4, 60);
-            android.content.pm.PackageManager pm = getPackageManager();
-            for (File f : found) apkInfo.put(f.getPath(), describeApk(pm, f));
-            runOnUiThread(() -> {
-                apkFiles = found;
-                apkAdapter.notifyDataSetChanged();
-                apkMessage.setText(found.isEmpty() ? "No APK files found"
-                        : "Found " + found.size() + " files · tap to install");
-                apkMessage.setTextColor(INK3);
-            });
-        }).start();
-    }
-
     /** "label · pkg · v1.2 (12) · new|update from v1.1|older than installed" from the archive itself. */
     private String describeApk(android.content.pm.PackageManager pm, File f) {
         android.content.pm.PackageInfo info = pm.getPackageArchiveInfo(f.getPath(), 0);
@@ -1589,13 +1640,26 @@ public class MainActivity extends Activity {
         String state;
         try {
             android.content.pm.PackageInfo cur = pm.getPackageInfo(info.packageName, 0);
-            long a = info.getLongVersionCode(), b = cur.getLongVersionCode();
-            state = a > b ? "update from " + cur.versionName : a == b ? "same as installed"
+            String cmp = ApkInstall.compare(info.getLongVersionCode(), cur.getLongVersionCode());
+            state = cmp.equals("update") ? "update from " + cur.versionName : cmp.equals("same") ? "same as installed"
                     : "older than installed (" + cur.versionName + ")";
         } catch (android.content.pm.PackageManager.NameNotFoundException e) {
             state = "not installed";
         }
         return info.packageName + " · v" + info.versionName + " · " + state;
+    }
+
+    /** "SHA-256 AA:BB:..." of the APK's signing certificate, read from the archive itself. */
+    private String apkSigner(File f, int bytes) {
+        try {
+            android.content.pm.PackageInfo p = getPackageManager().getPackageArchiveInfo(f.getPath(),
+                    android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
+            android.content.pm.Signature[] s = p == null || p.signingInfo == null ? null : p.signingInfo.getApkContentsSigners();
+            if (s == null || s.length == 0) return "unknown";
+            return (s.length > 1 ? s.length + " signers, first " : "") + "SHA-256 " + ApkInstall.fingerprint(s[0].toByteArray(), bytes);
+        } catch (RuntimeException e) {
+            return "unknown";
+        }
     }
 
     private void installApk(File apk) {
@@ -1607,7 +1671,8 @@ public class MainActivity extends Activity {
         String desc = describeApk(pm, apk);
         boolean self = info.packageName.equals(getPackageName());
         boolean older = desc.contains("older than");
-        String body = apk.getName() + " (" + FileOps.size(apk.length()) + ")\n" + desc + "\n\n"
+        String body = apk.getName() + " (" + FileOps.size(apk.length()) + ")\n" + desc
+                + "\nSigner " + apkSigner(apk, 32) + "\n\n"
                 + "Installs for user " + myUser() + " via GMW (root) · verifier off during the install, then restored"
                 + "\nThe app gets the permissions it asks for. Install only files you trust."
                 + (older ? "\n⚠ Older than installed: Android will refuse (downgrade)" : "")
@@ -1616,8 +1681,7 @@ public class MainActivity extends Activity {
     }
 
     private void apkSay(String text, int color) {
-        if (apkMessage != null) { apkMessage.setText(text); apkMessage.setTextColor(color); }
-        if (fileMessage != null && currentPage == 3) fileSay(text, color);
+        if (fileMessage != null) fileSay(text, color);
     }
 
     private void runInstall(File apk, android.content.pm.PackageInfo info) {
@@ -1670,9 +1734,8 @@ public class MainActivity extends Activity {
                 busy = false;
                 addHistory(text);
                 say(text, c);
-                apkInfo.put(apk.getPath(), describeApk(getPackageManager(), apk));
-                if (apkAdapter != null) apkAdapter.notifyDataSetChanged();
-                apkSay(text, c); // after the row refresh so the result stays visible
+                if (apk.equals(selectedFile)) showSelected(); // re-read "On the car"
+                apkSay(text, c);
             });
         }).start();
     }

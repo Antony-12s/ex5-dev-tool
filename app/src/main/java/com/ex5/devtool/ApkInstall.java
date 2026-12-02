@@ -39,6 +39,22 @@ public final class ApkInstall {
                 + "settings put global verifier_verify_adb_installs ${A/null/1}; settings put global package_verifier_enable ${P/null/1}";
     }
 
+    /** "update", "same" or "downgrade" for an archive versionCode against the installed one. */
+    public static String compare(long archive, long installed) {
+        return archive > installed ? "update" : archive == installed ? "same" : "downgrade";
+    }
+
+    /** SHA-256 of a DER certificate as AA:BB:..., cut to the first {@code bytes} bytes with a trailing ellipsis. */
+    public static String fingerprint(byte[] der, int bytes) {
+        byte[] h;
+        try { h = java.security.MessageDigest.getInstance("SHA-256").digest(der); }
+        catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+        int n = Math.max(1, Math.min(bytes, h.length));
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < n; i++) b.append(i == 0 ? "" : ":").append(String.format("%02X", h[i] & 0xff));
+        return n < h.length ? b + "\u2026" : b.toString();
+    }
+
     /** Reads pm's own output: "Success" -> null, otherwise the failure reason (e.g. INSTALL_FAILED_VERSION_DOWNGRADE). */
     public static String failure(String output) {
         if (output == null) return "no result";

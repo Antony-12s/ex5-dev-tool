@@ -1,0 +1,85 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>files B-file-card</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:800px;overflow:hidden;background:#131312;color:#ecebe5;font-family:"Segoe UI",system-ui,sans-serif}
+.app{display:flex;height:800px}
+.main{flex:1;padding:22px 24px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.rail{width:250px;background:#1b1b19;border-left:1px solid #2c2c28;padding:18px 14px;display:flex;flex-direction:column}
+.brand{font-weight:600;font-size:18px;margin:4px 8px 18px}
+.nav{padding:11px 14px;border-radius:10px;color:#aeaba1;font-size:15px;margin-bottom:2px}
+.nav.on{background:#262622;color:#ecebe5;border:1px solid #2c2c28}
+.foot{margin-top:auto;color:#aeaba1;font-size:12px;padding:8px}
+.cap{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#aeaba1}
+.card{background:#1b1b19;border:1px solid #2c2c28;border-radius:16px;padding:20px}
+.mono{font-family:Consolas,"Courier New",monospace}
+.muted{color:#aeaba1}
+.btn{display:inline-block;padding:12px 18px;border-radius:12px;font-size:15px;border:1px solid #2c2c28;background:#262622;color:#ecebe5;text-align:center}
+.btn.acc{background:#ff7a1a;border-color:#ff7a1a;color:#131312;font-weight:600}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff7a1a;margin-right:8px}
+.sw{width:46px;height:26px;border-radius:13px;background:#2c2c28;position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#aeaba1}
+.sw.on{background:#ff7a1a}.sw.on::after{left:23px;background:#131312}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.perm{padding:18px 0;border-bottom:1px solid #2c2c28}
+.perm:last-child{border-bottom:0}
+.pname{font-size:17px;font-weight:600}
+.pdesc{font-size:13px;color:#aeaba1;margin-top:4px}
+.note{font-size:12px;color:#aeaba1;margin-top:12px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;flex:1;min-height:0}
+.ringwrap{position:relative;width:250px;height:250px;margin:14px auto 0}
+.ringwrap svg{width:250px;height:250px;transform:rotate(-90deg)}
+.ringtxt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+
+.idbig{font-family:Consolas,monospace;font-size:44px;font-weight:600;letter-spacing:.08em;color:#ecebe5}
+.idchip{display:inline-flex;align-items:center;gap:12px;background:#131312;border:1px solid #2c2c28;border-radius:14px;padding:12px 20px}
+.step{display:inline-flex;width:24px;height:24px;border-radius:50%;background:#ff7a1a;color:#131312;font-weight:700;font-size:13px;align-items:center;justify-content:center;margin-right:10px}
+.c{text-align:center}
+.icb{width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid #2c2c28;background:#131312}
+.icb.on{border-color:#ff7a1a}.icb svg{width:26px;height:26px}
+.line{flex:1;height:2px;background:#2c2c28;margin-top:28px}.line.on{background:#ff7a1a}
+.ic{display:flex;flex-direction:column;align-items:center;gap:8px;width:96px;font-size:13px;color:#aeaba1}
+.ic b{color:#ecebe5;font-weight:600}
+
+.pr{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #2c2c28}
+.pr:last-child{border-bottom:0}
+.pn{font-size:16px;font-weight:600;display:flex;align-items:center;gap:8px}
+.pd{font-size:12px;color:#aeaba1;margin-top:3px}
+.pin{font-size:10px;letter-spacing:.08em;color:#ff7a1a;border:1px solid #ff7a1a55;border-radius:6px;padding:1px 6px;font-weight:600}
+.grp{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#aeaba1;margin-top:14px}
+.seg{display:flex;background:#131312;border:1px solid #2c2c28;border-radius:12px;padding:4px;margin-top:10px}
+.seg span{flex:1;text-align:center;padding:9px 0;border-radius:9px;font-size:14px;color:#aeaba1}
+.seg span.on{background:#ff7a1a;color:#131312;font-weight:600}
+.mini{display:flex;background:#131312;border:1px solid #2c2c28;border-radius:10px;padding:3px;flex:none}
+.mini span{min-width:44px;text-align:center;padding:5px 8px;border-radius:7px;font-size:13px;color:#aeaba1;font-weight:600}
+.mini span.on{background:#2c2c28;color:#ecebe5}
+
+.chip{display:inline-block;padding:10px 16px;border-radius:12px;border:1px solid #2c2c28;background:#262622;font-size:14px;margin-right:8px}
+.chip.on{border-color:#ff7a1a;background:#1b1b19}
+.path{flex:1;font-family:Consolas,monospace;color:#aeaba1;font-size:14px;padding:0 14px}
+.list{background:#0f0f0e;border:1px solid #2c2c28;border-radius:16px;flex:1;overflow:hidden}
+.fr{display:flex;align-items:center;gap:14px;padding:13px 18px;border-bottom:1px solid #1f1f1c;font-size:15px}
+.fr .d{margin-left:auto;font-family:Consolas,monospace;font-size:12px;color:#aeaba1}
+.fr.sel{background:#262622;box-shadow:inset 3px 0 0 #ff7a1a}
+.ico{width:22px;text-align:center}
+.tag{font-size:10px;letter-spacing:.08em;font-weight:700;color:#131312;background:#ff7a1a;border-radius:5px;padding:2px 6px}
+.kv{display:flex;justify-content:space-between;font-size:13px;padding:7px 0;border-bottom:1px solid #2c2c28}
+.kv span:first-child{color:#aeaba1}.kv span:last-child{font-family:Consolas,monospace}
+.bar{display:flex;align-items:center;gap:12px;background:#1b1b19;border:1px solid #ff7a1a;border-radius:14px;padding:12px 14px;margin-top:10px}
+</style></head>
+<body><div class="app"><main class="main"><div class="cols" style="grid-template-columns:1.25fr 1fr">
+<section style="display:flex;flex-direction:column;min-height:0"><div><span class="chip on">Car storage</span><span class="chip">USB</span><span class="chip">Received</span></div>
+<div style="display:flex;align-items:center;margin-top:12px"><span class="chip">↑ Up</span><span class="path">Car storage / Download /</span>
+<span class="chip on" style="margin-right:6px">All</span><span class="chip">APK only</span></div>
+<div class="muted" style="font-size:12px;margin:10px 2px 6px">6 items · 2 APK</div><div class="list"><div class="fr"><span class="ico">📁</span>Alarms<span class="d">2026-11-25 20:12</span></div><div class="fr"><span class="ico">📁</span>Download<span class="d">2026-11-25 20:17</span></div><div class="fr"><span class="ico">📁</span>Movies<span class="d">2026-11-25 20:12</span></div><div class="fr sel"><span class="ico">📦</span>catfish-battery-1.6.4.apk <span class="tag">APK</span><span class="d">18.2 MB · 2026-11-30</span></div><div class="fr"><span class="ico">📦</span>hud-cluster-0.9.apk <span class="tag">APK</span><span class="d">6.4 MB · 2026-11-28</span></div><div class="fr"><span class="ico">📄</span>signals-export.csv<span class="d">412 KB · 2026-11-27</span></div></div></section>
+<div style="display:flex;flex-direction:column;gap:14px">
+<section class="card"><div class="row"><div class="cap">Selected file</div><span class="tag">APK</span></div>
+<div style="font-size:17px;font-weight:600;margin:10px 0 8px">catfish-battery-1.6.4.apk</div><div class="kv"><span>Package</span><span>com.catfish.battery</span></div>
+<div class="kv"><span>Version</span><span>1.6.4 (164)</span></div>
+<div class="kv"><span>Signer</span><span>SHA-256 77:ED:0F…</span></div>
+<div class="kv" style="border:0"><span>On the car</span><span>1.6.3 · update</span></div>
+<div style="display:flex;gap:10px;margin-top:14px"><span class="btn acc" style="flex:1">Install</span><span class="btn" style="flex:1">Copy to Received</span></div>
+<div class="note">Install asks to confirm the package and signer, then the PIN.</div></section>
+<section class="card" style="display:flex;flex-direction:column;flex:1"><div class="cap">Share over Wi-Fi</div>
+<div style="font-size:24px;font-weight:600;margin-top:8px">OFF</div><div class="muted" style="font-size:12px;margin-top:6px">Scan the QR from a phone/PC on the same Wi-Fi · uploads go to "Received" · stops after 15 min idle</div>
+<div style="margin-top:auto"><span class="btn acc" style="display:block">Start sharing</span></div></section></div></div></main><aside class="rail"><div class="brand">EX5 Dev Tool</div>
+<div class="nav">ADB</div><div class="nav">Car status</div><div class="nav">Signals</div><div class="nav on">Files</div><div class="nav">Remote</div><div class="nav">Risky actions · Locked</div>
+<div class="foot">Offline · sends no data out<br>v0.1</div></aside></div></body></html>

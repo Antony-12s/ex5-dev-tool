@@ -78,6 +78,19 @@ public final class FileOps {
 
     public static boolean isApk(File f) { return f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".apk"); }
 
+    /** The Files page "APK only" filter: folders (to keep browsing) plus *.apk files, order kept. */
+    public static List<File> apkOnly(List<File> items) {
+        List<File> out = new ArrayList<>();
+        for (File f : items) if (f.isDirectory() || isApk(f)) out.add(f);
+        return out;
+    }
+
+    public static int countApks(List<File> items) {
+        int n = 0;
+        for (File f : items) if (isApk(f)) n++;
+        return n;
+    }
+
     public static String size(long bytes) {
         if (bytes < 1024) return bytes + " B";
         String[] units = {"KB", "MB", "GB", "TB"};
