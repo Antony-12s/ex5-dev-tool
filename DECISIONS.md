@@ -80,10 +80,16 @@
 - Tasks force stop: installed apps stop with no dialog (owner's explicit choice, overrides confirm-every-write); system apps show a warning dialog, then the PIN. The command `am force-stop --user <u> <pkg>` is built only after a strict name check (`PermCommand.isSafeName`); the result is verified on the next process list and written to History. Dev Tool never offers to stop itself.
 - Tasks CPU % follows Windows: process ticks / ticks of all cores in the same interval, so rows add up to the CPU total. RSS assumes 4 KB pages.
 
-## Remote: first pairing from the Windows GUI (2026-12-02)
+## Remote: first pairing from the Windows GUI (2026-12-02) [SUPERSEDED by the entry below]
 - The PC pairs with the Device ID (8 characters) plus the 6-digit code. There is no address field, no relay and no third-party service (no Cloudflare Worker, no account).
 - Why this is possible: the ID is `base32(SHA-256(address))[:8]`, so it cannot give the address back. The car sends the address itself over the home Wi-Fi after it checks the code; the PC recomputes the ID from that address and saves it only if it matches the typed ID.
 - First pairing therefore needs the PC and the car on the same Wi-Fi. After that the saved address is used through tailcat from anywhere, as before.
 - Rejected: deriving the address from the ID (tailcat v0.8.0 has no seed API, a fork would be needed, and 8 base32 characters are only about 40 bits of secret). Rejected for now: a rendezvous Worker (extra infrastructure, address stored on a server).
 - tailcat still uses its DERP relays when a direct path fails. Own DERP servers (`--region <hostname>`) are possible later.
 - Status: only the GUI mockup (`design/ui/remote-pc/ex5remote-gui-v1.html`) shows this flow. The car side (LAN answer) and `ex5remote` are not built.
+
+## Remote: pairing by address again (2026-12-02, supersedes the LAN entry above)
+- The owner needs pairing over the internet, so the PC pairs with the tailcat address, as before. No Cloudflare Worker, no account, no LAN search.
+- Pair dialog: drop a screenshot of the car's QR code (or Ctrl+V / choose file), or paste the address into a masked field. The address is never shown on screen. The Device ID is computed on the PC from the address (base32(SHA-256)[:8], same rule as `deviceID`) and shown in 8 boxes before Pair is enabled.
+- Rejected: deriving the address from the ID (tailcat v0.8.0 key generation is random, `key.NewNode()`; a seeded key would make the ID a ~40-bit secret) and LAN-only pairing (cannot pair from outside the home network).
+- Mockup only: QR reading and the address are simulated. The real build needs a QR decoder (for example gozxing or a Go QR library) and a clipboard image read.

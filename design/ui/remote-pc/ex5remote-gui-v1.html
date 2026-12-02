@@ -66,8 +66,8 @@ body{margin:0;padding:16px;background:#111;font:14px/20px "Segoe UI Variable Tex
 @keyframes popOut{to{opacity:0;transform:scale(.97)}}
 #pairId span{animation-delay:calc(var(--i,0)*30ms)}
 .idboxes span.hop{animation:wave .42s cubic-bezier(.23,1,.32,1) backwards}
-.dlg textarea{transition:border-color .25s}
-.dlg textarea.ok{border-bottom-color:var(--accent)}
+.dlg input#addr{transition:border-color .25s}
+.dlg input#addr.ok{border-bottom-color:var(--accent)}
 .idboxes .dash{width:auto;background:none;border:none;color:var(--text3);font-size:16px;padding:0 2px}
 .hdr .rename{margin-left:auto;font-size:12px;color:var(--text3);cursor:pointer}
 .sub{color:var(--text2);margin-top:4px}
@@ -149,7 +149,7 @@ body{margin:0;padding:16px;background:#111;font:14px/20px "Segoe UI Variable Tex
 .dlg .in{padding:20px 24px}
 .dlg h2{margin:0 0 8px;font:600 20px/28px "Segoe UI"}
 .dlg p{margin:0 0 12px;color:var(--text2)}
-.dlg textarea{width:100%;height:64px;background:#1f1f1f;border:1px solid var(--stroke2);border-bottom:2px solid #6a6a6a;border-radius:4px;color:var(--text);padding:8px;font:12px "Cascadia Mono",Consolas,monospace;resize:none;outline:none}
+.dlg input#addr{width:100%;height:36px;background:#1f1f1f;border:1px solid var(--stroke2);border-bottom:2px solid #6a6a6a;border-radius:4px;color:var(--text);padding:8px;font:12px "Cascadia Mono",Consolas,monospace;resize:none;outline:none}
 .dlg .ft{background:#202020;border-top:1px solid #3a3a3a;padding:16px 24px;display:flex;justify-content:flex-end;gap:8px}
 .dlg .ft .btn{min-width:96px}
 .wrap{position:relative;width:760px}
@@ -159,12 +159,19 @@ body{margin:0;padding:16px;background:#111;font:14px/20px "Segoe UI Variable Tex
 .empty.show{display:flex}
 .empty .big{font-size:40px}
 .note{color:#777;font-size:11px;margin-top:10px}
-.pbox .cell{width:34px;height:44px}
-.pbox .cell input,.pbox .cell .ch{font-size:19px}
-.pdash{color:var(--text3);width:12px;text-align:center;font-size:16px}
-.dlg .lbl{font:600 13px/18px "Segoe UI";margin:14px 0 6px}
-.dlg .in .msg{margin-top:12px}
-.dlg .hint{margin-top:12px}
+.dlg .lbl{font:600 13px/18px "Segoe UI";margin:12px 0 6px}
+.dlg .in .msg{margin-top:10px}
+.drop{position:relative;overflow:hidden;height:88px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:1.5px dashed #4a4a4a;border-radius:6px;background:#222;transition:border-color .2s,background .2s;text-align:center}
+.drop.over{border-color:var(--accent);background:#2a241f}
+.drop .dz-ic{font-size:18px;line-height:20px;color:var(--text3)}
+.drop .dz-t{font:600 13px/18px "Segoe UI"}
+.drop .dz-s{font-size:12px;color:var(--text3)}
+.drop .link{color:var(--accent);cursor:pointer}
+.drop .scanline{position:absolute;left:0;right:0;top:0;height:2px;background:var(--accent);box-shadow:0 0 12px var(--accent);opacity:0}
+.drop.scanning .scanline{opacity:1;animation:scan .9s linear infinite}
+@keyframes scan{0%{transform:translateY(0)}100%{transform:translateY(88px)}}
+.or{display:flex;align-items:center;gap:8px;color:var(--text3);font-size:12px;margin:10px 0 8px}
+.or::before,.or::after{content:"";flex:1;height:1px;background:#3a3a3a}
 </style></head><body>
 
 <div class="switcher"><span>Mockup state:</span>
@@ -191,7 +198,7 @@ body{margin:0;padding:16px;background:#111;font:14px/20px "Segoe UI Variable Tex
 
     <section class="card" id="card">
       <div class="empty" id="empty"><div class="big">🔗</div><div style="font:600 18px 'Segoe UI';color:#fff">No car paired yet</div>
-        <div>Put this PC on the same Wi-Fi as the car, open Dev Tool → Remote → Pair PC<br>on the car, then enter the Device ID and the code here.</div>
+        <div>On the car, open Dev Tool → Remote → Pair PC,<br>then drop its QR screenshot here or paste the address.</div>
         <button class="btn accent" id="pairBtn2">Pair a car</button></div>
 
       <div id="main" style="display:flex;flex-direction:column;flex:1">
@@ -235,11 +242,18 @@ body{margin:0;padding:16px;background:#111;font:14px/20px "Segoe UI Variable Tex
 </div>
 <div class="scrim" id="scrim"><div class="dlg">
   <div class="in"><h2>Pair a car</h2>
-    <p>Connect this PC to the same Wi-Fi as the car. On the car open Dev Tool → Remote → Pair PC (needs PIN), then enter the Device ID and the code it shows.</p>
-    <div class="lbl">Device ID</div><div class="codebox pbox" id="pid"></div>
-    <div class="lbl">Code from the car</div><div class="codebox pbox" id="pcode"></div>
+    <p>On the car: Dev Tool → Remote → Pair PC (needs PIN). Then drop the QR screenshot here, or paste the address.</p>
+    <div class="drop" id="drop">
+      <div class="scanline"></div>
+      <div class="dz-ic">⤓</div>
+      <div class="dz-t" id="dzT">Drop a screenshot of the QR here</div>
+      <div class="dz-s">or press Ctrl+V · <span class="link" id="browse">choose a file</span></div>
+      <input type="file" id="file" accept="image/*" hidden>
+    </div>
+    <div class="or">or paste the address</div>
+    <input id="addr" type="password" autocomplete="off" spellcheck="false" placeholder="tc…">
+    <div class="lbl">Device ID</div><div class="idboxes" id="pairId"></div>
     <div class="msg" id="pmsg"><b id="pmIcon"></b><div id="pmText"></div></div>
-    <div class="hint" id="pnote">The same Wi-Fi is needed only for this first pairing. Afterwards you can connect from anywhere.</div>
   </div>
   <div class="ft"><button class="btn accent" id="doPair" disabled><span class="spin"></span><span id="pcl">Pair</span></button><button class="btn" id="cancelPair">Cancel</button></div>
 </div></div>
@@ -304,7 +318,7 @@ $$('.switcher button').forEach(b=>b.onclick=()=>set(b.dataset.s));
 $('#pairBtn').onclick=$('#pairBtn2').onclick=()=>set('pair');
 $('#cancelPair').onclick=()=>{set('ready');setTimeout(resetPair,220)};
 function scrimToggle(open){const sc=$('#scrim');
-  if(open){sc.classList.remove('out');sc.classList.add('show');setTimeout(()=>PID.inputs[0].focus(),170);return}
+  if(open){sc.classList.remove('out');sc.classList.add('show');setTimeout(()=>$('#addr').focus(),170);return}
   if(!sc.classList.contains('show'))return;
   if(RM.matches){sc.classList.remove('show');return}
   sc.classList.add('out');setTimeout(()=>sc.classList.remove('show','out'),170)}
@@ -316,64 +330,53 @@ $('#cars').addEventListener('click',e=>{const c=e.target.closest('.car');if(!c||
   if(state==='connected'||state==='connecting'){toast('Disconnect before switching car');return}
   $$('.car').forEach(x=>x.classList.toggle('sel',x===c));$('.hdr h1').textContent=c.dataset.name;renderId($('#bigId'),c.dataset.id);
   boxes.forEach(b=>b.value='');syncAll()});
-// ---- Pair dialog: Device ID (8) + code (6), found over the home Wi-Fi (simulated) ----
-function makeBoxes(root,n,o){const items=[],inputs=[];
-  for(let i=0;i<n;i++){
-    if(i===o.at)root.insertAdjacentHTML('beforeend',o.dash?'<span class="pdash">–</span>':'<span class="gap"></span>');
-    const c=document.createElement('div');c.className='cell';
-    c.innerHTML='<input maxlength="1" autocomplete="off" spellcheck="false"'+(o.num?' inputmode="numeric"':'')+'><span class="ch"></span>';
-    root.appendChild(c);items.push(c);inputs.push(c.firstChild)}
-  return {items,inputs,o,full:false,value:()=>inputs.map(x=>x.value).join('')}}
-const PID=makeBoxes($('#pid'),8,{at:4,dash:true,re:/[A-Z2-7]/}), PCODE=makeBoxes($('#pcode'),6,{at:3,num:true,re:/\d/});
-const PALL=[...PID.inputs,...PCODE.inputs];
-let pstate='form',ptoken=0;
-function psync(box,i,delay){const c=box.items[i],v=box.inputs[i].value,ch=c.querySelector('.ch');if(ch.textContent===v)return;
-  ch.textContent=v;c.classList.toggle('filled',!!v);c.classList.remove(...ANIM);
-  if(v){play(c,'pop',delay);play(ch,'chpop',delay)}else play(c,'drop',0)}
-function psyncAll(stagger){[PID,PCODE].forEach(b=>b.inputs.forEach((_,i)=>psync(b,i,stagger?i*35:0)));pupdate()}
-function pupdate(){
-  [PID,PCODE].forEach(b=>{const f=b.value().length===b.inputs.length;if(f&&!b.full)b.items.forEach((c,i)=>{c.classList.remove('pop');play(c,'wave',60+i*40)});b.full=f});
-  const ready=PID.full&&PCODE.full&&(pstate==='form'||pstate==='error'),was=!$('#doPair').disabled;
-  $('#doPair').disabled=!ready;if(ready&&!was)play($('#doPair'),'ping',320)}
-function pmsg(kind,html){const m=$('#pmsg');m.className='msg '+kind+' show';$('#pmIcon').textContent=kind==='err'?'⚠':'ⓘ';$('#pmText').innerHTML=html}
-function pclear(){$('#pmsg').className='msg'}
-function flash(box,cls){box.items.forEach((c,i)=>{c.classList.remove('pop','wave','drop');play(c,cls,i*40)})}
-function shake(el){el.classList.remove('shake');void el.offsetWidth;if(!RM.matches)el.classList.add('shake')}
-function pstop(){PALL.forEach(b=>b.disabled=false);PID.items.concat(PCODE.items).forEach(c=>{if(c.classList.contains('busy'))c.classList.remove('busy',...ANIM);c.style.animationDelay=''});
-  $('#doPair').classList.remove('connecting');$('#pcl').textContent='Pair'}
-PALL.forEach((b,gi)=>{const box=gi<8?PID:PCODE,li=gi<8?gi:gi-8;
-  b.addEventListener('focus',()=>b.select());
-  b.addEventListener('input',()=>{
-    const raw=b.value.toUpperCase(),ch=raw.split('').find(c=>box.o.re.test(c))||'';
-    if(raw&&!ch){b.value=box.items[li].querySelector('.ch').textContent;play(box.items[li],'bad',0);setTimeout(()=>box.items[li].classList.remove('bad'),600);return}
-    b.value=ch;if(ch&&gi<PALL.length-1)PALL[gi+1].focus();
-    if(pstate==='error'){pclear();pstate='form'}
-    psyncAll()});
-  b.addEventListener('keydown',e=>{if(e.key==='Backspace'&&!b.value&&gi>0)PALL[gi-1].focus();if(e.key==='Enter'&&!$('#doPair').disabled)$('#doPair').click()});
-  b.addEventListener('paste',e=>{e.preventDefault();const t=e.clipboardData.getData('text')||'',inID=gi<8,bx=inID?PID:PCODE;
-    const str=(inID?t.toUpperCase().replace(/[^A-Z2-7]/g,''):t.replace(/\D/g,'')).slice(0,bx.inputs.length);
-    bx.inputs.forEach(x=>x.value='');str.split('').forEach((c,k)=>bx.inputs[k].value=c);
-    (str.length<bx.inputs.length?bx.inputs[str.length]:(inID?PCODE.inputs[0]:bx.inputs[bx.inputs.length-1])).focus();
-    if(pstate==='error'){pclear();pstate='form'}psyncAll(true)})});
-function resetPair(){ptoken++;pstate='form';PALL.forEach(b=>{b.value='';b.disabled=false});
-  PID.items.concat(PCODE.items).forEach(c=>{c.classList.remove('filled','busy','bad',...ANIM);c.querySelector('.ch').textContent='';c.style.animationDelay=''});
-  PID.full=PCODE.full=false;pclear();pstop();$('#doPair').disabled=true}
-function pfail(kind){pstate='error';pstop();
-  if(kind==='nf'){pmsg('err','<b>Car not found on this Wi-Fi.</b> Put this PC on the same network as the car and keep Pair PC open on the car.');shake($('#pid'));flash(PID,'bad')}
-  else{pmsg('err','<b>Wrong code.</b> Read the new code on the car and try again. 5 wrong codes lock Remote for 10 minutes.');shake($('#pcode'));flash(PCODE,'bad');
-    const tk=ptoken;setTimeout(()=>{if(tk!==ptoken||pstate!=='error')return;PCODE.inputs.forEach(x=>x.value='');PCODE.items.forEach(c=>c.classList.remove('bad'));psyncAll();PCODE.inputs[0].focus()},850)}
-  pupdate()}
-function psuccess(id,label){pstate='ok';pstop();pmsg('info','Verified. <b>'+label+'</b> matches the car.');flash(PID,'wave');
-  const tk=ptoken;setTimeout(()=>{if(tk!==ptoken)return;set('ready');const added=addCar(label);toast(added?'Paired '+label+' (sample)':label+' is already paired (sample)');setTimeout(resetPair,220)},RM.matches?0:650)}
-$('#doPair').onclick=()=>{if($('#doPair').disabled)return;
-  const id=PID.value(),code=PCODE.value(),label=id.slice(0,4)+'-'+id.slice(4),tk=ptoken;
-  pstate='busy';$('#doPair').disabled=true;$('#doPair').classList.add('connecting');$('#pcl').textContent='Searching';PALL.forEach(b=>b.disabled=true);
-  PID.items.forEach((c,i)=>{c.classList.remove(...ANIM);c.style.animationDelay=(i*90)+'ms';c.classList.add('busy')});
-  pmsg('info','Looking for <b>'+label+'</b> on this Wi-Fi…');
-  const after=(fn,ms)=>setTimeout(()=>{if(tk===ptoken)fn()},RM.matches?Math.min(ms,300):ms);
-  if(id.startsWith('ZZZZ')){after(()=>pfail('nf'),1700);return}
-  after(()=>pmsg('info','Found a car. Checking the code and the ID…'),1000);
-  after(()=>{if(code==='000000')pfail('code');else psuccess(id,label)},1700)};
+// ---- Pair dialog: QR screenshot or pasted address -> Device ID derived here (same rule as remote/pc deviceID) ----
+const SAMPLE_ADDR='tcEXAMPLEADDRESS';
+const B32='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+async function deviceId(addr){ // base32(SHA-256(addr)) without padding, first 8 chars, dash after 4
+  const h=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(addr)));
+  let bits=0,val=0,out='';
+  for(const byte of h){val=((val<<8)|byte)&0xffff;bits+=8;while(bits>=5&&out.length<8){out+=B32[(val>>>(bits-5))&31];bits-=5}}
+  return out.slice(0,4)+'-'+out.slice(4)}
+const looksLikeAddr=t=>/^tc[A-Za-z0-9_-]{8,}$/.test(t.trim());
+const dz=$('#drop');
+let pairTok=0, pairLabel=null;
+function pmsg(kind,html){const m=$('#pmsg');if(!kind){m.className='msg';return}m.className='msg '+kind+' show';$('#pmIcon').textContent=kind==='err'?'⚠':'ⓘ';$('#pmText').innerHTML=html}
+function pidShow(label){
+  if(!label){$('#pairId').innerHTML=[0,1,2,3,4,5,6,7,8].map(i=>i===4?'<span class="dash">–</span>':'<span class="slot"></span>').join('');return}
+  renderId($('#pairId'),label)}
+async function setAddress(text){
+  const tk=++pairTok,a=(text||'').trim(),field=$('#addr');
+  if(field.value!==a)field.value=a;
+  field.classList.toggle('ok',looksLikeAddr(a));
+  if(!looksLikeAddr(a)){pairLabel=null;$('#doPair').disabled=true;pidShow(null);return}
+  const label=await deviceId(a); if(tk!==pairTok)return;
+  pairLabel=label;pidShow(label);$('#doPair').disabled=false;play($('#doPair'),'ping',200)}
+function readQR(file){
+  const tk=++pairTok;
+  if(!file||!file.type.startsWith('image/')){pmsg('err','That is not an image. Drop a screenshot of the QR code.');return}
+  pmsg(null);dz.classList.add('scanning');$('#dzT').textContent='Reading QR…';
+  setTimeout(async()=>{if(tk!==pairTok)return;dz.classList.remove('scanning');
+    if(/bad|noqr/i.test(file.name)){$('#dzT').textContent='No QR code found';setAddress('');pmsg('err','<b>No QR code found in that image.</b> Crop closer to the code, or paste the address instead.');return}
+    $('#dzT').textContent='Address read from QR ✓';
+    await setAddress(SAMPLE_ADDR);
+    pmsg('info','Check the Device ID below, then press Pair.')},RM.matches?0:900)}
+function resetPair(){pairTok++;pairLabel=null;const f=$('#addr');f.value='';f.classList.remove('ok');
+  $('#doPair').disabled=true;$('#doPair').classList.remove('connecting');$('#pcl').textContent='Pair';
+  pidShow(null);pmsg(null);dz.classList.remove('scanning','over');$('#dzT').textContent='Drop a screenshot of the QR here'}
+pidShow(null);
+$('#addr').addEventListener('input',()=>setAddress($('#addr').value));
+['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('over')}));
+dz.addEventListener('dragleave',e=>{if(!dz.contains(e.relatedTarget))dz.classList.remove('over')});
+dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');readQR(e.dataTransfer.files[0])});
+$('#browse').onclick=()=>$('#file').click();
+$('#file').addEventListener('change',e=>{readQR(e.target.files[0]);e.target.value=''});
+document.addEventListener('paste',e=>{if(state!=='pair')return;const it=[...(e.clipboardData?.items||[])].find(i=>i.type.startsWith('image/'));if(it){e.preventDefault();readQR(it.getAsFile())}});
+$('#doPair').onclick=()=>{if($('#doPair').disabled||!pairLabel)return;
+  const label=pairLabel;$('#doPair').disabled=true;$('#doPair').classList.add('connecting');$('#pcl').textContent='Saving';
+  setTimeout(()=>{const added=addCar(label);$('#doPair').classList.remove('connecting');$('#pcl').textContent='Pair';
+    if(!added){$('#doPair').disabled=false;pmsg('info',label+' is already paired.');return}
+    set('ready');toast('Paired '+label+' (sample)');setTimeout(resetPair,220)},RM.matches?0:450)};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&state==='pair')$('#cancelPair').click()});
 $('#copy').onclick=()=>toast('Copied 127.0.0.1:'+$('#port').value);
 $('#port').oninput=e=>$$('.pv').forEach(p=>p.textContent=e.target.value);
