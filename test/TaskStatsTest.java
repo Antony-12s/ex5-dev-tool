@@ -257,9 +257,10 @@ public final class TaskStatsTest {
               && cmd.contains("dumpsys activity processes")
               && cmd.contains("dumpsys meminfo")
               && cmd.contains("I%5"));
-        check("tasks command: tmp-then-mv pattern and du once",
-              cmd.contains("mv $D/.t $D/" + TaskStats.REPORT)
-              && cmd.contains("mv $D/.d $D/" + TaskStats.DS_REPORT)
+        check("tasks command: per-run tmp-then-mv, ls -d, du once",
+              cmd.contains("mv $D/.t$$ $D/" + TaskStats.REPORT)       // per-script temp names: two overlapping
+              && cmd.contains("mv $D/.d$$ $D/" + TaskStats.DS_REPORT)  // runs must not clobber each other
+              && cmd.contains("ls -d $u/pid_*")                         // list pid dirs, not their contents
               && cmd.contains("du -sk /data/user/*/*")
               && cmd.indexOf("du -sk") < cmd.indexOf("while"));
         check("tasks command is read-only",
