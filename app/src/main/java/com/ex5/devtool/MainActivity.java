@@ -1859,10 +1859,10 @@ public class MainActivity extends Activity {
         return box;
     }
 
-    /** The filter cut the PC session: log why (service kind only, never the command text or address). */
+    /** The filter refused a PC request or cut the session: log why (service kind only, never the command text or address). */
     private void remoteDenied(String why) {
-        android.util.Log.w("DevTool", "Remote session cut: " + why);
-        runOnUiThread(() -> addHistory("\u2717 Remote session cut: " + why));
+        android.util.Log.w("DevTool", "Remote refused: " + why);
+        runOnUiThread(() -> addHistory("\u2717 Remote refused: " + why));
     }
 
     private void startRemote() {

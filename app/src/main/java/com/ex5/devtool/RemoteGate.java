@@ -127,10 +127,10 @@ public final class RemoteGate {
         return "GO";
     }
 
-    /** Reason the last session was cut by the filter (never contains secrets), or null. */
+    /** Reason of the last refusal or cut by the filter (never contains secrets), or null. */
     public String lastDenied() { return lastDenied; }
 
-    /** Called on the filter thread with the reason each time the filter cuts a session (service kind only). */
+    /** Called with the reason each time the filter refuses a request or cuts a session (service kind only, no command text). */
     public void onDenied(java.util.function.Consumer<String> listener) { deniedListener = listener; }
 
     /** A valid code takes over: a dead PC leaves no FIN, so the old session would hold the slot. */
@@ -177,10 +177,16 @@ public final class RemoteGate {
             reply(client, "OK");
             session = new Session(namePart(line), clock.getAsLong());
             final Socket fa = a;
-            Thread t = new Thread(() -> filtered(client, fa, p), "remote-gate-up");
+            final OutputStream toClient = client.getOutputStream();   // one object: it is the lock for whole-message writes
+            Thread t = new Thread(() -> filtered(client, fa, toClient, p), "remote-gate-up");
             t.setDaemon(true);
             t.start();
-            pipe(fa, client);
+            try {
+                RemoteFilter.relay(fa.getInputStream(), toClient);
+            } finally {
+                close(fa);
+                close(client);
+            }
         } catch (Exception ignored) {
         } finally {
             close(client);
@@ -189,31 +195,16 @@ public final class RemoteGate {
         }
     }
 
-    private void filtered(Socket from, Socket to, RemoteFilter.Permissions p) {
-        try {
-            String why = RemoteFilter.pump(from.getInputStream(), to.getOutputStream(), p);
-            if (why != null) {
-                lastDenied = why;
-                java.util.function.Consumer<String> l = deniedListener;
-                if (l != null) l.accept(why);
-            }
-        } catch (Exception ignored) {
-        } finally {
-            close(from);
-            close(to);
-        }
+    private void denied(String why) {
+        lastDenied = why;
+        java.util.function.Consumer<String> l = deniedListener;
+        if (l != null) l.accept(why);
     }
 
-    private static void pipe(Socket from, Socket to) {
+    private void filtered(Socket from, Socket to, OutputStream toClient, RemoteFilter.Permissions p) {
         try {
-            InputStream in = from.getInputStream();
-            OutputStream out = to.getOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) >= 0) {
-                out.write(buf, 0, n);
-                out.flush();
-            }
+            String why = RemoteFilter.pump(from.getInputStream(), to.getOutputStream(), toClient, p, this::denied);
+            if (why != null) denied(why);   // protocol error: the session is cut
         } catch (Exception ignored) {
         } finally {
             close(from);
