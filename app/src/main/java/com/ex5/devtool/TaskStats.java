@@ -47,10 +47,9 @@ public final class TaskStats {
         return "D=" + dir + ";"
             + "(du -sk /data/user/*/* >$D/.du.tmp 2>/dev/null;chmod 666 $D/.du.tmp;mv $D/.du.tmp $D/" + DU_REPORT + ") </dev/null >/dev/null 2>&1 &"
             + "(I=0;echo $$>$D/.tpid;while [ $(($(date +%s)-$(cat $D/" + HEARTBEAT + " 2>/dev/null||echo 0))) -le 5 ]&&[ \"$(cat $D/.tpid)\" = $$ ];do "
-            + "head -1 /proc/stat>$D/.t$$;"
-            + "for u in /acct/uid_*;do awk -v uid=\"${u##*_}\" -v pids=\"$(ls -d $u/pid_* 2>/dev/null|sed 's|.*/pid_||'|tr '\\n' ,)\" 'NR==1{a=$2}NR==2{print \"U|\"uid\"|\"a\"|\"$2\"|\"pids}' $u/cpuacct.stat >>$D/.t$$ 2>/dev/null;done;"
+            + "head -1 /proc/stat>$D/.t$$;grep -H . /acct/uid_*/cpuacct.stat>>$D/.t$$;ls -d /acct/uid_*/pid_*>>$D/.t$$ 2>/dev/null;"
             + "chmod 666 $D/.t$$;mv $D/.t$$ $D/" + REPORT + ";"
-            + "if [ $((I%10)) -eq 0 ];then (dumpsys activity processes|grep -F '*APP*'>$D/.d$I;dumpsys meminfo|grep -F 'K:'>>$D/.d$I;chmod 666 $D/.d$I;mv $D/.d$I $D/" + DS_REPORT + ")& fi;I=$((I+1));"
+            + "if [ $((I%5)) -eq 0 ];then (dumpsys activity processes|grep -F -e 'ProcessRecord{' -e lastPss=>$D/.d$I;chmod 666 $D/.d$I;mv $D/.d$I $D/" + DS_REPORT + ")& fi;I=$((I+1));"
             + "sleep 1;done) </dev/null >/dev/null 2>&1 &";
     }
 
@@ -115,6 +114,7 @@ public final class TaskStats {
                 if (t != null) { s.totalTicks = t[0]; header = true; }
                 continue;
             }
+            if (line.startsWith("/acct/uid_")) { acctLine(s, line); continue; }
             if (!line.startsWith("U|")) continue;
             String[] f = line.split("\\|", 5);   // U|uid|user_ticks|sys_ticks|pids
             if (f.length < 4) continue;
@@ -138,6 +138,37 @@ public final class TaskStats {
         return header ? s : null;
     }
 
+    /** One /acct line: {@code /acct/uid_N/cpuacct.stat:user T}, {@code ...:system T} or {@code /acct/uid_N/pid_P}. */
+    private static void acctLine(Sample s, String line) {
+        int slash = line.indexOf('/', 10);
+        if (slash < 0) return;
+        int uid;
+        try { uid = Integer.parseInt(line.substring(10, slash)); } catch (NumberFormatException e) { return; }
+        Proc p = null;
+        for (Proc q : s.procs) if (q.uid == uid) { p = q; break; }
+        if (p == null) { p = new Proc(); p.uid = uid; p.user = uid / 100000; s.procs.add(p); }
+        String rest = line.substring(slash + 1);
+        try {
+            if (rest.startsWith("pid_")) p.pids.add(Integer.parseInt(rest.substring(4).trim()));
+            else if (rest.startsWith("cpuacct.stat:user ") || rest.startsWith("cpuacct.stat:system "))
+                p.ticks += Long.parseLong(rest.substring(rest.indexOf(' ') + 1).trim());
+        } catch (NumberFormatException ignored) { }
+    }
+
+    /** AMS {@code lastPss=17MB} / {@code 5.5MB} / {@code 980KB} / {@code 1.2GB} to bytes, or -1. */
+    static long pssBytes(String line) {
+        int i = line.indexOf("lastPss=");
+        if (i < 0) return -1;
+        int j = i + 8, k = j;
+        while (k < line.length() && (Character.isDigit(line.charAt(k)) || line.charAt(k) == '.')) k++;
+        if (k == j) return -1;
+        double v;
+        try { v = Double.parseDouble(line.substring(j, k)); } catch (NumberFormatException e) { return -1; }
+        String unit = line.startsWith("GB", k) ? "GB" : line.startsWith("MB", k) ? "MB" : line.startsWith("KB", k) ? "KB" : "";
+        double mul = unit.equals("GB") ? 1L << 30 : unit.equals("MB") ? 1L << 20 : unit.equals("KB") ? 1024 : 1;
+        return (long) (v * mul);
+    }
+
     /**
      * Parse tasks_ds.txt: ProcessRecord lines for pid-to-pkg and meminfo lines for pid-to-PSS.
      * ProcessRecord format: {@code *APP* UID N ProcessRecord{hex pid:pkg/user}}
@@ -146,10 +177,16 @@ public final class TaskStats {
     public static Names parseDs(String text) {
         Names names = new Names();
         if (text == null) return names;
+        int lastPid = -1;
         for (String raw : text.split("\n")) {
             String line = raw.replace("\r", "");
+            if (line.contains("lastPss=")) {   // detail line under the ProcessRecord it belongs to
+                long pss = pssBytes(line);
+                if (lastPid > 0 && pss >= 0) names.pidPss.put(lastPid, pss);
+                continue;
+            }
             // ProcessRecord line
-            if (line.contains("*APP*") && line.contains("ProcessRecord{")) {
+            if (line.contains("ProcessRecord{")) {
                 int brace = line.indexOf("ProcessRecord{");
                 if (brace < 0) continue;
                 String inner = line.substring(brace + 14);
@@ -163,6 +200,7 @@ public final class TaskStats {
                 if (c1 < 0 || sl <= c1) continue;
                 try {
                     int pid = Integer.parseInt(pidProc.substring(0, c1));
+                    lastPid = pid;
                     String proc = pidProc.substring(c1 + 1, sl);  // "com.pkg" or "com.pkg:push"
                     int c2 = proc.indexOf(':');
                     String pkg = c2 > 0 ? proc.substring(0, c2) : proc;

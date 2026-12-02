@@ -253,17 +253,33 @@ public final class TaskStatsTest {
               cmd.contains("-le 5") && cmd.contains(TaskStats.HEARTBEAT)
               && cmd.contains("sleep 1") && cmd.endsWith("&")
               && cmd.contains(".tpid"));   // newest run wins, older loops exit
-        check("tasks command: acct cpu source and dumpsys every ~20 s",
+        check("tasks command: acct cpu source, AMS lastPss (no meminfo: it times out on the car)",
               cmd.contains("/acct/uid_*") && cmd.contains("cpuacct.stat")
               && cmd.contains("dumpsys activity processes")
-              && cmd.contains("dumpsys meminfo")
-              && cmd.contains("I%10"));
+              && cmd.contains("lastPss") && !cmd.contains("dumpsys meminfo") && cmd.contains("I%5"));
         check("tasks command: per-run tmp-then-mv, ls -d, du once",
               cmd.contains("mv $D/.t$$ $D/" + TaskStats.REPORT)       // per-script temp names: two overlapping
               && cmd.contains("mv $D/.d$I $D/" + TaskStats.DS_REPORT)  // runs must not clobber each other
-              && cmd.contains("ls -d $u/pid_*")                         // list pid dirs, not their contents
+              && cmd.contains("ls -d /acct/uid_*/pid_*")                // one ls for every pid dir, not a fork per uid
               && cmd.contains("du -sk /data/user/*/*")
               && cmd.indexOf("du -sk") < cmd.indexOf("while"));
+        // grep -H / ls -d report lines (car format)
+        TaskStats.Sample g = TaskStats.parse("cpu  100 0 100 800 0 0 0 0 0 0\n"
+                + "/acct/uid_1110155/cpuacct.stat:user 700\n/acct/uid_1110155/cpuacct.stat:system 190\n"
+                + "/acct/uid_1110155/pid_21610\n/acct/uid_1110155/pid_8060\n/acct/uid_0/cpuacct.stat:user 5\n");
+        check("acct lines: two uids, ticks summed, user from uid, pids listed",
+              g != null && g.procs.size() == 2 && g.procs.get(0).uid == 1110155 && g.procs.get(0).ticks == 890
+              && g.procs.get(0).user == 11 && g.procs.get(0).pids.size() == 2 && g.procs.get(1).ticks == 5);
+        TaskStats.Names ln = TaskStats.parseDs(
+                "  *APP* UID 1110155 ProcessRecord{db04126 21610:com.example.app/u11a155}\n"
+                + "    lastPss=17MB lastSwapPss=0.00 lastCachedPss=0.00 lastRss=115MB\n"
+                + "  *PERS* UID 1000 ProcessRecord{a45d996 3914:com.example.svc/1000}\n"
+                + "    lastPss=5.5MB lastSwapPss=0.00\n"
+                + "  PID #4818: ProcessRecord{ac21ce5 4818:com.example.other/1000}\n");
+        check("lastPss: names for every ProcessRecord, PSS for the record above it",
+              "com.example.app".equals(ln.pidPkg.get(21610)) && "com.example.other".equals(ln.pidPkg.get(4818))
+              && ln.pidPss.get(21610) == 17L * 1024 * 1024 && ln.pidPss.get(3914) == (long) (5.5 * 1024 * 1024)
+              && !ln.pidPss.containsKey(4818));
         check("tasks command is read-only",
               !cmd.contains("setprop") && !cmd.contains("kill")
               && !cmd.contains("rm ") && !cmd.contains("force-stop"));
