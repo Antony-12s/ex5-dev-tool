@@ -114,8 +114,8 @@ public class MainActivity extends Activity {
     private String currentTarget = "-";
 
     // pages and live state
-    private final TextView[] navs = new TextView[7];
-    private View permPage, filesPage, apkPage;
+    private final TextView[] navs = new TextView[6];
+    private View filesPage, apkPage;
     private View adbPage, remotePage;
     private View statusPage;
     private int currentPage;
@@ -130,7 +130,7 @@ public class MainActivity extends Activity {
             if (currentPage == 1) updateStatusPage();
             if (currentPage == 2) updateSignalPage();
             checkShareIdle();
-            if (currentPage == 6 || remoteHost != null) paintRemote();
+            if (currentPage == 5 || remoteHost != null) paintRemote();
             ticker.postDelayed(this, 1000);
         }
     };
@@ -234,11 +234,6 @@ public class MainActivity extends Activity {
         signalMain.setVisibility(View.GONE);
         signalPage = signalMain;
         buildSignalPage(signalMain);
-        LinearLayout permMain = column();
-        pages.addView(permMain, new FrameLayout.LayoutParams(-1, -1));
-        permMain.setVisibility(View.GONE);
-        permPage = permMain;
-        buildPermPage(permMain);
         LinearLayout filesMain = row();
         pages.addView(filesMain, new FrameLayout.LayoutParams(-1, -1));
         filesMain.setVisibility(View.GONE);
@@ -270,10 +265,9 @@ public class MainActivity extends Activity {
         navs[0] = navItem("ADB", true, null);
         navs[1] = navItem("Car status", false, null);
         navs[2] = navItem("Signals", false, null);
-        navs[3] = navItem("Permissions", false, null);
-        navs[4] = navItem("Files", false, null);
-        navs[5] = navItem("Install APK", false, null);
-        navs[6] = navItem("Remote", false, null);
+        navs[3] = navItem("Files", false, null);
+        navs[4] = navItem("Install APK", false, null);
+        navs[5] = navItem("Remote", false, null);
         for (int i = 0; i < navs.length; i++) {
             final int page = i;
             navs[i].setOnClickListener(v -> showPage(page));
@@ -554,15 +548,13 @@ public class MainActivity extends Activity {
         adbPage.setVisibility(page == 0 ? View.VISIBLE : View.GONE);
         statusPage.setVisibility(page == 1 ? View.VISIBLE : View.GONE);
         signalPage.setVisibility(page == 2 ? View.VISIBLE : View.GONE);
-        permPage.setVisibility(page == 3 ? View.VISIBLE : View.GONE);
-        filesPage.setVisibility(page == 4 ? View.VISIBLE : View.GONE);
-        apkPage.setVisibility(page == 5 ? View.VISIBLE : View.GONE);
-        remotePage.setVisibility(page == 6 ? View.VISIBLE : View.GONE);
-        if (page != 6) { dismissPair(); remoteCodeText.setText(""); remoteIdText.setText(""); } else paintRemote();
-        if (page == 4) openFilesPage();
-        if (page == 5) scanApks();
+        filesPage.setVisibility(page == 3 ? View.VISIBLE : View.GONE);
+        apkPage.setVisibility(page == 4 ? View.VISIBLE : View.GONE);
+        remotePage.setVisibility(page == 5 ? View.VISIBLE : View.GONE);
+        if (page != 5) { dismissPair(); remoteCodeText.setText(""); remoteIdText.setText(""); } else paintRemote();
+        if (page == 3) openFilesPage();
+        if (page == 4) scanApks();
         for (int i = 0; i < navs.length; i++) styleNav(navs[i], i == page);
-        if (page == 3 && permApps == null) loadPerms();
         if (page == 1) updateStatusPage();
         if (page == 2) updateSignalPage();
     }
@@ -1383,7 +1375,7 @@ public class MainActivity extends Activity {
         remoteStatus.setText("On \u00b7 " + min + " min");
         remoteDot.setVisibility(View.VISIBLE);
         remoteStart.setText("Stop");
-        if (currentPage != 6) return;
+        if (currentPage != 5) return;
         remoteIdText.setText("ID " + RemoteIdentity.deviceId(h.address()));
         String code = remoteCode.current(now);
         remoteCodeText.setText(code.substring(0, 3) + " " + code.substring(3));
@@ -1450,7 +1442,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     addHistory("Wi-Fi " + line);
                     shareLog.setText(line + "\n" + shareLog.getText());
-                    if (currentPage == 4 && "inbox".equals(fileRootId)) openDir(fileDir);
+                    if (currentPage == 3 && "inbox".equals(fileRootId)) openDir(fileDir);
                 });
             }
             @Override public void onStopped(String reason) {
@@ -1625,7 +1617,7 @@ public class MainActivity extends Activity {
 
     private void apkSay(String text, int color) {
         if (apkMessage != null) { apkMessage.setText(text); apkMessage.setTextColor(color); }
-        if (fileMessage != null && currentPage == 4) fileSay(text, color);
+        if (fileMessage != null && currentPage == 3) fileSay(text, color);
     }
 
     private void runInstall(File apk, android.content.pm.PackageInfo info) {
@@ -1681,258 +1673,6 @@ public class MainActivity extends Activity {
                 apkInfo.put(apk.getPath(), describeApk(getPackageManager(), apk));
                 if (apkAdapter != null) apkAdapter.notifyDataSetChanged();
                 apkSay(text, c); // after the row refresh so the result stays visible
-            });
-        }).start();
-    }
-
-    // ---- Permissions page (read-only) -------------------------------------------------------
-
-    private volatile List<PermSummary.App> permApps;
-    private List<PermSummary.App> permShown = new ArrayList<>();
-    private EditText permSearch;
-    private TextView permInfo, permSystemButton;
-    private boolean permIncludeSystem;
-    private BaseAdapter permAdapter;
-
-    private void buildPermPage(LinearLayout main) {
-        main.setPadding(dp(24), dp(22), dp(24), dp(22));
-        LinearLayout controls = row();
-        controls.setGravity(Gravity.CENTER_VERTICAL);
-        permSearch = new EditText(this);
-        permSearch.setHint("Search app / package / permission");
-        permSearch.setHintTextColor(INK3);
-        permSearch.setTextColor(TEXT);
-        permSearch.setSingleLine(true);
-        permSearch.setBackground(rounded(INSET, LINE, 12));
-        permSearch.setPadding(dp(16), dp(10), dp(16), dp(10));
-        permSearch.setMinHeight(dp(48));
-        permSearch.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 16 * density);
-        permSearch.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence q, int a, int b, int c) { }
-            @Override public void onTextChanged(CharSequence q, int a, int b, int c) { }
-            @Override public void afterTextChanged(Editable q) { updatePermPage(); }
-        });
-        controls.addView(permSearch, new LinearLayout.LayoutParams(0, -2, 1f));
-        permSystemButton = button("", false);
-        permSystemButton.setOnClickListener(v -> { permIncludeSystem = !permIncludeSystem; updatePermPage(); });
-        controls.addView(permSystemButton, marginLeft(10));
-        TextView reload = button("Reload", false);
-        reload.setOnClickListener(v -> loadPerms());
-        controls.addView(reload, marginLeft(10));
-        main.addView(controls);
-
-        permInfo = label("Read-only · this app never changes any app's permissions", 13, INK3, false);
-        permInfo.setPadding(dp(2), dp(12), 0, dp(6));
-        main.addView(permInfo);
-
-        LinearLayout listCard = column();
-        listCard.setBackground(rounded(INSET, LINE, 16));
-        listCard.setPadding(dp(6), dp(6), dp(6), dp(6));
-        ListView list = new ListView(this);
-        list.setDividerHeight(1);
-        list.setDivider(new android.graphics.drawable.ColorDrawable(LINE));
-        permAdapter = new BaseAdapter() {
-            @Override public int getCount() { return permShown.size(); }
-            @Override public Object getItem(int position) { return permShown.get(position); }
-            @Override public long getItemId(int position) { return position; }
-            @Override public View getView(int position, View convertView, ViewGroup parent) {
-                LinearLayout line = convertView instanceof LinearLayout ? (LinearLayout) convertView : makePermRow();
-                bindPermRow(line, permShown.get(position));
-                return line;
-            }
-        };
-        list.setAdapter(permAdapter);
-        list.setOnItemClickListener((parent, view, position, id) -> showPermDialog(permShown.get(position)));
-        listCard.addView(list, new LinearLayout.LayoutParams(-1, -1));
-        LinearLayout.LayoutParams lcp = new LinearLayout.LayoutParams(-1, 0, 1f);
-        lcp.topMargin = dp(6);
-        main.addView(listCard, lcp);
-        updatePermPage();
-    }
-
-    private LinearLayout makePermRow() {
-        LinearLayout line = row();
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(dp(14), dp(10), dp(14), dp(10));
-        line.setMinimumHeight(dp(64));
-        LinearLayout names = column();
-        names.addView(label("", 15, TEXT, true));
-        TextView pkg = label("", 12, INK3, false);
-        pkg.setTypeface(Typeface.MONOSPACE);
-        names.addView(pkg);
-        line.addView(names, new LinearLayout.LayoutParams(0, -2, 3f));
-        TextView counts = label("", 13, MUTED, false);
-        counts.setTypeface(Typeface.MONOSPACE);
-        line.addView(counts, new LinearLayout.LayoutParams(0, -2, 2f));
-        TextView danger = label("", 13, ACCENT, true);
-        danger.setGravity(Gravity.END);
-        line.addView(danger, new LinearLayout.LayoutParams(dp(200), -2));
-        return line;
-    }
-
-    private void bindPermRow(LinearLayout line, PermSummary.App app) {
-        LinearLayout names = (LinearLayout) line.getChildAt(0);
-        ((TextView) names.getChildAt(0)).setText(app.label + (app.system ? "  · system" : ""));
-        ((TextView) names.getChildAt(1)).setText(app.pkg);
-        ((TextView) line.getChildAt(1)).setText("granted " + app.granted + " · denied " + app.denied);
-        ((TextView) line.getChildAt(2)).setText(app.dangerousGranted > 0 ? "dangerous " + app.dangerousGranted : "");
-    }
-
-    private void updatePermPage() {
-        List<PermSummary.App> all = permApps;
-        permShown = all == null ? new ArrayList<>() : PermSummary.filter(all, permSearch.getText().toString(), permIncludeSystem);
-        permAdapter.notifyDataSetChanged();
-        permSystemButton.setText("System apps: " + (permIncludeSystem ? "shown" : "hidden"));
-        if (all == null) return;
-        int system = 0;
-        for (PermSummary.App a : all) if (a.system) system++;
-        permInfo.setText("Showing " + permShown.size() + " apps · total " + all.size()
-                + " (system " + system + ") · read-only · tap an app for details");
-    }
-
-    /** Reads every installed package of this user with its requested permissions. Read-only. */
-    private void loadPerms() {
-        permInfo.setText("Reading installed apps…");
-        new Thread(() -> {
-            android.content.pm.PackageManager pm = getPackageManager();
-            java.util.Map<String, Boolean> dangerCache = new java.util.HashMap<>();
-            List<PermSummary.App> apps = new ArrayList<>();
-            for (android.content.pm.PackageInfo info : pm.getInstalledPackages(android.content.pm.PackageManager.GET_PERMISSIONS)) {
-                List<PermSummary.Perm> perms = new ArrayList<>();
-                String[] req = info.requestedPermissions;
-                int[] flags = info.requestedPermissionsFlags;
-                if (req != null) for (int i = 0; i < req.length; i++) {
-                    boolean granted = flags != null && i < flags.length && (flags[i] & android.content.pm.PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0;
-                    Boolean danger = dangerCache.get(req[i]);
-                    if (danger == null) {
-                        try {
-                            danger = pm.getPermissionInfo(req[i], 0).getProtection() == android.content.pm.PermissionInfo.PROTECTION_DANGEROUS;
-                        } catch (Exception e) { danger = false; }
-                        dangerCache.put(req[i], danger);
-                    }
-                    perms.add(new PermSummary.Perm(req[i], granted, danger));
-                }
-                android.content.pm.ApplicationInfo ai = info.applicationInfo;
-                boolean system = ai != null && (ai.flags & (android.content.pm.ApplicationInfo.FLAG_SYSTEM | android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
-                String label = ai == null ? info.packageName : String.valueOf(ai.loadLabel(pm));
-                apps.add(new PermSummary.App(info.packageName, label, system, perms));
-            }
-            runOnUiThread(() -> { permApps = apps; updatePermPage(); });
-        }).start();
-    }
-
-    private void showPermDialog(PermSummary.App app) {
-        Dialog dialog = new Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
-        LinearLayout box = column();
-        box.setPadding(dp(24), dp(20), dp(24), dp(20));
-        box.addView(label(app.label + (app.system ? "  · system app" : ""), 18, TEXT, true));
-        TextView pkg = label(app.pkg, 13, INK3, false);
-        pkg.setTypeface(Typeface.MONOSPACE);
-        box.addView(pkg);
-        LinearLayout list = column();
-        if (app.perms.isEmpty()) list.addView(label("This app requests no permissions", 14, MUTED, false));
-        for (PermSummary.Perm perm : app.perms) list.addView(permLine(app, perm));
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackground(rounded(INSET, LINE, 10));
-        scroll.setPadding(dp(14), dp(6), dp(14), dp(6));
-        scroll.addView(list);
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, dp(500));
-        sl.topMargin = dp(12);
-        box.addView(scroll, sl);
-        TextView legend = label("● granted  ○ not granted · only dangerous (runtime) permissions can be changed · needs confirm + PIN", 12, INK3, false);
-        legend.setPadding(0, dp(10), 0, 0);
-        box.addView(legend);
-        TextView close = button("Close", true);
-        close.setOnClickListener(v -> dialog.dismiss());
-        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2);
-        cl.topMargin = dp(14);
-        cl.gravity = Gravity.END;
-        box.addView(close, cl);
-        dialog.setContentView(box, new ViewGroup.LayoutParams(dp(900), -2));
-        dialog.getWindow().setBackgroundDrawable(rounded(PANEL, LINE, 14));
-        dialog.setOnDismissListener(d -> { if (permDirty) { permDirty = false; loadPerms(); } });
-        dialog.show();
-    }
-
-    private boolean permDirty;
-
-    /** One permission row; dangerous ones get a grant/revoke button that reflects the live state. */
-    private View permLine(PermSummary.App app, PermSummary.Perm perm) {
-        LinearLayout line = row();
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setMinimumHeight(dp(perm.dangerous ? 60 : 36));
-        TextView dot = label("", 16, INK4, true);
-        line.addView(dot, new LinearLayout.LayoutParams(dp(28), -2));
-        TextView name = label(perm.shortName(), 14, TEXT, false);
-        name.setTypeface(Typeface.MONOSPACE);
-        line.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
-        final boolean[] granted = {perm.granted};
-        Runnable paint = () -> {
-            dot.setText(granted[0] ? "●" : "○");
-            dot.setTextColor(granted[0] ? (perm.dangerous ? ACCENT : OK) : INK4);
-            name.setTextColor(granted[0] ? TEXT : INK3);
-        };
-        paint.run();
-        if (perm.dangerous) {
-            TextView tag = label("dangerous", 12, granted[0] ? ACCENT : INK3, false);
-            line.addView(tag, new LinearLayout.LayoutParams(-2, -2));
-            TextView action = button("", false);
-            Runnable paintButton = () -> {
-                action.setText(granted[0] ? "Revoke" : "Grant");
-                tag.setTextColor(granted[0] ? ACCENT : INK3);
-            };
-            paintButton.run();
-            action.setOnClickListener(v -> askPermChange(app, perm, !granted[0], ok -> {
-                if (ok != null) { granted[0] = ok; paint.run(); paintButton.run(); }
-            }));
-            LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(dp(150), dp(48));
-            ap.leftMargin = dp(14);
-            line.addView(action, ap);
-        }
-        return line;
-    }
-
-    interface PermResult { void done(Boolean nowGranted); }
-
-    private void askPermChange(PermSummary.App app, PermSummary.Perm perm, boolean grant, PermResult result) {
-        if (busy) return;
-        if (!gmwUp) { say("GMW not ready, cannot change permissions", BAD); return; }
-        final int user = PermCommand.userOf(android.os.Process.myUid());
-        final String cmd = PermCommand.build(grant, user, app.pkg, perm.name);
-        if (cmd == null) { say("Unusual app or permission name, command not sent", BAD); return; }
-        String body = (grant
-                ? "Grant " + perm.shortName() + " to " + app.label
-                : "Revoke " + perm.shortName() + " from " + app.label)
-                + "\n\n" + cmd + "\n\n"
-                + (grant ? "The app can use this permission right away without asking."
-                         : "The app may stop or restart when the permission is revoked.")
-                + (app.system ? "\n" + "⚠ This is a car system app. Changing its permissions can break car features." : "");
-        confirm(grant ? "Grant permission?" : "Revoke permission?", body,
-                () -> requirePin(() -> runPermChange(app, perm, grant, cmd, result)));
-    }
-
-    private void runPermChange(PermSummary.App app, PermSummary.Perm perm, boolean grant, String cmd, PermResult result) {
-        busy = true;
-        new Thread(() -> {
-            boolean accepted = false;
-            String error = null;
-            try { accepted = GmwClient.send(cmd); }
-            catch (Exception e) { error = e.getClass().getSimpleName() + ": " + e.getMessage(); }
-            boolean verified = false;
-            android.content.pm.PackageManager pm = getPackageManager();
-            for (int i = 0; accepted && i < 12 && !verified; i++) {
-                sleep(250);
-                verified = (pm.checkPermission(perm.name, app.pkg) == android.content.pm.PackageManager.PERMISSION_GRANTED) == grant;
-            }
-            final boolean ok = verified, sent = accepted;
-            final String detail = error;
-            runOnUiThread(() -> {
-                busy = false;
-                permDirty = true;
-                String what = (grant ? "grant " : "revoke ") + perm.shortName() + " · " + app.pkg;
-                if (ok) { addHistory("✓ " + what); say("✓ " + what, OK); result.done(grant); }
-                else if (sent) { addHistory("? " + what + " · sent but unverified"); say(what + " · unverified", WARN); result.done(null); }
-                else { addHistory("✗ " + what + " · " + detail); say(what + " · failed: " + detail, BAD); result.done(null); }
             });
         }).start();
     }
