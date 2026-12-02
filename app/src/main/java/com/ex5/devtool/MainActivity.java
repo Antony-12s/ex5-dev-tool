@@ -1838,6 +1838,7 @@ public class MainActivity extends Activity {
             remoteRing.setConnected(false);
             remoteRing.setRemaining(0);
             remoteStart.setText("Start");
+            remotePair.setAlpha(0.4f);   // nothing to pair with while Remote is off
             paintRemotePath(false, false);
             return;
         }
@@ -1850,6 +1851,7 @@ public class MainActivity extends Activity {
         remoteDot.setBackground(rounded(connected ? OK : ACCENT, connected ? OK : ACCENT, 5));
         remoteDot.setVisibility(View.VISIBLE);
         remoteStart.setText("Stop");
+        remotePair.setAlpha(1f);
         paintRemotePath(connected, true);
         if (currentPage != P_REMOTE) return;
         remoteIdText.setText("ID " + RemoteIdentity.deviceId(h.address()));
