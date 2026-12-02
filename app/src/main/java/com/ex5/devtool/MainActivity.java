@@ -1281,6 +1281,9 @@ public class MainActivity extends Activity {
         remoteLeft = label("", 13, MUTED, false);
         remoteLeft.setPadding(0, dp(6), 0, 0);
         inner.addView(remoteLeft);
+        for (int i = 0; i < inner.getChildCount(); i++) {
+            if (inner.getChildAt(i) instanceof TextView) ((TextView) inner.getChildAt(i)).setGravity(Gravity.CENTER);
+        }
         ringBox.addView(inner, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(dp(250), dp(250));
         rl.gravity = Gravity.CENTER_HORIZONTAL;
