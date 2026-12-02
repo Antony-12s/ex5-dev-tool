@@ -48,7 +48,9 @@ body{margin:0;padding:16px;background:#111;font:14px/20px "Segoe UI Variable Tex
 .card{flex:1;min-width:0;background:var(--layer);border:1px solid var(--stroke);border-radius:8px;padding:20px 24px;display:flex;flex-direction:column}
 .hdr{display:flex;align-items:baseline;gap:12px}
 .hdr h1{margin:0;font:600 20px/28px "Segoe UI Variable Display","Segoe UI"}
-.hdr .big-id{font:600 14px "Cascadia Mono",Consolas,monospace;color:var(--text2);letter-spacing:1px}
+.idboxes{display:flex;gap:5px;align-items:center}
+.idboxes span{width:26px;height:34px;display:grid;place-items:center;font:600 16px "Cascadia Mono",Consolas,monospace;color:var(--text);background:#1f1f1f;border:1px solid var(--stroke2);border-bottom:2px solid #6a6a6a;border-radius:4px}
+.idboxes .dash{width:auto;background:none;border:none;color:var(--text3);font-size:16px;padding:0 2px}
 .hdr .rename{margin-left:auto;font-size:12px;color:var(--text3);cursor:pointer}
 .sub{color:var(--text2);margin-top:4px}
 
@@ -143,7 +145,7 @@ body{margin:0;padding:16px;background:#111;font:14px/20px "Segoe UI Variable Tex
         <button class="btn accent" id="pairBtn2">Pair a car</button></div>
 
       <div id="main" style="display:flex;flex-direction:column;flex:1">
-        <div class="hdr"><h1>My EX5</h1><span class="big-id">DHUP-OIXR</span><span class="rename" id="rename">Rename</span></div>
+        <div class="hdr"><h1>My EX5</h1><div class="idboxes" id="bigId"></div><span class="rename" id="rename">Rename</span></div>
         <div class="sub" id="sub">Ready. Enter the 6-digit code shown on the car's Remote page.</div>
 
         <div class="flow" id="flow">
@@ -197,6 +199,8 @@ body{margin:0;padding:16px;background:#111;font:14px/20px "Segoe UI Variable Tex
 
 <script>
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const ID='DHUP-OIXR';
+$('#bigId').innerHTML=ID.split('').map(c=>c==='-'?'<span class="dash">–</span>':'<span>'+c+'</span>').join('');
 const boxes=$$('#code input'); let timerH=null, secs=0, state='ready';
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),1800)}
 function codeVal(){return boxes.map(b=>b.value).join('')}
