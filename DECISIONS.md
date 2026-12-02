@@ -102,3 +102,12 @@
 - Removed the dead `BUSY` reply (the car never sends it).
 - Branch `feat/ex5remote-gui` in a git worktree. Not pushed.
 
+## ex5remote window: Gio replaces WebView2 (2026-12-02, supersedes the WebView2 entry above)
+- The window is now native Gio (`gioui.org` v0.10.3, pure Go on Windows, no cgo) instead of WebView2, so the same code can later build for Linux and macOS. `go-webview2`, `ui.html` and `dpi.go` are gone; Gio is per-monitor DPI aware by itself (checked: 120 DPI, scale 1.25, sharp text).
+- Toolkit-free logic lives in `remote/pc/controller.go` (cars, pending address, QR, pair with duplicate check, connect/disconnect events, rename, delete refused while connected) and is unit-tested without a window. The UI (`gui_*.go`) keeps the approved design (`design/ui/remote-pc/ex5remote-gui-v1.html`): same colours, rail with gear menu, Device ID boxes, code boxes, Pair/Rename/Delete dialogs (Cancel is the default in Delete), small motion (digit pop, wave, shake, modal fade/scale, row slide-in).
+- The address stays in Go memory: the paste field is masked and Ctrl+C/Ctrl+X are swallowed in the Pair dialog.
+- File drop and clipboard pictures are per OS behind the `native` interface:
+  - Windows (built and tested): the Gio window procedure is subclassed for `WM_DROPFILES` (DragAcceptFiles); Ctrl+V reads a `PNG` clipboard entry, then `CF_DIB`/`CF_DIBV5` (own 24/32-bit decoder, alpha ignored; other depths through x/image/bmp), then files copied in Explorer (`CF_HDROP`), else pastes text. Checked live: drag from Explorer, Ctrl+V of a picture and of text, choose file.
+  - Linux: Ctrl+V picture through `wl-paste` or `xclip`. File drop is NOT supported yet (Gio exposes no drag-and-drop hook on Wayland/X11; needs a change in gioui.org/app). Not compiled here (Gio needs cgo on Linux; no C compiler on this PC); the file was only type-checked against stubs.
+  - macOS: Objective-C (`native_darwin.m`) for NSPasteboard PNG/TIFF and file-URL drops on Gio's NSView. UNTESTED, never compiled (no macOS SDK).
+- Not pushed.
