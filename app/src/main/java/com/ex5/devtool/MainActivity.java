@@ -1589,7 +1589,10 @@ public class MainActivity extends Activity {
     private RemoteHost remoteHost;
     private RemoteCode remoteCode;
     private long remoteEnd;
-    private TextView remoteStatus, remoteIdText, remoteCodeText, remoteLeft, remoteMsg, remoteStart, remotePair;
+    private TextView remoteStatus, remoteIdText, remoteCodeText, remoteLeft, remoteMsg, remoteStart, remotePair, remoteCap;
+    private final View[] pathDot = new View[4], pathLink = new View[3];
+    private final TextView[] pathLabel = new TextView[4];
+    private boolean adbListening;
     private View remoteDot;
     private RingView remoteRing;
     private SwitchView permShell, permFiles, permInstall;
@@ -1653,6 +1656,55 @@ public class MainActivity extends Activity {
     }
 
     private static final String REMOTE_HINT = "A new code appears after expiry or first use";
+    private static final String REMOTE_LIVE = "A PC is connected · the code is hidden until it leaves";
+
+    /** Car ADB, Code gate, Tunnel, PC: lit orange when ready, green once a PC is connected. */
+    private LinearLayout buildRemotePath() {
+        String[] names = {"Car ADB", "Code gate", "Tunnel", "PC"};
+        LinearLayout path = row();
+        path.setGravity(Gravity.TOP);
+        path.setPadding(0, dp(8), 0, dp(18));
+        for (int i = 0; i < 4; i++) {
+            LinearLayout node = column();
+            node.setGravity(Gravity.CENTER_HORIZONTAL);
+            pathDot[i] = new View(this);
+            node.addView(pathDot[i], new LinearLayout.LayoutParams(dp(12), dp(12)));
+            pathLabel[i] = label(names[i], 12, INK3, false);
+            pathLabel[i].setGravity(Gravity.CENTER);
+            pathLabel[i].setPadding(0, dp(6), 0, 0);
+            node.addView(pathLabel[i]);
+            path.addView(node, new LinearLayout.LayoutParams(dp(78), -2));
+            if (i < 3) {
+                pathLink[i] = new View(this);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(2), 1f);
+                lp.topMargin = dp(5);   // centre on the 12 dp dots
+                path.addView(pathLink[i], lp);
+            }
+        }
+        return path;
+    }
+
+    /** Node colours: connected = all green, else a ready node is orange and the rest stay dim. Skips unchanged states. */
+    private void paintRemotePath(boolean connected, boolean h) {
+        boolean[] ready = {adbListening, h, h && remoteHost.address() != null, connected};
+        for (int i = 0; i < 4; i++) {
+            int color = connected ? OK : ready[i] ? ACCENT : INK4;
+            Object tag = pathDot[i].getTag();
+            if (!(tag instanceof Integer) || (Integer) tag != color) {
+                pathDot[i].setTag(color);
+                pathDot[i].setBackground(rounded(color, color, 6));
+                pathLabel[i].setTextColor(connected ? OK : ready[i] ? TEXT : INK3);
+            }
+            if (i < 3) {
+                int link = connected ? OK : ready[i] && ready[i + 1] ? ACCENT : INK4;
+                Object lt = pathLink[i].getTag();
+                if (!(lt instanceof Integer) || (Integer) lt != link) {
+                    pathLink[i].setTag(link);
+                    pathLink[i].setBackgroundColor(link);
+                }
+            }
+        }
+    }
 
     private void buildRemotePage(LinearLayout main) {
         LinearLayout cols = row();
@@ -1674,7 +1726,8 @@ public class MainActivity extends Activity {
         ringBox.addView(remoteRing, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout inner = column();
         inner.setGravity(Gravity.CENTER);
-        inner.addView(cap("CODE · 45 S"));
+        remoteCap = cap("CODE · 45 S");
+        inner.addView(remoteCap);
         remoteCodeText = label("", 38, TEXT, true);
         remoteCodeText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         remoteCodeText.setLetterSpacing(0.04f);
@@ -1701,6 +1754,7 @@ public class MainActivity extends Activity {
         remoteMsg.setPadding(0, dp(6), 0, 0);
         c.addView(remoteMsg, new LinearLayout.LayoutParams(-1, -2));
         c.addView(spacer(), new LinearLayout.LayoutParams(0, 0, 1f));
+        c.addView(buildRemotePath());
         LinearLayout buttons = row();
         remoteStart = button("Start", true);
         remoteStart.setOnClickListener(v -> {
@@ -1772,21 +1826,42 @@ public class MainActivity extends Activity {
         if (h != null && System.currentTimeMillis() >= remoteEnd) { stopRemote(true); h = null; }
         if (h == null || h.address() == null || remoteCode == null) {
             remoteStatus.setText("Off");
+            remoteStatus.setTextColor(MUTED);
             remoteDot.setVisibility(View.GONE);
             remoteIdText.setText("");
             setCodeText("");
             remoteLeft.setText("");
+            remoteRing.setConnected(false);
             remoteRing.setRemaining(0);
             remoteStart.setText("Start");
+            paintRemotePath(false, false);
             return;
         }
         long now = System.currentTimeMillis();
         long min = Math.max(1, (remoteEnd - now + 59999) / 60000);
-        remoteStatus.setText("On \u00b7 " + min + " min");
+        RemoteGate.Session session = h.session();
+        boolean connected = session != null;
+        remoteStatus.setText(connected ? "Connected \u00b7 " + (session.name == null ? "PC" : session.name) : "On \u00b7 " + min + " min");
+        remoteStatus.setTextColor(connected ? OK : MUTED);
+        remoteDot.setBackground(rounded(connected ? OK : ACCENT, connected ? OK : ACCENT, 5));
         remoteDot.setVisibility(View.VISIBLE);
         remoteStart.setText("Stop");
+        paintRemotePath(connected, true);
         if (currentPage != P_REMOTE) return;
         remoteIdText.setText("ID " + RemoteIdentity.deviceId(h.address()));
+        remoteRing.setConnected(connected);
+        boolean hint = remoteMsg.getText().toString().equals(REMOTE_HINT) || remoteMsg.getText().toString().equals(REMOTE_LIVE);
+        if (hint) remoteMsg.setText(connected ? REMOTE_LIVE : REMOTE_HINT);
+        if (connected) {   // the code is hidden while a PC is connected; the ring turns green
+            remoteCap.setText("SESSION");
+            remoteCodeText.setTextSize(28);
+            setCodeText("Connected");
+            remoteLeft.setText(min + " min left");
+            remoteRing.setRemaining(0);
+            return;
+        }
+        remoteCap.setText("CODE \u00b7 45 S");
+        remoteCodeText.setTextSize(38);
         String code = remoteCode.current(now);
         setCodeText(code.substring(0, 3) + " " + code.substring(3));
         long left = remoteCode.expiresInMs(now);
@@ -3397,6 +3472,7 @@ public class MainActivity extends Activity {
 
     private void paint(boolean adbOn, boolean gmwUp, List<String> ips) {
         this.gmwUp = gmwUp;
+        this.adbListening = adbOn;
         if (gmwUp && fileNoGmw) { fileSay("", MUTED); if (fileDir != null) openDir(fileDir); }
         statAdb.setText(adbOn ? "ON" : "OFF");
         statAdb.setTextColor(adbOn ? ACCENT : TEXT);
@@ -3931,6 +4007,7 @@ public class MainActivity extends Activity {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
         private long remaining;
+        private boolean connected;
 
         RingView(Context context) {
             super(context);
@@ -3940,6 +4017,10 @@ public class MainActivity extends Activity {
         }
 
         private long setAtMs;
+
+        void setConnected(boolean value) {
+            if (connected != value) { connected = value; invalidate(); }
+        }
 
         void setRemaining(long ms) {
             setAtMs = SystemClock.uptimeMillis();
@@ -3951,6 +4032,11 @@ public class MainActivity extends Activity {
             rect.set(pad, pad, getWidth() - pad, getHeight() - pad);
             paint.setColor(LINE);
             canvas.drawOval(rect, paint);
+            if (connected) {   // full green ring while a PC is connected
+                paint.setColor(OK);
+                canvas.drawOval(rect, paint);
+                return;
+            }
             // continuous sweep: count down between the 1 s ticks, one frame at a time, only while the page is on screen
             boolean live = animsOn() && resumed && currentPage == P_REMOTE && remoteHost != null && remaining > 0;
             long elapsed = Math.min(1000, Math.max(0, SystemClock.uptimeMillis() - setAtMs));

@@ -24,6 +24,38 @@ public final class RemoteGate {
     private long lockedUntil = 0;
     private Socket curClient, curAdb;
     private long gen = 0;
+    private volatile Session session;
+
+    /** Who is connected right now, for the car screen. name is what the PC reported (display only), or null. */
+    public static final class Session {
+        public final String name;
+        public final long sinceMs;
+        Session(String name, long sinceMs) { this.name = name; this.sinceMs = sinceMs; }
+    }
+
+    /** The live session, or null when no PC is connected. */
+    public Session session() { return session; }
+
+    /** The first line is {@code 123456} or {@code 123456 PC-NAME} (older PC tools send only the code). */
+    static String codePart(String line) {
+        if (line == null) return null;
+        int sp = line.indexOf(' ');
+        return sp < 0 ? line : line.substring(0, sp);
+    }
+
+    /** PC name from the first line: letters, digits, space . _ - only, at most 20 characters, else null. Untrusted. */
+    static String namePart(String line) {
+        if (line == null) return null;
+        int sp = line.indexOf(' ');
+        if (sp < 0) return null;
+        StringBuilder sb = new StringBuilder();
+        for (char ch : line.substring(sp + 1).toCharArray()) {
+            if (sb.length() >= 20) break;
+            if (Character.isLetterOrDigit(ch) && ch < 128 || ch == ' ' || ch == '.' || ch == '_' || ch == '-') sb.append(ch);
+        }
+        String n = sb.toString().trim();
+        return n.isEmpty() ? null : n;
+    }
 
     public RemoteGate(RemoteCode code, LongSupplier clockMs, Callable<Socket> adbConnector,
                       Supplier<RemoteFilter.Permissions> permissions) {
@@ -51,7 +83,7 @@ public final class RemoteGate {
             c.setSoTimeout(10_000);
             InputStream in = c.getInputStream();
             ByteArrayOutputStream b = new ByteArrayOutputStream();
-            while (b.size() < 16) {
+            while (b.size() < 48) {
                 int x = in.read();
                 if (x < 0) return null;
                 if (x == '\n') return new String(b.toByteArray(), StandardCharsets.US_ASCII).trim();
@@ -103,6 +135,7 @@ public final class RemoteGate {
         close(curAdb);
         curClient = client;
         curAdb = null;
+        session = null;
         return ++gen;
     }
 
@@ -111,7 +144,7 @@ public final class RemoteGate {
     }
 
     private synchronized void release(long mine) {
-        if (gen == mine) { curClient = null; curAdb = null; }
+        if (gen == mine) { curClient = null; curAdb = null; session = null; }
     }
 
     public void handle(Socket client) {
@@ -119,7 +152,7 @@ public final class RemoteGate {
         Socket a = null;
         try {
             String line = readLine(client);
-            String r = check(line);
+            String r = check(codePart(line));
             if (!r.equals("GO")) {
                 reply(client, r);
                 return;
@@ -138,6 +171,7 @@ public final class RemoteGate {
             client.setSoTimeout(0);
             final RemoteFilter.Permissions p = perms.get();
             reply(client, "OK");
+            session = new Session(namePart(line), clock.getAsLong());
             final Socket fa = a;
             Thread t = new Thread(() -> filtered(client, fa, p), "remote-gate-up");
             t.setDaemon(true);

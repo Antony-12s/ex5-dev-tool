@@ -19,6 +19,7 @@ public final class RemoteHost {
     private Process proc;
     private ServerSocket server;
     private volatile String address;
+    private volatile RemoteGate gate;
 
     public RemoteHost(String bin, File home) { this.bin = bin; this.home = home; }
 
@@ -30,6 +31,9 @@ public final class RemoteHost {
     }
 
     public String address() { return address; }
+
+    /** The connected PC session, or null. */
+    public RemoteGate.Session session() { RemoteGate g = gate; return g == null ? null : g.session(); }
 
     private ProcessBuilder pb(String... args) {
         String[] cmd = new String[args.length + 1];
@@ -64,6 +68,7 @@ public final class RemoteHost {
             s.connect(new InetSocketAddress("127.0.0.1", 5566), 2000);
             return s;
         }, perms);
+        this.gate = gate;
         new Thread(() -> gate.serve(srv), "remote-serve").start();
         try {
             proc = pb("serve", "--key=ex5", String.valueOf(PORT)).start();
@@ -90,5 +95,6 @@ public final class RemoteHost {
         if (proc != null) { proc.destroy(); proc = null; }
         if (server != null) { try { server.close(); } catch (Exception ignored) { } server = null; }
         address = null;
+        gate = null;
     }
 }
