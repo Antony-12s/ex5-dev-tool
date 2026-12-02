@@ -159,12 +159,6 @@ public final class VhalCodec {
         return f.bytes.length == 0 ? null : varint(f.bytes, new int[] {0});
     }
 
-    private static Float firstFloat(Field f) {
-        if (f.bytes == null) return Float.intBitsToFloat((int) f.number);
-        if (f.bytes.length < 4) return null;
-        return ByteBuffer.wrap(f.bytes).order(ByteOrder.LITTLE_ENDIAN).getFloat();
-    }
-
     static long zigzag(Long n) { return n == null ? 0 : (n >>> 1) ^ -(n & 1); }
 
     /** Parses as far as the bytes are well formed and returns that prefix; never throws. */

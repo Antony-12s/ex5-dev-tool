@@ -37,7 +37,7 @@ public final class SysFormat {
         return null;
     }
 
-    /** Short Thai label for an interface name; says what it is, not what it is for. */
+    /** Short label for an interface name; says what it is, not what it is for. */
     public static String ifaceLabel(String iface) {
         if (iface == null) return "not found";
         if (iface.startsWith("wlan")) return "Wi-Fi (" + iface + ")";

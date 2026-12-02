@@ -9,7 +9,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-/** Last 20 enable/disable events, newest first, in app preferences. */
+/** Last 200 enable/disable events, newest first, in app preferences. */
 final class History {
     private static final String KEY = "history";
     private static final int MAX = 200;

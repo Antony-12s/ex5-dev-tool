@@ -5,7 +5,6 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.TimeInterpolator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
-import android.widget.ImageView;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -29,12 +28,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.StatFs;
 import android.os.SystemClock;
-import android.text.InputFilter;
-import android.text.InputType;
 import android.view.Gravity;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.PathInterpolator;
-import android.view.WindowManager;
 import android.text.Editable;
 import android.text.SpannableStringBuilder;
 import android.text.style.ForegroundColorSpan;
@@ -58,15 +54,14 @@ import com.google.zxing.qrcode.QRCodeWriter;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.file.Files;
-import java.nio.file.Paths;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -74,7 +69,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-/** Phase 1 ADB Center, laid out like mockup/dev-tool-mockup.html. Built in code: no resource files. */
+/** ADB Center, System, Tasks, Signals, Files and Remote pages. Built entirely in code: no resource files. */
 public class MainActivity extends Activity {
     private static final int BG = Color.parseColor("#131312");
     private static final int PANEL = Color.parseColor("#1b1b19");
@@ -93,18 +88,12 @@ public class MainActivity extends Activity {
     private static final int RAISED = Color.parseColor("#24241f");
     private static final int INK3 = Color.parseColor("#77746b");
     private static final int INK4 = Color.parseColor("#4d4b45");
-    private static final String PREFS = "devtool";
     /** Motion (design/ui/motion/motion-v1.html): ease-out curve shared by every UI animation. */
     private static final TimeInterpolator EASE = new PathInterpolator(0.2f, 0.8f, 0.2f, 1f);
     private static final int FLASH = alpha(ACCENT, 0x73); // value-changed flash, accent at ~0.45
-    private static final String KEY_HISTORY = "history";
 
     private float density;
-    private TextView adbPill;
     private TextView statAdb;
-    private TextView statPort;
-    private TextView statGmw;
-    private TextView statIp;
     private TextView connectAddress;
     private TextView connectCommand;
     private TextView message;
@@ -124,7 +113,6 @@ public class MainActivity extends Activity {
     private String verifierValue;
     private PinStore pinStore;
     private volatile boolean busy;
-    private boolean logExpanded;
     private String currentTarget = "-";
 
     // pages and live state
@@ -151,7 +139,6 @@ public class MainActivity extends Activity {
         }
     };
     private VhalStream vhal;
-    private final Map<Integer, VhalCodec.Value> vhalValues = new ConcurrentHashMap<>();
     private volatile boolean vhalConnected;
     private String persistValue;
     private boolean gmwUp;
@@ -161,7 +148,6 @@ public class MainActivity extends Activity {
     private SwitchView watchdogSwitch;
     private TextView watchdogHint;
     private TextView persistHint;
-    private TextView timerButton;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -229,7 +215,6 @@ public class MainActivity extends Activity {
         super.onStart();
         vhal = new VhalStream(VhalStream.HOST, VhalStream.PORT, new VhalStream.Listener() {
             @Override public void onValue(VhalCodec.Value value) {
-                vhalValues.put(value.prop, value);
                 signals.update(value, System.currentTimeMillis());
             }
             @Override public void onConnected(boolean connected) {
@@ -522,6 +507,9 @@ public class MainActivity extends Activity {
 
     /** 0 = off (hollow), 1 = ok (filled grey), 2 = live (orange). Words beside each dot carry the meaning too. */
     private void setPin(View dot, int state) {
+        Object tag = dot.getTag();
+        if (tag instanceof Integer && (Integer) tag == state) return;
+        dot.setTag(state);
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
         if (state == 0) g.setStroke(dp(2), INK4);
@@ -638,7 +626,8 @@ public class MainActivity extends Activity {
         long now = System.currentTimeMillis();
         long left = AutoOff.remainingMs(deadline, now);
         if (deadline > 0) {
-            statCountdown.setText(left > 0 ? AutoOff.formatRemaining(left) : "Turning off…");
+            String cntText = left > 0 ? AutoOff.formatRemaining(left) : "Turning off…";
+            if (!cntText.equals(statCountdown.getText().toString())) statCountdown.setText(cntText);
             statCountdown.setTextColor(ACCENT);
             int minutes = AdbSession.minutes(this);
             countdownBar.setFraction(minutes > 0 ? left / (minutes * 60_000f) : 0f);
@@ -648,7 +637,8 @@ public class MainActivity extends Activity {
                 sendBroadcast(new Intent(AdbSession.ACTION).setClass(this, AutoOffReceiver.class));
             }
         } else {
-            statCountdown.setText(AdbSession.minutes(this) > 0 ? "—" : "No auto-off");
+            String idleText = AdbSession.minutes(this) > 0 ? "—" : "No auto-off";
+            if (!idleText.equals(statCountdown.getText().toString())) statCountdown.setText(idleText);
             statCountdown.setTextColor(MUTED);
             countdownBar.setFraction(0f);
         }
@@ -1000,7 +990,7 @@ public class MainActivity extends Activity {
             savePins();
             updateSignalPage();
         });
-        setSourceStyleOnly();
+        srcVhal.setBackground(rounded(RAISED, RAISED, 7));
         wt.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
         updateSignalPage();
     }
@@ -1096,9 +1086,6 @@ public class MainActivity extends Activity {
         h.updated.setText(noTime ? "—" : new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(row.updatedAtMs)));
     }
 
-    private void setSourceStyleOnly() {
-        srcVhal.setBackground(rounded(RAISED, RAISED, 7));
-    }
 
     // ---- Files page: car storage browser + Wi-Fi share ----------------------------------------
 
@@ -1594,7 +1581,6 @@ public class MainActivity extends Activity {
         d.setPadding(0, dp(4), 0, 0);
         text.addView(d);
         line.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
-        sw.accent = true;
         sw.setChecked(remotePerms().getBoolean(key, key.equals("shell")));
         sw.setOnClickListener(v -> {
             final boolean want = !sw.isChecked();
@@ -2605,7 +2591,7 @@ public class MainActivity extends Activity {
     private TaskStats.Sample taskCur;
     private Map<Integer, Float> taskPcts = new HashMap<>();
     private Map<String, Long> taskDu;
-    private final Map<String, TaskStats.AppInfo> appInfoCache = new HashMap<>();
+    private final Map<String, TaskStats.AppInfo> appInfoCache = Collections.synchronizedMap(new HashMap<>());
     private TaskStats.Filter taskFilter = TaskStats.Filter.ALL;
     private final Set<String> collapsedTasks = new HashSet<>();
     private final List<PendingStop> pendingStops = new ArrayList<>();
@@ -2822,6 +2808,7 @@ public class MainActivity extends Activity {
     /** Small indeterminate arc for the Tasks "stopping" label; draws frames only while its row is on screen. */
     private final class SpinDrawable extends android.graphics.drawable.Drawable {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF();
 
         SpinDrawable() {
             p.setStyle(Paint.Style.STROKE);
@@ -2831,7 +2818,7 @@ public class MainActivity extends Activity {
 
         @Override public void draw(Canvas c) {
             float in = dp(1);
-            RectF r = new RectF(getBounds().left + in, getBounds().top + in, getBounds().right - in, getBounds().bottom - in);
+            r.set(getBounds().left + in, getBounds().top + in, getBounds().right - in, getBounds().bottom - in);
             p.setColor(LINE);
             c.drawOval(r, p);
             boolean live = animsOn() && resumed && currentPage == P_TASKS;
@@ -2990,6 +2977,8 @@ public class MainActivity extends Activity {
             String text = runner.beat();
             TaskStats.Sample s = text == null ? null : TaskStats.parse(text);
             Map<String, Long> du = needDu ? TaskStats.parseDu(runner.readSide(TaskStats.DU_REPORT, taskOpenMs)) : null;
+            // warm the app-info cache on this worker thread so PackageManager lookups don't block the UI
+            if (s != null) for (TaskStats.Proc p : s.procs) appInfo(p.pkg);
             if (s != null || (du != null && !du.isEmpty())) runOnUiThread(() -> {
                 if (!tasksVisible) return;
                 if (du != null && !du.isEmpty()) taskDu = du;
@@ -3716,36 +3705,6 @@ public class MainActivity extends Activity {
         return c;
     }
 
-    private TextView stat(LinearLayout strip, String key, String value) {
-        LinearLayout box = column();
-        box.setBackground(rounded(INSET, LINE, 12));
-        box.setPadding(dp(14), dp(12), dp(14), dp(12));
-        box.addView(label(key, 12, INK3, false));
-        TextView v = label(value, 22, TEXT, true);
-        v.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        v.setPadding(0, dp(6), 0, 0);
-        box.addView(v);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-        if (strip.getChildCount() > 0) lp.leftMargin = dp(12);
-        strip.addView(box, lp);
-        return v;
-    }
-
-    private TextView pill(String value, int color) {
-        TextView t = label(value, 12, color, false);
-        t.setPadding(dp(10), dp(4), dp(10), dp(4));
-        styleChip(t, color);
-        return t;
-    }
-
-    private void styleChip(TextView t, int color) {
-        GradientDrawable bg = new GradientDrawable();
-        bg.setStroke(1, color == MUTED ? LINE : color);
-        bg.setCornerRadius(dp(20));
-        t.setBackground(bg);
-        t.setTextColor(color);
-    }
-
     private TextView button(String value, boolean primary) {
         TextView t = label(value, 14, primary ? ON_ACCENT : TEXT, primary);
         t.setGravity(Gravity.CENTER);
@@ -3836,6 +3795,7 @@ public class MainActivity extends Activity {
     /** Thin progress track for the auto-off countdown. */
     final class BarView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
         private float fraction;
         int fill = ACCENT;
 
@@ -3849,10 +3809,12 @@ public class MainActivity extends Activity {
         @Override protected void onDraw(Canvas canvas) {
             float w = getWidth(), h = getHeight();
             paint.setColor(RAISED);
-            canvas.drawRoundRect(new RectF(0, 0, w, h), h / 2, h / 2, paint);
+            rect.set(0, 0, w, h);
+            canvas.drawRoundRect(rect, h / 2, h / 2, paint);
             if (fraction > 0) {
                 paint.setColor(fill);
-                canvas.drawRoundRect(new RectF(0, 0, w * fraction, h), h / 2, h / 2, paint);
+                rect.set(0, 0, w * fraction, h);
+                canvas.drawRoundRect(rect, h / 2, h / 2, paint);
             }
         }
     }
@@ -3860,6 +3822,9 @@ public class MainActivity extends Activity {
     /** 60 s area graph like Windows Task Manager: series a = accent line + fill, b = muted line; NaN = gap. */
     final class GraphView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private final android.graphics.Path linePath = new android.graphics.Path();
+        private final android.graphics.Path areaPath = new android.graphics.Path();
         private float[] a, b;
         private float max = 100f;
         private long sampleMs;   // uptime of the last set(): the line glides one step left over the next second
@@ -3879,12 +3844,13 @@ public class MainActivity extends Activity {
             float w = getWidth(), h = getHeight(), r = dp(6);
             boolean live = animsOn() && resumed && currentPage == P_SYS;
             glide = live ? Motion.glideFraction(SystemClock.uptimeMillis(), sampleMs, 1000) : 1f;
-            if (glide < 1f) postInvalidateOnAnimation();   // stops by itself at 1, when hidden or paused
+            if (glide < 1f) postInvalidateDelayed(33);   // cap at ~30 fps; stops at 1 or when hidden
             canvas.save();
             canvas.clipRect(0, 0, w, h);
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(INSET);
-            canvas.drawRoundRect(new RectF(0, 0, w, h), r, r, paint);
+            rect.set(0, 0, w, h);
+            canvas.drawRoundRect(rect, r, r, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1);
             paint.setColor(LINE);
@@ -3896,7 +3862,8 @@ public class MainActivity extends Activity {
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1);
             paint.setColor(LINE);
-            canvas.drawRoundRect(new RectF(0.5f, 0.5f, w - 0.5f, h - 0.5f), r, r, paint);
+            rect.set(0.5f, 0.5f, w - 0.5f, h - 0.5f);
+            canvas.drawRoundRect(rect, r, r, paint);
         }
 
         private void series(Canvas canvas, float[] s, int color, boolean fill, float w, float h) {
@@ -3908,24 +3875,24 @@ public class MainActivity extends Activity {
                 while (i < s.length && Float.isNaN(s[i])) i++;
                 if (i >= s.length) break;
                 int first = i;
-                android.graphics.Path line = new android.graphics.Path();
-                line.moveTo(off + i * step, yOf(s[i], h));
-                for (i++; i < s.length && !Float.isNaN(s[i]); i++) line.lineTo(off + i * step, yOf(s[i], h));
+                linePath.rewind();
+                linePath.moveTo(off + i * step, yOf(s[i], h));
+                for (i++; i < s.length && !Float.isNaN(s[i]); i++) linePath.lineTo(off + i * step, yOf(s[i], h));
                 int last = i - 1;
                 if (fill && last > first) {
-                    android.graphics.Path area = new android.graphics.Path(line);
-                    area.lineTo(off + last * step, h);
-                    area.lineTo(off + first * step, h);
-                    area.close();
+                    areaPath.set(linePath);
+                    areaPath.lineTo(off + last * step, h);
+                    areaPath.lineTo(off + first * step, h);
+                    areaPath.close();
                     paint.setStyle(Paint.Style.FILL);
                     paint.setColor((color & 0x00ffffff) | 0x33000000);
-                    canvas.drawPath(area, paint);
+                    canvas.drawPath(areaPath, paint);
                 }
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(1.6f * density);
                 paint.setColor(color);
                 if (last == first) canvas.drawPoint(off + first * step, yOf(s[first], h), paint);
-                else canvas.drawPath(line, paint);
+                else canvas.drawPath(linePath, paint);
             }
         }
 
@@ -3935,6 +3902,7 @@ public class MainActivity extends Activity {
     /** Ring countdown: dim track plus an accent arc that shrinks with the remaining code life. */
     final class RingView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
         private long remaining;
 
         RingView(Context context) {
@@ -3953,18 +3921,18 @@ public class MainActivity extends Activity {
 
         @Override protected void onDraw(Canvas canvas) {
             float pad = dp(12) / 2f + 1;
-            RectF r = new RectF(pad, pad, getWidth() - pad, getHeight() - pad);
+            rect.set(pad, pad, getWidth() - pad, getHeight() - pad);
             paint.setColor(LINE);
-            canvas.drawOval(r, paint);
+            canvas.drawOval(rect, paint);
             // continuous sweep: count down between the 1 s ticks, one frame at a time, only while the page is on screen
             boolean live = animsOn() && resumed && currentPage == P_REMOTE && remoteHost != null && remaining > 0;
             long elapsed = Math.min(1000, Math.max(0, SystemClock.uptimeMillis() - setAtMs));
             long shown = live ? Math.max(0, remaining - elapsed) : remaining;
-            if (live && shown > 0 && elapsed < 1000) postInvalidateOnAnimation();
+            if (live && shown > 0 && elapsed < 1000) postInvalidateDelayed(33);
             float sweep = RemoteCode.sweepDegrees(shown);
             if (sweep > 0) {
                 paint.setColor(ACCENT);
-                canvas.drawArc(r, -90, sweep, false, paint);
+                canvas.drawArc(rect, -90, sweep, false, paint);
             }
         }
     }
@@ -3972,11 +3940,10 @@ public class MainActivity extends Activity {
     /** iOS-style switch drawn by hand, same look as the mockup. */
     static final class SwitchView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
         private boolean checked, bound;
         private float frac;            // 0 = off, 1 = on; animated between the two
         private ValueAnimator anim;
-        boolean accent = true; // one theme: every switch is accent orange when on
-
         SwitchView(Context context) { super(context); }
 
         /** Thumb and track colour move over 150 ms; the first bind, a hidden switch or "Remove animations" snap. */
@@ -4017,9 +3984,10 @@ public class MainActivity extends Activity {
 
         @Override protected void onDraw(Canvas canvas) {
             float w = getWidth(), h = getHeight();
-            paint.setColor(Motion.blend(LINE, accent ? ACCENT : OK, frac));
-            canvas.drawRoundRect(new RectF(0, 0, w, h), h / 2, h / 2, paint);
-            paint.setColor(accent ? Motion.blend(MUTED, ON_ACCENT, frac) : TEXT);
+            paint.setColor(Motion.blend(LINE, ACCENT, frac));
+            rect.set(0, 0, w, h);
+            canvas.drawRoundRect(rect, h / 2, h / 2, paint);
+            paint.setColor(Motion.blend(MUTED, ON_ACCENT, frac));
             float r = h / 2 - h * 0.1f;
             float cx = h / 2 + (w - h) * frac;
             canvas.drawCircle(cx, h / 2, r, paint);

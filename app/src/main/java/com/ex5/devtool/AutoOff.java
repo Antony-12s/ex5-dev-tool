@@ -2,7 +2,7 @@ package com.ex5.devtool;
 
 /** Auto-off timer choices and countdown maths for the wireless-ADB session we start. No Android APIs. */
 public final class AutoOff {
-    /** Minutes; 0 means "never auto-off". The order is the order the button cycles through. */
+    /** Minutes; 0 means "never auto-off". */
     public static final int[] CHOICES = {15, 30, 60, 0};
     public static final int DEFAULT_MINUTES = 30;
 

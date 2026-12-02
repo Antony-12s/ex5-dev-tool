@@ -3,7 +3,6 @@ package com.ex5.devtool;
 /** Pure logic for wireless ADB: command text and status parsing. No Android APIs, so it runs on a JVM. */
 public final class WirelessAdb {
     public static final int PORT = 5566;
-    public static final String LOOPBACK = "127.0.0.1";
 
     private WirelessAdb() {}
 
