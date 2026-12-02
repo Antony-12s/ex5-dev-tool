@@ -114,6 +114,9 @@ public class MainActivity extends Activity {
     private PinStore pinStore;
     private volatile boolean busy;
     private String currentTarget = "-";
+    // shared date formatters (UI thread only – SimpleDateFormat is not thread-safe)
+    private final SimpleDateFormat fmtTime = new SimpleDateFormat("HH:mm:ss", Locale.US);
+    private final SimpleDateFormat fmtDate = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
 
     // pages and live state
     private final TextView[] navs = new TextView[6];
@@ -531,11 +534,52 @@ public class MainActivity extends Activity {
         return g;
     }
 
-    private void showLogDialog() {
-        Dialog dialog = new Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
+    // ---- Dialog helpers (D1) ---------------------------------------------------
+
+    /** New dialog with the app theme; no title bar. */
+    private Dialog newDialog() {
+        return new Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
+    }
+
+    /** Dialog content column: 24/20/24/20 dp padding, title at 18 sp TEXT bold. */
+    private LinearLayout dialogBox(String title) {
         LinearLayout box = column();
         box.setPadding(dp(24), dp(20), dp(24), dp(20));
-        box.addView(label("Full log", 18, TEXT, true));
+        box.addView(label(title, 18, TEXT, true));
+        return box;
+    }
+
+    /** Sets bg to rounded(PANEL,LINE,14), content view to widthDp x wrap_content, then shows. */
+    private void showDialog(Dialog d, View box, int widthDp) {
+        d.getWindow().setBackgroundDrawable(rounded(PANEL, LINE, 14));
+        d.setContentView(box, new ViewGroup.LayoutParams(dp(widthDp), -2));
+        showAnimated(d);
+    }
+
+    // ---- QR image helper (D2) --------------------------------------------------
+
+    /** White-background QR image with standard 12 dp padding; caller adds layout params. */
+    private ImageView qrImage(Bitmap bm) {
+        ImageView iv = new ImageView(this);
+        iv.setImageBitmap(bm);
+        iv.setBackgroundColor(Color.WHITE);
+        iv.setPadding(dp(12), dp(12), dp(12), dp(12));
+        return iv;
+    }
+
+    // ---- ListView helper (D6) --------------------------------------------------
+
+    /** ListView with 1 dp LINE divider (the identical setup in Signals, Files and ADAPT). */
+    private ListView lineList() {
+        ListView list = new ListView(this);
+        list.setDividerHeight(1);
+        list.setDivider(new android.graphics.drawable.ColorDrawable(LINE));
+        return list;
+    }
+
+    private void showLogDialog() {
+        Dialog dialog = newDialog();
+        LinearLayout box = dialogBox("Full log");
         ScrollView scroll = new ScrollView(this);
         scroll.setBackground(rounded(INSET, LINE, 10));
         scroll.setPadding(dp(14), dp(10), dp(14), dp(10));
@@ -555,9 +599,7 @@ public class MainActivity extends Activity {
         cl.topMargin = dp(14);
         cl.gravity = Gravity.END;
         box.addView(close, cl);
-        dialog.setContentView(box, new ViewGroup.LayoutParams(dp(900), -2));
-        dialog.getWindow().setBackgroundDrawable(rounded(PANEL, LINE, 14));
-        showAnimated(dialog);
+        showDialog(dialog, box, 900);
     }
 
     /** Timestamp dimmed; result lines tinted by their marker so success/failure reads without parsing words. */
@@ -611,11 +653,7 @@ public class MainActivity extends Activity {
     private void styleNav(TextView t, boolean active) {
         t.setTextColor(active ? TEXT : MUTED);
         if (active) {
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(PANEL);
-            bg.setStroke(1, LINE);
-            bg.setCornerRadius(dp(12));
-            t.setBackground(bg);
+            t.setBackground(rounded(PANEL, LINE, 12));
         } else {
             t.setBackground(null);
         }
@@ -647,19 +685,26 @@ public class MainActivity extends Activity {
         if (historyText != null) renderHistory();
     }
 
-    private LinearLayout persistRow() {
+    // ---- Switch row helper (D5) ------------------------------------------------
+
+    /** Identical row frame used by persist, watchdog and verifier rows. */
+    private LinearLayout switchRow(String title, TextView hint, SwitchView sw) {
         LinearLayout line = row();
         line.setGravity(Gravity.CENTER_VERTICAL);
         line.setPadding(0, dp(10), 0, 0);
         LinearLayout text = column();
-        text.addView(label("Stay on after reboot", 15, TEXT, false));
-        persistHint = label("persist.adb.tcp.port = …", 12, MUTED, false);
-        text.addView(persistHint);
+        text.addView(label(title, 15, TEXT, false));
+        text.addView(hint);
         line.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
+        line.addView(sw, new LinearLayout.LayoutParams(dp(58), dp(30)));
+        return line;
+    }
+
+    private LinearLayout persistRow() {
+        persistHint = label("persist.adb.tcp.port = …", 12, MUTED, false);
         persistSwitch = new SwitchView(this);
         persistSwitch.setOnClickListener(v -> onPersistClick());
-        line.addView(persistSwitch, new LinearLayout.LayoutParams(dp(58), dp(30)));
-        return line;
+        return switchRow("Stay on after reboot", persistHint, persistSwitch);
     }
 
     private void updatePersistRow() {
@@ -738,10 +783,8 @@ public class MainActivity extends Activity {
     }
 
     private void confirm(String title, String body, Runnable onYes) {
-        Dialog dialog = new Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
-        LinearLayout box = column();
-        box.setPadding(dp(24), dp(20), dp(24), dp(20));
-        box.addView(label(title, 18, TEXT, true));
+        Dialog dialog = newDialog();
+        LinearLayout box = dialogBox(title);
         TextView text = label(body, 14, MUTED, false);
         text.setPadding(0, dp(10), 0, 0);
         box.addView(text);
@@ -756,13 +799,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams buttonsParams = new LinearLayout.LayoutParams(-1, -2);
         buttonsParams.topMargin = dp(16);
         box.addView(buttons, buttonsParams);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(PANEL);
-        bg.setStroke(1, LINE);
-        bg.setCornerRadius(dp(14));
-        dialog.setContentView(box, new ViewGroup.LayoutParams(dp(560), -2));
-        dialog.getWindow().setBackgroundDrawable(bg);
-        showAnimated(dialog);
+        showDialog(dialog, box, 560);
     }
 
     /** Interface of the active network via ConnectivityManager (apps cannot read /proc/net/route on Android 10+). */
@@ -970,9 +1007,7 @@ public class MainActivity extends Activity {
         wt.addView(header, new LinearLayout.LayoutParams(-1, -2));
         wt.addView(divider());
 
-        ListView list = new ListView(this);
-        list.setDividerHeight(1);
-        list.setDivider(new android.graphics.drawable.ColorDrawable(LINE));
+        ListView list = lineList();
         signalAdapter = new BaseAdapter() {
             @Override public int getCount() { return signalRows.size(); }
             @Override public Object getItem(int position) { return signalRows.get(position); }
@@ -1034,7 +1069,7 @@ public class MainActivity extends Activity {
         h.star.setText(row.pinned ? "★" : "☆");
         h.star.setTextColor(row.pinned ? ACCENT : MUTED);
         boolean changed = row.changedSnapshot;
-        view.setBackgroundColor(changed ? Color.argb(31, 255, 122, 26) : Color.TRANSPARENT);
+        view.setBackgroundColor(changed ? alpha(ACCENT, 31) : Color.TRANSPARENT);
         h.edge.setBackgroundColor(changed ? ACCENT : Color.TRANSPARENT);
         h.id.setText(Integer.toUnsignedString(row.prop));
         String type = "", access = "", mode = "", desc = "";
@@ -1083,7 +1118,7 @@ public class MainActivity extends Activity {
         boolean fresh = row.changedAtMs > 0 && now - row.changedAtMs < 5000;
         h.value.setTextColor(row.status != 0 ? MUTED : fresh ? ACCENT : TEXT);
         boolean noTime = "static".equals(mode) || row.updatedAtMs <= 0 || row.display.startsWith("[string]") || row.display.startsWith("[hidden]");
-        h.updated.setText(noTime ? "—" : new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(row.updatedAtMs)));
+        h.updated.setText(noTime ? "—" : fmtTime.format(new Date(row.updatedAtMs)));
     }
 
 
@@ -1194,9 +1229,7 @@ public class MainActivity extends Activity {
         LinearLayout listCard = column();
         listCard.setBackground(rounded(INSET, LINE, 16));
         listCard.setPadding(dp(6), dp(6), dp(6), dp(6));
-        ListView list = new ListView(this);
-        list.setDividerHeight(1);
-        list.setDivider(new android.graphics.drawable.ColorDrawable(LINE));
+        ListView list = lineList();
         fileAdapter = new BaseAdapter() {
             @Override public int getCount() { return fileItems.size(); }
             @Override public Object getItem(int position) { return fileItems.get(position); }
@@ -1211,7 +1244,7 @@ public class MainActivity extends Activity {
                 // keep the APK tag right after the name and visible for long names
                 name.setMaxWidth(Math.max(dp(80), parent.getWidth() - dp(40 + 24 + 220 + (apk ? 60 : 0))));
                 line.getChildAt(2).setVisibility(apk ? View.VISIBLE : View.GONE);
-                String date = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(new Date(f.lastModified()));
+                String date = fmtDate.format(new Date(f.lastModified()));
                 ((TextView) line.getChildAt(4)).setText(f.isDirectory() ? date : FileOps.size(f.length()) + " · " + date);
                 boolean sel = f.equals(selectedFile);
                 line.setBackground(sel ? new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
@@ -1453,12 +1486,10 @@ public class MainActivity extends Activity {
     }
 
     private void showFileActions(File f) {
-        Dialog dialog = new Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
-        LinearLayout box = column();
-        box.setPadding(dp(24), dp(20), dp(24), dp(20));
-        box.addView(label(f.getName(), 18, TEXT, true));
+        Dialog dialog = newDialog();
+        LinearLayout box = dialogBox(f.getName());
         TextView info = label((f.isDirectory() ? "Folder" : FileOps.size(f.length())) + " · "
-                + new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(new Date(f.lastModified())) + "\n" + f.getPath(), 13, INK3, false);
+                + fmtDate.format(new Date(f.lastModified())) + "\n" + f.getPath(), 13, INK3, false);
         info.setTypeface(Typeface.MONOSPACE);
         box.addView(info);
         LinearLayout actions = column();
@@ -1483,9 +1514,7 @@ public class MainActivity extends Activity {
         }));
         actions.addView(actionButton("Close", false, () -> dismissAnimated(dialog)));
         box.addView(actions);
-        dialog.setContentView(box, new ViewGroup.LayoutParams(dp(620), -2));
-        dialog.getWindow().setBackgroundDrawable(rounded(PANEL, LINE, 14));
-        showAnimated(dialog);
+        showDialog(dialog, box, 620);
     }
 
     private View actionButton(String text, boolean primary, Runnable onClick) {
@@ -1765,27 +1794,20 @@ public class MainActivity extends Activity {
         final Bitmap bitmap;
         try { bitmap = qrBitmap(h.address(), 720); } catch (WriterException e) { remoteMsg.setText("QR failed"); return; }
         dismissPair();
-        Dialog dialog = new Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
-        LinearLayout box = column();
+        Dialog dialog = newDialog();
+        LinearLayout box = dialogBox("Scan with the PC pairing tool");
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setPadding(dp(24), dp(20), dp(24), dp(20));
-        box.addView(label("Scan with the PC pairing tool", 18, TEXT, true));
         box.addView(label("Closes by itself after 60 seconds", 12, MUTED, false));
-        ImageView image = new ImageView(this);
-        image.setImageBitmap(bitmap);
-        image.setBackgroundColor(Color.WHITE);
-        image.setPadding(dp(12), dp(12), dp(12), dp(12));
+        ImageView image = qrImage(bitmap);
         LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(380), dp(380));
         ip.topMargin = dp(14);
         box.addView(image, ip);
         TextView close = button("Close", true);
         close.setOnClickListener(v -> dismissPair());
         box.addView(close);
-        dialog.setContentView(box, new ViewGroup.LayoutParams(dp(520), -2));
-        dialog.getWindow().setBackgroundDrawable(rounded(PANEL, LINE, 14));
         dialog.setOnDismissListener(d -> { image.setImageDrawable(null); ticker.removeCallbacks(pairClose); });
         pairDialog = dialog;
-        showAnimated(dialog);
+        showDialog(dialog, box, 520);
         ticker.postDelayed(pairClose, PAIR_MS);
     }
 
@@ -2042,13 +2064,9 @@ public class MainActivity extends Activity {
     private void chooseAdaptModule() {
         if (adapt == null) adapt = new AdaptSource(getClassLoader(), getApplicationContext(), new Handler(Looper.getMainLooper()));
         List<String> modules = adapt.listModules();
-        Dialog dialog = new Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
-        LinearLayout box = column();
-        box.setPadding(dp(24), dp(20), dp(24), dp(20));
-        box.addView(label("ADAPT module", 18, TEXT, true));
-        ListView list = new ListView(this);
-        list.setDividerHeight(1);
-        list.setDivider(new android.graphics.drawable.ColorDrawable(LINE));
+        Dialog dialog = newDialog();
+        LinearLayout box = dialogBox("ADAPT module");
+        ListView list = lineList();
         list.setBackground(rounded(INSET, LINE, 10));
         list.setAdapter(new BaseAdapter() {
             @Override public int getCount() { return modules.size(); }
@@ -2076,9 +2094,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(480));
         lp.topMargin = dp(12);
         box.addView(list, lp);
-        dialog.setContentView(box, new ViewGroup.LayoutParams(dp(420), -2));
-        dialog.getWindow().setBackgroundDrawable(rounded(PANEL, LINE, 14));
-        showAnimated(dialog);
+        showDialog(dialog, box, 420);
     }
 
     /** Loads the car's APVP table once (world-readable firmware file), then subscribes. */
@@ -2167,7 +2183,7 @@ public class MainActivity extends Activity {
         statCountLabel.setText(signalRows.size() == st.size() ? "signals" : "signals · " + signalRows.size() + " shown");
         statPinned.setText(String.valueOf(pinnedKeys.size()));
         statChanged.setText(snap ? String.valueOf(st.changedSinceSnapshot()) : "—");
-        statChangedLabel.setText(snap ? "changed since snapshot " + new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(st.snapshotAtMs())) : "no snapshot yet");
+        statChangedLabel.setText(snap ? "changed since snapshot " + fmtTime.format(new Date(st.snapshotAtMs())) : "no snapshot yet");
         statSource.setText(adaptMode ? "ADAPT" : apvpMode ? "APVP" : "VHAL");
         statSourceLabel.setText(source.replaceFirst("^(VHAL|APVP|ADAPT):? ", ""));
         if (apvpMode && apvpError != null && cfg == null) signalSay(apvpError, BAD);
@@ -2764,7 +2780,7 @@ public class MainActivity extends Activity {
 
     private static int alpha(int color, int a) { return (color & 0x00FFFFFF) | (a << 24); }
 
-    private static int heat(float alpha) { return Color.argb(Math.round(alpha * 255), 255, 122, 26); }
+    private static int heat(float a) { return alpha(ACCENT, Math.round(a * 255)); }
 
     /** Value-changed flash on one table cell: accent ~0.45 fading to the cell's resting colour over 900 ms. */
     private final class Flash {
@@ -3115,7 +3131,7 @@ public class MainActivity extends Activity {
         final String cmd = TaskStats.forceStopCommand(r.user, r.pkg);
         if (cmd == null) { taskSay("Refused: unsafe package name " + r.pkg, BAD); return; }
         if (!r.system) { sendForceStop(r.pkg, r.user, cmd); return; }
-        Dialog dialog = new Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
+        Dialog dialog = newDialog();
         LinearLayout box = column();
         box.setPadding(dp(24), dp(24), dp(24), dp(24));
         box.addView(label("Stop a system app?", 20, TEXT, true));
@@ -3241,18 +3257,10 @@ public class MainActivity extends Activity {
     // ---- package verifier row ------------------------------------------------------------
 
     private LinearLayout watchdogRow() {
-        LinearLayout line = row();
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(0, dp(10), 0, 0);
-        LinearLayout text = column();
-        text.addView(label("Watchdog: re-enable ADB when it drops", 15, TEXT, false));
         watchdogHint = label("", 12, MUTED, false);
-        text.addView(watchdogHint);
-        line.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
         watchdogSwitch = new SwitchView(this);
         watchdogSwitch.setOnClickListener(v -> onWatchdogClick());
-        line.addView(watchdogSwitch, new LinearLayout.LayoutParams(dp(58), dp(30)));
-        return line;
+        return switchRow("Watchdog: re-enable ADB when it drops", watchdogHint, watchdogSwitch);
     }
 
     private void updateWatchdogRow() {
@@ -3284,18 +3292,10 @@ public class MainActivity extends Activity {
     }
 
     private LinearLayout verifierRow() {
-        LinearLayout line = row();
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(0, dp(10), 0, 0);
-        LinearLayout text = column();
-        text.addView(label("Verify apps installed over ADB", 15, TEXT, false));
         verifierHint = label("", 12, MUTED, false);
-        text.addView(verifierHint);
-        line.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
         verifierSwitch = new SwitchView(this);
         verifierSwitch.setOnClickListener(v -> onVerifierClick());
-        line.addView(verifierSwitch, new LinearLayout.LayoutParams(dp(58), dp(30)));
-        return line;
+        return switchRow("Verify apps installed over ADB", verifierHint, verifierSwitch);
     }
 
     private void updateVerifierRow() {
@@ -3448,7 +3448,7 @@ public class MainActivity extends Activity {
 
     /** PIN entry with the app's own keypad (no system keyboard). Digits show as dots; OK needs 4-8 digits. */
     private void promptPin(String title, String hint, PinCallback callback) {
-        Dialog dialog = new Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
+        Dialog dialog = newDialog();
         LinearLayout box = column();
         box.setGravity(Gravity.CENTER_HORIZONTAL);
         box.setPadding(dp(28), dp(22), dp(28), dp(22));
@@ -3513,9 +3513,7 @@ public class MainActivity extends Activity {
         buttonsParams.topMargin = dp(18);
         box.addView(buttons, buttonsParams);
         redraw.run();
-        dialog.setContentView(box, new ViewGroup.LayoutParams(dp(460), -2));
-        dialog.getWindow().setBackgroundDrawable(rounded(PANEL, LINE, 14));
-        showAnimated(dialog);
+        showDialog(dialog, box, 460);
     }
 
     private void showQr() {
@@ -3528,15 +3526,10 @@ public class MainActivity extends Activity {
             say("QR failed: " + e.getMessage(), BAD);
             return;
         }
-        Dialog dialog = new Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
-        LinearLayout box = column();
+        Dialog dialog = newDialog();
+        LinearLayout box = dialogBox("Scan to copy the command");
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setPadding(dp(24), dp(20), dp(24), dp(20));
-        box.addView(label("Scan to copy the command", 18, TEXT, true));
-        ImageView image = new ImageView(this);
-        image.setImageBitmap(bitmap);
-        image.setBackgroundColor(Color.WHITE);
-        image.setPadding(dp(12), dp(12), dp(12), dp(12));
+        ImageView image = qrImage(bitmap);
         LinearLayout.LayoutParams imageParams = new LinearLayout.LayoutParams(dp(380), dp(380));
         imageParams.topMargin = dp(14);
         box.addView(image, imageParams);
@@ -3546,13 +3539,7 @@ public class MainActivity extends Activity {
         TextView close = button("Close", true);
         close.setOnClickListener(v -> dismissAnimated(dialog));
         box.addView(close);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(PANEL);
-        bg.setStroke(1, LINE);
-        bg.setCornerRadius(dp(14));
-        dialog.setContentView(box, new ViewGroup.LayoutParams(dp(520), -2));
-        dialog.getWindow().setBackgroundDrawable(bg);
-        showAnimated(dialog);
+        showDialog(dialog, box, 520);
     }
 
     private static Bitmap qrBitmap(String text, int size) throws WriterException {
@@ -3720,11 +3707,7 @@ public class MainActivity extends Activity {
         t.setMinHeight(dp(58));
         t.setGravity(Gravity.CENTER_VERTICAL);
         if (active) {
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(PANEL);
-            bg.setStroke(1, LINE);
-            bg.setCornerRadius(dp(12));
-            t.setBackground(bg);
+            t.setBackground(rounded(PANEL, LINE, 12));
         }
         return t;
     }
