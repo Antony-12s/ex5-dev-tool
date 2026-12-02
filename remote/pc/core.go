@@ -92,7 +92,6 @@ func readLine(r io.Reader) (string, error) {
 var replyMsg = map[string]string{
 	"NO":     "Wrong code",
 	"LOCKED": "Too many wrong codes, wait 10 minutes",
-	"BUSY":   "Another session is active",
 	"OFF":    "Car ADB is off; turn it on in the app",
 }
 
