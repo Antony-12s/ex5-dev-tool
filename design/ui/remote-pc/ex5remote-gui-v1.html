@@ -101,7 +101,7 @@ body{margin:0;padding:16px;background:#111;font:14px/20px "Segoe UI Variable Tex
 .cbar.on{opacity:1}
 /* motion: transform + opacity, <=260ms except the finish wave, small bounce */
 .cell.pop{animation:pop .24s cubic-bezier(.34,1.45,.64,1) backwards}
-.cell .ch.in{animation:chIn .2s cubic-bezier(.23,1,.32,1) backwards}
+.cell .ch.chpop{animation:chIn .2s cubic-bezier(.23,1,.32,1) backwards}
 .cell.drop{animation:drop .16s cubic-bezier(.23,1,.32,1)}
 .cell.wave{animation:wave .42s cubic-bezier(.23,1,.32,1) backwards}
 .cell.bad{animation:bad .6s cubic-bezier(.23,1,.32,1) backwards}
@@ -144,7 +144,7 @@ body{margin:0;padding:16px;background:#111;font:14px/20px "Segoe UI Variable Tex
 /* pair dialog */
 .scrim{position:absolute;inset:0;background:rgba(0,0,0,.45);display:none;place-items:center;border-radius:8px}
 .scrim.show{display:grid}
-.dlg{width:420px;background:#2b2b2b;border:1px solid #444;border-radius:8px;overflow:hidden;animation:pop .2s var(--ease)}
+.dlg{width:460px;background:#2b2b2b;border:1px solid #444;border-radius:8px;overflow:hidden;animation:pop .2s var(--ease)}
 @keyframes pop{from{opacity:0;transform:scale(.96)}}
 .dlg .in{padding:20px 24px}
 .dlg h2{margin:0 0 8px;font:600 20px/28px "Segoe UI"}
@@ -159,6 +159,12 @@ body{margin:0;padding:16px;background:#111;font:14px/20px "Segoe UI Variable Tex
 .empty.show{display:flex}
 .empty .big{font-size:40px}
 .note{color:#777;font-size:11px;margin-top:10px}
+.pbox .cell{width:34px;height:44px}
+.pbox .cell input,.pbox .cell .ch{font-size:19px}
+.pdash{color:var(--text3);width:12px;text-align:center;font-size:16px}
+.dlg .lbl{font:600 13px/18px "Segoe UI";margin:14px 0 6px}
+.dlg .in .msg{margin-top:12px}
+.dlg .hint{margin-top:12px}
 </style></head><body>
 
 <div class="switcher"><span>Mockup state:</span>
@@ -185,7 +191,7 @@ body{margin:0;padding:16px;background:#111;font:14px/20px "Segoe UI Variable Tex
 
     <section class="card" id="card">
       <div class="empty" id="empty"><div class="big">🔗</div><div style="font:600 18px 'Segoe UI';color:#fff">No car paired yet</div>
-        <div>On the car, open Dev Tool → Remote → Pair PC,<br>then paste the address from the QR code here.</div>
+        <div>Put this PC on the same Wi-Fi as the car, open Dev Tool → Remote → Pair PC<br>on the car, then enter the Device ID and the code here.</div>
         <button class="btn accent" id="pairBtn2">Pair a car</button></div>
 
       <div id="main" style="display:flex;flex-direction:column;flex:1">
@@ -229,11 +235,13 @@ body{margin:0;padding:16px;background:#111;font:14px/20px "Segoe UI Variable Tex
 </div>
 <div class="scrim" id="scrim"><div class="dlg">
   <div class="in"><h2>Pair a car</h2>
-    <p>On the car: Dev Tool → Remote → Pair PC (needs PIN). Scan the QR with your phone, then paste the address here.</p>
-    <textarea id="addr" placeholder="tc…"></textarea>
-    <div class="hint">Device ID</div><div class="idboxes" id="pairId" style="margin-top:6px"></div>
+    <p>Connect this PC to the same Wi-Fi as the car. On the car open Dev Tool → Remote → Pair PC (needs PIN), then enter the Device ID and the code it shows.</p>
+    <div class="lbl">Device ID</div><div class="codebox pbox" id="pid"></div>
+    <div class="lbl">Code from the car</div><div class="codebox pbox" id="pcode"></div>
+    <div class="msg" id="pmsg"><b id="pmIcon"></b><div id="pmText"></div></div>
+    <div class="hint" id="pnote">The same Wi-Fi is needed only for this first pairing. Afterwards you can connect from anywhere.</div>
   </div>
-  <div class="ft"><button class="btn accent" id="doPair" disabled>Pair</button><button class="btn" id="cancelPair">Cancel</button></div>
+  <div class="ft"><button class="btn accent" id="doPair" disabled><span class="spin"></span><span id="pcl">Pair</span></button><button class="btn" id="cancelPair">Cancel</button></div>
 </div></div>
 <div class="toast" id="toast"></div>
 </div>
@@ -253,7 +261,7 @@ function moveBar(){const f=boxes.indexOf(document.activeElement),bar=$('#cbar');
   bar.style.transform='translateX('+cells[f].offsetLeft+'px)';bar.classList.add('on')}
 function syncCell(i,delay){const v=boxes[i].value,ch=cells[i].querySelector('.ch');if(ch.textContent===v)return;
   ch.textContent=v;cells[i].classList.toggle('filled',!!v);cells[i].classList.remove(...ANIM);
-  if(v){play(cells[i],'pop',delay);play(ch,'in',delay)}else play(cells[i],'drop',0)}
+  if(v){play(cells[i],'pop',delay);play(ch,'chpop',delay)}else play(cells[i],'drop',0)}
 function syncAll(stagger){boxes.forEach((_,i)=>syncCell(i,stagger?i*35:0));
   const full=codeVal().length===6;
   if(full&&!wasFull&&state!=='connecting'){const d=stagger?220:60;cells.forEach((c,i)=>{c.classList.remove('pop');play(c,'wave',d+i*45)});play($('#connect'),'ping',d+300)}
@@ -295,29 +303,78 @@ $('#connect').onclick=()=>{
 $$('.switcher button').forEach(b=>b.onclick=()=>set(b.dataset.s));
 $('#pairBtn').onclick=$('#pairBtn2').onclick=()=>set('pair');
 $('#cancelPair').onclick=()=>{set('ready');setTimeout(resetPair,220)};
-const SAMPLE_PAIR_ID='T7GA-PF4R';
 function scrimToggle(open){const sc=$('#scrim');
-  if(open){sc.classList.remove('out');sc.classList.add('show');return}
+  if(open){sc.classList.remove('out');sc.classList.add('show');setTimeout(()=>PID.inputs[0].focus(),170);return}
   if(!sc.classList.contains('show'))return;
   if(RM.matches){sc.classList.remove('show');return}
   sc.classList.add('out');setTimeout(()=>sc.classList.remove('show','out'),170)}
-let pairOn=false,paired2=false;
-function resetPair(){$('#addr').value='';$('#addr').classList.remove('ok');$('#doPair').disabled=true;pairOn=false;renderPairId(null)}
-function addCar(){if(paired2)return false;paired2=true;const d=document.createElement('div');d.className='car enter';d.dataset.name='EX5 #2';d.dataset.id=SAMPLE_PAIR_ID;
-  d.innerHTML='<div class="ic">🚗</div><div><div class="nm">EX5 #2</div><div class="idrow"></div></div><div class="dot"></div>';
-  renderId(d.querySelector('.idrow'),SAMPLE_PAIR_ID);$('#cars').appendChild(d);return true}
+const paired=new Set(['DHUP-OIXR']);
+function addCar(id){if(paired.has(id))return false;paired.add(id);const n=paired.size,d=document.createElement('div');d.className='car enter';d.dataset.name='EX5 #'+n;d.dataset.id=id;
+  d.innerHTML='<div class="ic">🚗</div><div><div class="nm">EX5 #'+n+'</div><div class="idrow"></div></div><div class="dot"></div>';
+  renderId(d.querySelector('.idrow'),id);$('#cars').appendChild(d);return true}
 $('#cars').addEventListener('click',e=>{const c=e.target.closest('.car');if(!c||c.classList.contains('sel'))return;
   if(state==='connected'||state==='connecting'){toast('Disconnect before switching car');return}
   $$('.car').forEach(x=>x.classList.toggle('sel',x===c));$('.hdr h1').textContent=c.dataset.name;renderId($('#bigId'),c.dataset.id);
   boxes.forEach(b=>b.value='');syncAll()});
-function renderPairId(id){const el=$('#pairId');
-  if(!id){el.innerHTML=[0,1,2,3,4,5,6,7,8].map(i=>i===4?'<span class="dash">–</span>':'<span class="slot" style="--i:'+(i>4?i-1:i)+'">·</span>').join('');return}
-  let n=0;el.innerHTML=id.split('').map(c=>c==='-'?'<span class="dash">–</span>':'<span style="--i:'+(n++)+'">'+c+'</span>').join('')}
-renderPairId(null);
-$('#addr').addEventListener('input',e=>{const ok=/^tc[a-z0-9]{8,}/i.test(e.target.value.trim());$('#doPair').disabled=!ok;e.target.classList.toggle('ok',ok);if(ok!==pairOn){pairOn=ok;renderPairId(ok?SAMPLE_PAIR_ID:null);if(ok)play($('#doPair'),'ping',250)}});
-$('#doPair').onclick=()=>{if(!pairOn)return;
-  $$('#pairId span:not(.dash)').forEach((el,i)=>{el.classList.remove('hop');void el.offsetWidth;el.style.animationDelay=(i*40)+'ms';el.classList.add('hop')});
-  setTimeout(()=>{set('ready');const added=addCar();toast(added?'Paired. Device ID: '+SAMPLE_PAIR_ID+' (sample)':'Already paired (sample)');setTimeout(resetPair,220)},RM.matches?0:520)};
+// ---- Pair dialog: Device ID (8) + code (6), found over the home Wi-Fi (simulated) ----
+function makeBoxes(root,n,o){const items=[],inputs=[];
+  for(let i=0;i<n;i++){
+    if(i===o.at)root.insertAdjacentHTML('beforeend',o.dash?'<span class="pdash">–</span>':'<span class="gap"></span>');
+    const c=document.createElement('div');c.className='cell';
+    c.innerHTML='<input maxlength="1" autocomplete="off" spellcheck="false"'+(o.num?' inputmode="numeric"':'')+'><span class="ch"></span>';
+    root.appendChild(c);items.push(c);inputs.push(c.firstChild)}
+  return {items,inputs,o,full:false,value:()=>inputs.map(x=>x.value).join('')}}
+const PID=makeBoxes($('#pid'),8,{at:4,dash:true,re:/[A-Z2-7]/}), PCODE=makeBoxes($('#pcode'),6,{at:3,num:true,re:/\d/});
+const PALL=[...PID.inputs,...PCODE.inputs];
+let pstate='form',ptoken=0;
+function psync(box,i,delay){const c=box.items[i],v=box.inputs[i].value,ch=c.querySelector('.ch');if(ch.textContent===v)return;
+  ch.textContent=v;c.classList.toggle('filled',!!v);c.classList.remove(...ANIM);
+  if(v){play(c,'pop',delay);play(ch,'chpop',delay)}else play(c,'drop',0)}
+function psyncAll(stagger){[PID,PCODE].forEach(b=>b.inputs.forEach((_,i)=>psync(b,i,stagger?i*35:0)));pupdate()}
+function pupdate(){
+  [PID,PCODE].forEach(b=>{const f=b.value().length===b.inputs.length;if(f&&!b.full)b.items.forEach((c,i)=>{c.classList.remove('pop');play(c,'wave',60+i*40)});b.full=f});
+  const ready=PID.full&&PCODE.full&&(pstate==='form'||pstate==='error'),was=!$('#doPair').disabled;
+  $('#doPair').disabled=!ready;if(ready&&!was)play($('#doPair'),'ping',320)}
+function pmsg(kind,html){const m=$('#pmsg');m.className='msg '+kind+' show';$('#pmIcon').textContent=kind==='err'?'⚠':'ⓘ';$('#pmText').innerHTML=html}
+function pclear(){$('#pmsg').className='msg'}
+function flash(box,cls){box.items.forEach((c,i)=>{c.classList.remove('pop','wave','drop');play(c,cls,i*40)})}
+function shake(el){el.classList.remove('shake');void el.offsetWidth;if(!RM.matches)el.classList.add('shake')}
+function pstop(){PALL.forEach(b=>b.disabled=false);PID.items.concat(PCODE.items).forEach(c=>{if(c.classList.contains('busy'))c.classList.remove('busy',...ANIM);c.style.animationDelay=''});
+  $('#doPair').classList.remove('connecting');$('#pcl').textContent='Pair'}
+PALL.forEach((b,gi)=>{const box=gi<8?PID:PCODE,li=gi<8?gi:gi-8;
+  b.addEventListener('focus',()=>b.select());
+  b.addEventListener('input',()=>{
+    const raw=b.value.toUpperCase(),ch=raw.split('').find(c=>box.o.re.test(c))||'';
+    if(raw&&!ch){b.value=box.items[li].querySelector('.ch').textContent;play(box.items[li],'bad',0);setTimeout(()=>box.items[li].classList.remove('bad'),600);return}
+    b.value=ch;if(ch&&gi<PALL.length-1)PALL[gi+1].focus();
+    if(pstate==='error'){pclear();pstate='form'}
+    psyncAll()});
+  b.addEventListener('keydown',e=>{if(e.key==='Backspace'&&!b.value&&gi>0)PALL[gi-1].focus();if(e.key==='Enter'&&!$('#doPair').disabled)$('#doPair').click()});
+  b.addEventListener('paste',e=>{e.preventDefault();const t=e.clipboardData.getData('text')||'',inID=gi<8,bx=inID?PID:PCODE;
+    const str=(inID?t.toUpperCase().replace(/[^A-Z2-7]/g,''):t.replace(/\D/g,'')).slice(0,bx.inputs.length);
+    bx.inputs.forEach(x=>x.value='');str.split('').forEach((c,k)=>bx.inputs[k].value=c);
+    (str.length<bx.inputs.length?bx.inputs[str.length]:(inID?PCODE.inputs[0]:bx.inputs[bx.inputs.length-1])).focus();
+    if(pstate==='error'){pclear();pstate='form'}psyncAll(true)})});
+function resetPair(){ptoken++;pstate='form';PALL.forEach(b=>{b.value='';b.disabled=false});
+  PID.items.concat(PCODE.items).forEach(c=>{c.classList.remove('filled','busy','bad',...ANIM);c.querySelector('.ch').textContent='';c.style.animationDelay=''});
+  PID.full=PCODE.full=false;pclear();pstop();$('#doPair').disabled=true}
+function pfail(kind){pstate='error';pstop();
+  if(kind==='nf'){pmsg('err','<b>Car not found on this Wi-Fi.</b> Put this PC on the same network as the car and keep Pair PC open on the car.');shake($('#pid'));flash(PID,'bad')}
+  else{pmsg('err','<b>Wrong code.</b> Read the new code on the car and try again. 5 wrong codes lock Remote for 10 minutes.');shake($('#pcode'));flash(PCODE,'bad');
+    const tk=ptoken;setTimeout(()=>{if(tk!==ptoken||pstate!=='error')return;PCODE.inputs.forEach(x=>x.value='');PCODE.items.forEach(c=>c.classList.remove('bad'));psyncAll();PCODE.inputs[0].focus()},850)}
+  pupdate()}
+function psuccess(id,label){pstate='ok';pstop();pmsg('info','Verified. <b>'+label+'</b> matches the car.');flash(PID,'wave');
+  const tk=ptoken;setTimeout(()=>{if(tk!==ptoken)return;set('ready');const added=addCar(label);toast(added?'Paired '+label+' (sample)':label+' is already paired (sample)');setTimeout(resetPair,220)},RM.matches?0:650)}
+$('#doPair').onclick=()=>{if($('#doPair').disabled)return;
+  const id=PID.value(),code=PCODE.value(),label=id.slice(0,4)+'-'+id.slice(4),tk=ptoken;
+  pstate='busy';$('#doPair').disabled=true;$('#doPair').classList.add('connecting');$('#pcl').textContent='Searching';PALL.forEach(b=>b.disabled=true);
+  PID.items.forEach((c,i)=>{c.classList.remove(...ANIM);c.style.animationDelay=(i*90)+'ms';c.classList.add('busy')});
+  pmsg('info','Looking for <b>'+label+'</b> on this Wi-Fi…');
+  const after=(fn,ms)=>setTimeout(()=>{if(tk===ptoken)fn()},RM.matches?Math.min(ms,300):ms);
+  if(id.startsWith('ZZZZ')){after(()=>pfail('nf'),1700);return}
+  after(()=>pmsg('info','Found a car. Checking the code and the ID…'),1000);
+  after(()=>{if(code==='000000')pfail('code');else psuccess(id,label)},1700)};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&state==='pair')$('#cancelPair').click()});
 $('#copy').onclick=()=>toast('Copied 127.0.0.1:'+$('#port').value);
 $('#port').oninput=e=>$$('.pv').forEach(p=>p.textContent=e.target.value);
 $('#scrcpy').onclick=()=>toast('Opens scrcpy on this session (not built yet)');
