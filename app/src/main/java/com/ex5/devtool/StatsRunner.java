@@ -77,11 +77,14 @@ final class StatsRunner {
     /** Page hidden: forget the last text so the next visit starts clean (the script stops on its own). */
     synchronized void reset() { lastText = null; }
 
-    /** Text of a one-shot side report written by the same script (e.g. du sizes), or null. */
-    String readSide(String name) {
+    /** Text of a one-shot side report (e.g. du sizes), only if written at or after sinceMs; else null. */
+    String readSide(String name, long sinceMs) {
         File dir = context.getExternalFilesDir(null);
         if (dir == null) return null;
         File f = new File(dir, name);
-        try { return f.exists() ? new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8) : null; } catch (Exception e) { return null; }
+        try {
+            if (!f.exists() || f.lastModified() < sinceMs) return null;
+            return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+        } catch (Exception e) { return null; }
     }
 }

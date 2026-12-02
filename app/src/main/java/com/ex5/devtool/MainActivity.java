@@ -653,7 +653,7 @@ public class MainActivity extends Activity {
             countdownBar.setFraction(0f);
         }
         setPin(pinVhal, vhalConnected ? 1 : 0);
-        setPin(pinNet, 0); // the app never connects out (Tailcat is not built)
+        setPin(pinNet, remoteHost != null ? 1 : 0);
         if (historyText != null) renderHistory();
     }
 
@@ -692,15 +692,18 @@ public class MainActivity extends Activity {
     }
 
     /** Same PIN rules as turning ADB on: create one the first time, refuse during a lockout. */
-    private void requirePin(Runnable then) {
+    private void requirePin(Runnable then) { requirePin(then, msg -> say(msg, BAD)); }
+
+    /** {@code sink} shows the wrong-PIN and lockout messages on the page that asked for the PIN. */
+    private void requirePin(Runnable then, java.util.function.Consumer<String> sink) {
         switch (pinStore.gate()) {
             case CREATE_PIN: createPin(then); return;
             case WARN_ONLY: confirm("No PIN in use · continue?", noPinWarning(), then); return;
             default:
-                if (lockedMessage()) return;
+                if (lockedMessage(sink)) return;
                 promptPin("Enter PIN to continue", "", pin -> {
                     if (pinStore.verify(pin)) then.run();
-                    else if (!lockedMessage()) say("Wrong PIN", BAD);
+                    else if (!lockedMessage(sink)) sink.accept("Wrong PIN");
                 });
         }
     }
@@ -1597,7 +1600,7 @@ public class MainActivity extends Activity {
             final boolean want = !sw.isChecked();
             if (want && risky) {
                 confirm("Allow " + title + " for remote sessions?", hint + "\nApplies to the next connection.",
-                        () -> requirePin(() -> setRemotePerm(sw, key, true)));
+                        () -> requirePin(() -> setRemotePerm(sw, key, true), remoteSink));
             } else setRemotePerm(sw, key, want);
         });
         line.addView(sw, new LinearLayout.LayoutParams(dp(46), dp(26)));
@@ -1607,6 +1610,8 @@ public class MainActivity extends Activity {
     private android.content.SharedPreferences remotePerms() {
         return getSharedPreferences("remote", MODE_PRIVATE);
     }
+
+    private final java.util.function.Consumer<String> remoteSink = msg -> { remoteMsg.setText(msg); remoteMsg.setTextColor(BAD); };
 
     private void setRemotePerm(SwitchView sw, String key, boolean on) {
         remotePerms().edit().putBoolean(key, on).apply();
@@ -1670,13 +1675,13 @@ public class MainActivity extends Activity {
         LinearLayout buttons = row();
         remoteStart = button("Start", true);
         remoteStart.setOnClickListener(v -> {
-            if (remoteHost != null) stopRemote(true); else requirePin(this::startRemote);
+            if (remoteHost != null) stopRemote(true); else requirePin(this::startRemote, remoteSink);
         });
         buttons.addView(remoteStart, new LinearLayout.LayoutParams(0, -2, 1f));
         remotePair = button("Pair PC", false);
         remotePair.setOnClickListener(v -> {
             if (remoteHost == null) { remoteMsg.setText("Start remote access first"); return; }
-            requirePin(this::showPairQr);
+            requirePin(this::showPairQr, remoteSink);
         });
         buttons.addView(remotePair, withMarginLeft(0, -2, 1f, 12));
         c.addView(buttons);
@@ -1806,7 +1811,7 @@ public class MainActivity extends Activity {
         confirm("Start Wi-Fi file sharing?",
                 "Any device on the same Wi-Fi with the link (code in the QR) can download car/USB files and upload into \"Received\".\n"
                         + "It cannot delete or overwrite · new code each time · stops after 15 min idle",
-                () -> requirePin(this::startShare));
+                () -> requirePin(this::startShare, msg -> fileSay(msg, BAD)));
     }
 
     private void startShare() {
@@ -1903,7 +1908,7 @@ public class MainActivity extends Activity {
 
     private void installApk(File apk) {
         if (busy) return;
-        if (!gmwUp) { say("GMW not ready, cannot install", BAD); apkSay("GMW not ready", BAD); fileNoGmw = fileMessage != null; return; }
+        if (!gmwUp) { apkSay("GMW not ready", BAD); fileNoGmw = true; return; }
         android.content.pm.PackageManager pm = getPackageManager();
         android.content.pm.PackageInfo info = pm.getPackageArchiveInfo(apk.getPath(), 0);
         if (info == null) { apkSay("Not a readable APK: " + apk.getName(), BAD); return; }
@@ -1916,7 +1921,7 @@ public class MainActivity extends Activity {
                 + "\nThe app gets the permissions it asks for. Install only files you trust."
                 + (older ? "\n⚠ Older than installed: Android will refuse (downgrade)" : "")
                 + (self ? "\n⚠ This is DEV Tool itself: it will close during the update, reopen it after" : "");
-        confirm("Install APK?", body, () -> requirePin(() -> runInstall(apk, info)));
+        confirm("Install APK?", body, () -> requirePin(() -> runInstall(apk, info), msg -> apkSay(msg, BAD)));
     }
 
     private void apkSay(String text, int color) {
@@ -2943,12 +2948,15 @@ public class MainActivity extends Activity {
     }
 
     /** Page shown: APK sizes and data sizes are measured once per visit; CPU needs two samples. */
+    private long taskOpenMs;
+
     private void tasksOpen() {
         if (tasksVisible) return;
         tasksVisible = true;
         taskActionMsg = false;
         appInfoCache.clear();
         taskDu = null;
+        taskOpenMs = System.currentTimeMillis();
         taskCur = null;
         taskPcts = new HashMap<>();
         taskReportMs = 0;
@@ -2981,7 +2989,7 @@ public class MainActivity extends Activity {
         statsExec.execute(() -> {
             String text = runner.beat();
             TaskStats.Sample s = text == null ? null : TaskStats.parse(text);
-            Map<String, Long> du = needDu ? TaskStats.parseDu(runner.readSide(TaskStats.DU_REPORT)) : null;
+            Map<String, Long> du = needDu ? TaskStats.parseDu(runner.readSide(TaskStats.DU_REPORT, taskOpenMs)) : null;
             if (s != null || (du != null && !du.isEmpty())) runOnUiThread(() -> {
                 if (!tasksVisible) return;
                 if (du != null && !du.isEmpty()) taskDu = du;
@@ -3143,7 +3151,7 @@ public class MainActivity extends Activity {
         TextView stop = button("Stop anyway · PIN", false);
         stop.setTextColor(BAD);
         stop.setBackground(rounded(RAISED, BAD, 12));
-        stop.setOnClickListener(x -> { dismissAnimated(dialog); requirePin(() -> sendForceStop(r.pkg, r.user, cmd)); });
+        stop.setOnClickListener(x -> { dismissAnimated(dialog); requirePin(() -> sendForceStop(r.pkg, r.user, cmd), msg -> taskSay(msg, BAD)); });
         buttons.addView(cancel, new LinearLayout.LayoutParams(0, -2, 1f));
         buttons.addView(stop, withMarginLeft(0, -2, 1f, 12));
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
@@ -3218,10 +3226,10 @@ public class MainActivity extends Activity {
                     refresh();
                 };
                 if (!pinStore.isSet()) { off.run(); return; }
-                if (lockedMessage()) return;
+                if (lockedMessage(msg -> say(msg, BAD))) return;
                 promptPin("Enter current PIN to turn it off", "", pin -> {
                     if (pinStore.verify(pin)) off.run();
-                    else if (!lockedMessage()) say("Wrong PIN", BAD);
+                    else if (!lockedMessage(msg -> say(msg, BAD))) say("Wrong PIN", BAD);
                 });
             });
         } else {
@@ -3376,7 +3384,7 @@ public class MainActivity extends Activity {
 
     private void paint(boolean adbOn, boolean gmwUp, List<String> ips) {
         this.gmwUp = gmwUp;
-        if (gmwUp && fileNoGmw && fileDir != null) openDir(fileDir);
+        if (gmwUp && fileNoGmw) { fileSay("", MUTED); if (fileDir != null) openDir(fileDir); }
         statAdb.setText(adbOn ? "ON" : "OFF");
         statAdb.setTextColor(adbOn ? ACCENT : TEXT);
         bandSub.setText(adbOn ? "Anyone on the same Wi-Fi can reach the head unit · turn off when done"
@@ -3416,10 +3424,10 @@ public class MainActivity extends Activity {
         requirePin(() -> runToggle(true));
     }
 
-    private boolean lockedMessage() {
+    private boolean lockedMessage(java.util.function.Consumer<String> sink) {
         long left = pinStore.lockedForMs();
         if (left <= 0) return false;
-        say("Too many wrong PINs, wait " + (left / 1000 + 1) + " s", BAD);
+        sink.accept("Too many wrong PINs, wait " + (left / 1000 + 1) + " s");
         return true;
     }
 
@@ -3440,10 +3448,10 @@ public class MainActivity extends Activity {
 
     private void changePin() {
         if (!pinStore.isSet()) { createPin(null); return; }
-        if (lockedMessage()) return;
+        if (lockedMessage(msg -> say(msg, BAD))) return;
         promptPin("Enter current PIN", "", old -> {
             if (pinStore.verify(old)) createPin(null);
-            else if (!lockedMessage()) say("Current PIN is wrong", BAD);
+            else if (!lockedMessage(msg -> say(msg, BAD))) say("Current PIN is wrong", BAD);
         });
     }
 
