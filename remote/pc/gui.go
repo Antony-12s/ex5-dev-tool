@@ -61,6 +61,8 @@ func runGUI() int {
 		"pairSave":      g.pairSave,
 		"connectCar":    g.connectCar,
 		"disconnectCar": g.disconnectCar,
+		"renameCar":     g.renameCar,
+		"deleteCar":     g.deleteCar,
 	}
 	for name, f := range binds {
 		if err := w.Bind(name, f); err != nil {

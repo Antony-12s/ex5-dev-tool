@@ -88,6 +88,23 @@ button{font:14px "Segoe UI";color:var(--text)}
 #addr.ok{border-bottom-color:var(--accent)}
 .pmsg{display:none}
 .pmsg.show{display:flex}
+.car .gear{margin-left:auto;width:28px;height:28px;border-radius:4px;border:0;background:transparent;color:var(--text3);cursor:pointer;display:grid;place-items:center;font-size:15px;opacity:0;transition:opacity .15s,background .15s,color .15s,transform .12s var(--ease);flex:none}
+.car:hover .gear,.car.sel .gear,.car .gear:focus-visible,.car .gear.open{opacity:1}
+.car .gear:hover,.car .gear.open{background:#3d3d3d;color:var(--text)}
+.car .gear:active{transform:scale(.92)}
+.menu{position:fixed;z-index:9;min-width:176px;background:#2b2b2b;border:1px solid #4a4a4a;border-radius:6px;padding:4px;box-shadow:0 8px 28px rgba(0,0,0,.5);display:none}
+.menu.show{display:block;animation:menuIn .14s var(--ease);transform-origin:top right}
+@keyframes menuIn{from{opacity:0;transform:scale(.96) translateY(-4px)}}
+.menu button{display:flex;align-items:center;gap:10px;width:100%;height:32px;padding:0 10px;border:0;border-radius:4px;background:transparent;text-align:left;cursor:pointer}
+.menu button:hover,.menu button:focus-visible{background:#3a3a3a;outline:none}
+.menu button.danger{color:var(--bad)}
+.menu hr{border:0;border-top:1px solid #3d3d3d;margin:4px 2px}
+#renameIn{width:100%;height:36px;background:#1f1f1f;border:1px solid var(--stroke2);border-bottom:2px solid #6a6a6a;border-radius:4px;color:var(--text);padding:0 10px;font:14px "Segoe UI";outline:none;user-select:text}
+#renameIn:focus{border-bottom-color:var(--accent)}
+.d2dim{color:var(--text2)}
+.d2dim b{color:var(--text)}
+.btn.dangerfill{background:#d13438;border-color:#d13438;color:#fff;font-weight:600}
+.btn.dangerfill:hover{background:#e04448}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 
@@ -153,6 +170,17 @@ button{font:14px "Segoe UI";color:var(--text)}
   <div class="ft"><button class="btn accent" id="doPair" disabled>Pair</button><button class="btn" id="cancelPair">Cancel</button></div>
 </div></div>
 
+<div class="menu" id="menu" role="menu">
+  <button id="miRename" role="menuitem"><span>✎</span>Rename</button>
+  <hr>
+  <button id="miDelete" role="menuitem" class="danger"><span>🗑</span>Delete this car</button>
+</div>
+
+<div class="scrim" id="scrim2"><div class="dlg" style="width:400px">
+  <div class="in"><h2 id="d2T"></h2><div id="d2Body"></div><div class="msg" id="d2Msg"><b>⚠</b><div id="d2MsgT"></div></div></div>
+  <div class="ft"><button class="btn accent" id="d2Ok"></button><button class="btn" id="d2Cancel">Cancel</button></div>
+</div></div>
+
 <script>
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const LOCAL='127.0.0.1:17555';
@@ -172,7 +200,7 @@ function errText(e){return String((e&&e.message)||e)}
 /* ---- cars ---- */
 async function refresh(){
   cars=await listCars();
-  if(!cars.find(c=>sel&&c.id===sel.id)) sel=cars[0]||null;
+  sel=(sel&&cars.find(c=>c.id===sel.id))||cars[0]||null;
   renderCars(); renderMain();
 }
 function renderCars(newId){
@@ -180,7 +208,8 @@ function renderCars(newId){
   cars.forEach(c=>{
     const d=document.createElement('div');
     d.className='car'+(sel&&sel.id===c.id?' sel':'')+(newId===c.id?' enter':'');
-    d.innerHTML='<div class="ic">🚗</div><div><div class="nm"></div><div class="idrow"></div></div>';
+    d.innerHTML='<div class="ic">🚗</div><div><div class="nm"></div><div class="idrow"></div></div><button class="gear" title="Settings" aria-label="Settings">⚙</button>';
+    d.querySelector('.gear').onclick=e=>{e.stopPropagation();openMenu(c,e.currentTarget)};
     d.querySelector('.nm').textContent=c.name;
     renderId(d.querySelector('.idrow'),c.id);
     d.onclick=()=>{ if(busy){say('err','Disconnect before switching car');return} sel=c; code(''); hush(); renderCars(); renderMain() };
@@ -287,6 +316,62 @@ $('#doPair').onclick=async()=>{
 $('#cancelPair').onclick=closePair;
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&$('#scrim').classList.contains('show')) closePair() });
 $('#pairBtn').onclick=$('#pairBtn2').onclick=openPair;
+
+/* ---- car settings: menu, rename, delete with confirmation ---- */
+let menuCar=null, menuBtn=null;
+function openMenu(car,btn){
+  closeMenu(); menuCar=car; menuBtn=btn; btn.classList.add('open');
+  const m=$('#menu'); m.classList.add('show');
+  const r=btn.getBoundingClientRect();
+  m.style.top=Math.min(r.bottom+4,innerHeight-m.offsetHeight-8)+'px';
+  m.style.left=Math.max(8,r.right-m.offsetWidth)+'px';
+  $('#miRename').focus();
+}
+function closeMenu(){ $('#menu').classList.remove('show'); if(menuBtn)menuBtn.classList.remove('open'); menuBtn=null }
+document.addEventListener('mousedown',e=>{ if(!e.target.closest('#menu')&&!e.target.closest('.gear')) closeMenu() });
+
+let d2=null;
+function openDialog(o){
+  d2=o; $('#d2T').textContent=o.title; const b=$('#d2Body'); b.innerHTML=''; b.appendChild(o.body);
+  const ok=$('#d2Ok'); ok.textContent=o.okText; ok.className='btn '+(o.danger?'dangerfill':'accent'); ok.disabled=false;
+  $('#d2Msg').className='msg'; $('#scrim2').classList.add('show');
+  setTimeout(()=>(o.focus?o.focus():ok).focus(),120);
+}
+function closeDialog(){ $('#scrim2').classList.remove('show'); d2=null }
+function d2Error(t){ $('#d2MsgT').textContent=t; $('#d2Msg').className='msg err show' }
+$('#d2Cancel').onclick=closeDialog;
+$('#d2Ok').onclick=async()=>{ if(!d2||$('#d2Ok').disabled) return; const b=$('#d2Ok'); b.disabled=true;
+  try{ await d2.onOk(); closeDialog() }catch(e){ d2Error(errText(e)); b.disabled=false } };
+
+$('#miRename').onclick=()=>{
+  const car=menuCar; closeMenu(); if(!car) return;
+  const wrap=document.createElement('div');
+  wrap.innerHTML='<div class="lbl" style="margin:0 0 6px">Name</div><input id="renameIn" maxlength="24" autocomplete="off" spellcheck="false">';
+  const inp=wrap.querySelector('input'); inp.value=car.name;
+  inp.addEventListener('input',()=>{$('#d2Ok').disabled=!inp.value.trim()});
+  inp.addEventListener('keydown',e=>{ if(e.key==='Enter') $('#d2Ok').click() });
+  openDialog({title:'Rename car',body:wrap,okText:'Save',focus:()=>{inp.select();return inp},
+    onOk:async()=>{ await renameCar(car.id,inp.value); await refresh(); say('info','Renamed to '+inp.value.trim()) }});
+};
+
+$('#miDelete').onclick=()=>{
+  const car=menuCar; closeMenu(); if(!car) return;
+  const wrap=document.createElement('div'); wrap.className='d2dim';
+  const p=document.createElement('p'); p.style.margin='0 0 10px';
+  p.innerHTML='Delete <b></b> from this PC?'; p.querySelector('b').textContent=car.name+' ('+car.id+')';
+  const q=document.createElement('p'); q.style.margin='0';
+  q.textContent='Its saved address is removed from this computer. The car itself is not changed. You can pair it again later with the QR code.';
+  wrap.append(p,q);
+  const cancel=$('#d2Cancel');
+  openDialog({title:'Delete this car?',body:wrap,okText:'Delete',danger:true,focus:()=>cancel,
+    onOk:async()=>{ if(busy) throw new Error('Disconnect before deleting a car'); await deleteCar(car.id); hush(); await refresh(); say('info','Deleted '+car.name) }});
+};
+
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape') return;
+  if($('#scrim2').classList.contains('show')){ closeDialog(); e.stopPropagation(); return }
+  if($('#menu').classList.contains('show')) closeMenu();
+},true);
 
 refresh().catch(e=>say('err',errText(e)));
 </script>
