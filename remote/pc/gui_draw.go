@@ -64,6 +64,7 @@ var (
 	icLink    = icon(icons.ContentLink)
 	icChecked = icon(icons.ActionCheckCircle)
 	icTerm    = icon(icons.HardwareKeyboardArrowRight)
+	icViewer  = icon(icons.HardwareCast)
 )
 
 // ---- motion ----

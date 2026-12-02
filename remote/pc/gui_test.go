@@ -362,3 +362,41 @@ func TestUIOpenTerminalOnlyWhenAttached(t *testing.T) {
 		t.Fatal("Open Terminal still enabled after disconnect")
 	}
 }
+
+func TestUICarViewerOnlyWhenAttached(t *testing.T) {
+	noAdb(t)
+	fakeScrcpy(t)
+	h := newHarness(t, fakeGate(t, "OK", ""), "tcEXAMPLEADDRESS")
+	h.click(&h.u.viewBtn) // idle: the button is not even drawn
+	if h.u.ctl.view.running() {
+		t.Fatal("viewer started while not connected")
+	}
+	h.typ("123456")
+	h.click(&h.u.connect)
+	h.settle("gate", func() bool { return h.u.flow == 2 })
+	h.click(&h.u.viewBtn) // gate open, adb not attached yet: disabled
+	if h.u.ctl.view.running() {
+		t.Fatal("viewer started before adb attached")
+	}
+	shot(h, "scrcpy_t_viewer_disabled")
+	h.u.post(func(gtx layout.Context) { h.u.onEvent(gtx, "attached", guiAdbAddr) })
+	h.frame(16 * time.Millisecond)
+	h.frame(300 * time.Millisecond)
+	shot(h, "scrcpy_t_viewer_enabled")
+	h.click(&h.u.viewBtn)
+	if !h.u.ctl.view.running() || h.u.msg.text != "Opening the car screen in scrcpy…" {
+		t.Fatal("viewer not started", h.u.msg)
+	}
+	h.click(&h.u.viewBtn)
+	if h.u.msg.text != "Car viewer is already open." {
+		t.Fatal(h.u.msg)
+	}
+	done := h.u.ctl.view.done
+	h.click(&h.u.connect) // Disconnect
+	h.settle("ended", func() bool { return !h.u.busy })
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("viewer survived Disconnect")
+	}
+}

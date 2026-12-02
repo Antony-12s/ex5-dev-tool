@@ -62,6 +62,7 @@ type ui struct {
 	connect  widget.Clickable
 	term     widget.Clickable // Open Terminal
 	target   string           // adb address of the open session
+	viewBtn  widget.Clickable
 	pairBtn  widget.Clickable
 	pairBtn2 widget.Clickable
 
@@ -93,6 +94,7 @@ func runGUI() int {
 	go func() {
 		u.loop()
 		ctl.disconnect()
+		ctl.view.stop()
 		os.Exit(0)
 	}()
 	app.Main()
@@ -271,6 +273,25 @@ func (u *ui) doConnect(gtx layout.Context) {
 	})
 	if err != nil {
 		u.fail(gtx, err.Error())
+	}
+}
+
+// openViewer launches scrcpy for the selected car; only while adb is attached.
+func (u *ui) openViewer() {
+	car, ok := u.selected()
+	if !ok || !u.busy || u.flow < 3 {
+		return
+	}
+	started, err := u.ctl.openViewer(car.Name, func(msg string) {
+		u.post(func(gtx layout.Context) { u.say("err", msg) })
+	})
+	switch {
+	case err != nil:
+		u.say("err", err.Error())
+	case !started:
+		u.say("info", "Car viewer is already open.")
+	default:
+		u.say("info", "Opening the car screen in scrcpy…")
 	}
 }
 
