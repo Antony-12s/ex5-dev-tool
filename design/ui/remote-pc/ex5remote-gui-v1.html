@@ -50,6 +50,7 @@ body{margin:0;padding:16px;background:#111;font:14px/20px "Segoe UI Variable Tex
 .hdr h1{margin:0;font:600 20px/28px "Segoe UI Variable Display","Segoe UI"}
 .idboxes{display:flex;gap:5px;align-items:center}
 .idboxes span{width:26px;height:34px;display:grid;place-items:center;font:600 16px "Cascadia Mono",Consolas,monospace;color:var(--text);background:#1f1f1f;border:1px solid var(--stroke2);border-bottom:2px solid #6a6a6a;border-radius:4px}
+.idboxes span.slot{color:transparent;background:#1a1a1a;border-color:#333;border-bottom-color:#444}
 .idboxes .dash{width:auto;background:none;border:none;color:var(--text3);font-size:16px;padding:0 2px}
 .hdr .rename{margin-left:auto;font-size:12px;color:var(--text3);cursor:pointer}
 .sub{color:var(--text2);margin-top:4px}
@@ -213,7 +214,7 @@ body{margin:0;padding:16px;background:#111;font:14px/20px "Segoe UI Variable Tex
   <div class="in"><h2>Pair a car</h2>
     <p>On the car: Dev Tool → Remote → Pair PC (needs PIN). Scan the QR with your phone, then paste the address here.</p>
     <textarea id="addr" placeholder="tc…"></textarea>
-    <div class="hint" id="pairHint">Device ID appears here after a valid address.</div>
+    <div class="hint">Device ID</div><div class="idboxes" id="pairId" style="margin-top:6px"></div>
   </div>
   <div class="ft"><button class="btn accent" id="doPair" disabled>Pair</button><button class="btn" id="cancelPair">Cancel</button></div>
 </div></div>
@@ -276,7 +277,12 @@ $('#connect').onclick=()=>{
 $$('.switcher button').forEach(b=>b.onclick=()=>set(b.dataset.s));
 $('#pairBtn').onclick=$('#pairBtn2').onclick=()=>set('pair');
 $('#cancelPair').onclick=()=>set('ready');
-$('#addr').addEventListener('input',e=>{const ok=/^tc[a-z0-9]{8,}/i.test(e.target.value.trim());$('#doPair').disabled=!ok;$('#pairHint').textContent=ok?'Device ID: T7GA-PF4R (sample)':'Device ID appears here after a valid address.'});
+const SAMPLE_PAIR_ID='T7GA-PF4R';
+function renderPairId(id){const el=$('#pairId');
+  if(!id){el.innerHTML=[0,1,2,3,4,5,6,7,8].map(i=>i===4?'<span class="dash">–</span>':'<span class="slot" style="--i:'+(i>4?i-1:i)+'">·</span>').join('');return}
+  let n=0;el.innerHTML=id.split('').map(c=>c==='-'?'<span class="dash">–</span>':'<span style="--i:'+(n++)+'">'+c+'</span>').join('')}
+renderPairId(null);
+$('#addr').addEventListener('input',e=>{const ok=/^tc[a-z0-9]{8,}/i.test(e.target.value.trim());$('#doPair').disabled=!ok;renderPairId(ok?SAMPLE_PAIR_ID:null)});
 $('#doPair').onclick=()=>{set('ready');toast('Paired. Device ID: T7GA-PF4R (sample)')};
 $('#copy').onclick=()=>toast('Copied 127.0.0.1:'+$('#port').value);
 $('#port').oninput=e=>$$('.pv').forEach(p=>p.textContent=e.target.value);
