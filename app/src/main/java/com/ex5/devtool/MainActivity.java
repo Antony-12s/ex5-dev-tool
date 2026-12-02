@@ -1236,7 +1236,11 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    /** True while the Files message is a "GMW not ready" error; cleared when GMW comes up. */
+    private boolean fileNoGmw;
+
     private void fileSay(String value, int color) {
+        fileNoGmw = false;
         fileMessage.setText(value);
         fileMessage.setTextColor(color);
     }
@@ -1309,7 +1313,7 @@ public class MainActivity extends Activity {
 
     /** MANAGE_EXTERNAL_STORAGE for this app only, set with appops through GMW and read back. */
     private void grantAllFiles() {
-        if (!gmwUp) { fileSay("GMW not ready", BAD); return; }
+        if (!gmwUp) { fileSay("GMW not ready", BAD); fileNoGmw = true; return; }
         final String cmd = "appops set --user " + myUser() + " " + getPackageName() + " MANAGE_EXTERNAL_STORAGE allow";
         confirm("Allow all-files access?",
                 "Lets EX5 Dev Tool read/write every file in this user's car storage and USB.\n\n" + cmd, () -> {
@@ -1664,7 +1668,7 @@ public class MainActivity extends Activity {
 
     private void installApk(File apk) {
         if (busy) return;
-        if (!gmwUp) { say("GMW not ready, cannot install", BAD); apkSay("GMW not ready", BAD); return; }
+        if (!gmwUp) { say("GMW not ready, cannot install", BAD); apkSay("GMW not ready", BAD); fileNoGmw = fileMessage != null; return; }
         android.content.pm.PackageManager pm = getPackageManager();
         android.content.pm.PackageInfo info = pm.getPackageArchiveInfo(apk.getPath(), 0);
         if (info == null) { apkSay("Not a readable APK: " + apk.getName(), BAD); return; }
@@ -2245,6 +2249,7 @@ public class MainActivity extends Activity {
 
     private void paint(boolean adbOn, boolean gmwUp, List<String> ips) {
         this.gmwUp = gmwUp;
+        if (gmwUp && fileNoGmw && fileDir != null) openDir(fileDir);
         statAdb.setText(adbOn ? "ON" : "OFF");
         statAdb.setTextColor(adbOn ? ACCENT : TEXT);
         bandSub.setText(adbOn ? "Anyone on the same Wi-Fi can reach the head unit · turn off when done"
