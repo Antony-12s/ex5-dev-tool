@@ -1810,9 +1810,9 @@ public class MainActivity extends Activity {
         final android.widget.SeekBar bar = new android.widget.SeekBar(this);
         bar.setMax(steps - 1);
         GradientDrawable track = rounded(LINE, LINE, 5);
-        track.setSize(-1, dp(10));
+        track.setSize(-1, dp(6));
         GradientDrawable fill = rounded(ACCENT, ACCENT, 5);
-        fill.setSize(-1, dp(10));
+        fill.setSize(-1, dp(6));
         android.graphics.drawable.LayerDrawable layers = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
                 track, new android.graphics.drawable.ClipDrawable(fill, Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL)});
         layers.setId(0, android.R.id.background);
@@ -1821,13 +1821,13 @@ public class MainActivity extends Activity {
         GradientDrawable thumb = new GradientDrawable();
         thumb.setShape(GradientDrawable.OVAL);
         thumb.setColor(ACCENT);
-        thumb.setStroke(dp(3), BG);
-        thumb.setSize(dp(34), dp(34));
+        thumb.setStroke(dp(2), BG);
+        thumb.setSize(dp(22), dp(22));
         bar.setThumb(thumb);
         bar.setThumbOffset(0);   // thumb centre on the track end, so the end stops line up with the end labels
         bar.setSplitTrack(false);
-        bar.setPadding(0, dp(5), 0, dp(5));
-        box.addView(bar, new LinearLayout.LayoutParams(-1, dp(44)));
+        bar.setPadding(0, dp(4), 0, dp(4));
+        box.addView(bar, new LinearLayout.LayoutParams(-1, dp(30)));
         final TextView[] ticks = new TextView[steps];
         LinearLayout labels = row();
         for (int k = 0; k < steps; k++) {

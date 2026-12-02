@@ -90,7 +90,8 @@ public final class FileShareTest {
         check("upload saved in inbox only, name sanitised", up.isFile() && Arrays.equals(Files.readAllBytes(up.toPath()), payload));
         check("second upload does not overwrite", put(baseUrl + "/api/put?t=" + token + "&name=" + URLEncoder.encode("test.txt", "UTF-8"), payload) == 200 && new File(inbox, "test (2).txt").isFile());
         check("upload without token refused", put(baseUrl + "/api/put?t=nope&name=x.txt", payload) == 403 && !new File(inbox, "x.txt").exists());
-        synchronized (events) { check("events logged", events.stream().anyMatch(e -> e.startsWith("↑ test.txt")) && events.stream().anyMatch(e -> e.startsWith("↓ song.mp3"))); }
+        // WebShare writes the response before it logs the event, so the client can finish first: wait for the lines.
+        check("events logged", awaitEvent(events, "↑ test.txt") && awaitEvent(events, "↓ song.mp3"));
         for (int i = 0; i < 20; i++) code(baseUrl + "/?t=bad" + i);
         Thread.sleep(300);
         check("too many wrong tokens stops server", !share.isRunning());
@@ -121,5 +122,14 @@ public final class FileShareTest {
         c.setRequestMethod("PUT"); c.setDoOutput(true); c.setFixedLengthStreamingMode(body.length);
         try (OutputStream o = c.getOutputStream()) { o.write(body); }
         try { return c.getResponseCode(); } finally { c.disconnect(); }
+    }
+
+    /** Polls the event log for up to 2 s; WebShare logs after the HTTP response, so a client can get there first. */
+    private static boolean awaitEvent(List<String> events, String prefix) throws InterruptedException {
+        for (int i = 0; i < 200; i++) {
+            synchronized (events) { if (events.stream().anyMatch(e -> e.startsWith(prefix))) return true; }
+            Thread.sleep(10);
+        }
+        return false;
     }
 }
