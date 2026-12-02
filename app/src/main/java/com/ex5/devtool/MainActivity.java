@@ -79,6 +79,10 @@ public class MainActivity extends Activity {
     private static final int BAD = Color.parseColor("#e5484d");
     private static final int WARN = Color.parseColor("#d29922");
     private static final int ACCENT = Color.parseColor("#ff7a1a");
+    private static final int RAISED_LINE = Color.parseColor("#3a3a34");
+    private static final int ON_ACCENT = Color.parseColor("#1d0e03");
+    /** Rail pages, top to bottom. */
+    private static final int P_ADB = 0, P_SYS = 1, P_TASKS = 2, P_SIGNALS = 3, P_FILES = 4, P_REMOTE = 5;
     private static final int INSET = Color.parseColor("#0d0d0c");
     private static final int RAISED = Color.parseColor("#24241f");
     private static final int INK3 = Color.parseColor("#77746b");
@@ -115,10 +119,10 @@ public class MainActivity extends Activity {
     private String currentTarget = "-";
 
     // pages and live state
-    private final TextView[] navs = new TextView[5];
+    private final TextView[] navs = new TextView[6];
     private View filesPage;
     private View adbPage, remotePage;
-    private View statusPage;
+    private View statusPage, tasksPage;
     private int currentPage;
     private final Handler ticker = new Handler(Looper.getMainLooper());
     private int tickCount;
@@ -128,10 +132,11 @@ public class MainActivity extends Activity {
             // every 5 s re-read ADB state: a watchdog revive or a drop elsewhere must show up without a tap
             if (++tickCount % 5 == 0 && !busy) refresh();
             if (tickCount % 10 == 0 && gmwUp) new Thread(() -> MonitorRunner.sample(MainActivity.this)).start();
-            if (currentPage == 1) updateStatusPage();
-            if (currentPage == 2) updateSignalPage();
+            if (currentPage == P_SYS) tickSystem();
+            if (currentPage == P_TASKS) tickTasks();
+            if (currentPage == P_SIGNALS) updateSignalPage();
             checkShareIdle();
-            if (currentPage == 4 || remoteHost != null) paintRemote();
+            if (currentPage == P_REMOTE || remoteHost != null) paintRemote();
             ticker.postDelayed(this, 1000);
         }
     };
@@ -147,9 +152,6 @@ public class MainActivity extends Activity {
     private TextView watchdogHint;
     private TextView persistHint;
     private TextView timerButton;
-    private View statusStripe;
-    private TextView vhalChip, sGear, sSpeed, sIgnition, sBattery, sTemp, sOdo;
-    private TextView sDevice, sAndroid, sUptime, sRam, sStorage, sRoute, sIfaces;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -190,7 +192,7 @@ public class MainActivity extends Activity {
         });
         vhal.start();
         if (apvpMode && apvpConfig != null) startApvp();
-        if (adaptMode && currentPage == 2) startAdapt();
+        if (adaptMode && currentPage == P_SIGNALS) startAdapt();
         ticker.post(tick);
     }
 
@@ -223,14 +225,16 @@ public class MainActivity extends Activity {
         View console = buildConsole();
         pages.addView(console, new FrameLayout.LayoutParams(-1, -1));
         adbPage = console;
-        ScrollView statusScroll = new ScrollView(this);
         LinearLayout statusMain = column();
-        statusMain.setPadding(dp(20), dp(16), dp(20), dp(16));
-        statusScroll.addView(statusMain, new ViewGroup.LayoutParams(-1, -2));
-        pages.addView(statusScroll, new FrameLayout.LayoutParams(-1, -1));
-        statusScroll.setVisibility(View.GONE);
-        statusPage = statusScroll;
-        buildStatusPage(statusMain);
+        pages.addView(statusMain, new FrameLayout.LayoutParams(-1, -1));
+        statusMain.setVisibility(View.GONE);
+        statusPage = statusMain;
+        buildSystemPage(statusMain);
+        LinearLayout tasksMain = column();
+        pages.addView(tasksMain, new FrameLayout.LayoutParams(-1, -1));
+        tasksMain.setVisibility(View.GONE);
+        tasksPage = tasksMain;
+        buildTasksPage(tasksMain);
         LinearLayout signalMain = column();
         signalMain.setPadding(dp(20), dp(16), dp(20), dp(16));
         pages.addView(signalMain, new FrameLayout.LayoutParams(-1, -1));
@@ -260,11 +264,12 @@ public class MainActivity extends Activity {
         brandRow.addView(brand, new LinearLayout.LayoutParams(dp(34), dp(34)));
         brandRow.addView(label("  EX5 Dev Tool", 15, TEXT, true));
         rail.addView(brandRow);
-        navs[0] = navItem("ADB", true, null);
-        navs[1] = navItem("Car status", false, null);
-        navs[2] = navItem("Signals", false, null);
-        navs[3] = navItem("Files", false, null);
-        navs[4] = navItem("Remote", false, null);
+        navs[P_ADB] = navItem("ADB", true, null);
+        navs[P_SYS] = navItem("System", false, null);
+        navs[P_TASKS] = navItem("Tasks", false, null);
+        navs[P_SIGNALS] = navItem("Signals", false, null);
+        navs[P_FILES] = navItem("Files", false, null);
+        navs[P_REMOTE] = navItem("Remote", false, null);
         for (int i = 0; i < navs.length; i++) {
             final int page = i;
             navs[i].setOnClickListener(v -> showPage(page));
@@ -452,7 +457,7 @@ public class MainActivity extends Activity {
         int current = AdbSession.minutes(this);
         for (int i = 0; i < timerSegs.length; i++) {
             boolean on = AutoOff.CHOICES[i] == current;
-            timerSegs[i].setBackground(on ? rounded(RAISED, Color.parseColor("#3a3a34"), 9) : null);
+            timerSegs[i].setBackground(on ? rounded(RAISED, RAISED_LINE, 9) : null);
             timerSegs[i].setTextColor(on ? TEXT : MUTED);
         }
     }
@@ -542,17 +547,19 @@ public class MainActivity extends Activity {
 
     private void showPage(int page) {
         currentPage = page;
-        adbPage.setVisibility(page == 0 ? View.VISIBLE : View.GONE);
-        statusPage.setVisibility(page == 1 ? View.VISIBLE : View.GONE);
-        signalPage.setVisibility(page == 2 ? View.VISIBLE : View.GONE);
-        filesPage.setVisibility(page == 3 ? View.VISIBLE : View.GONE);
-        remotePage.setVisibility(page == 4 ? View.VISIBLE : View.GONE);
-        if (page != 4) { dismissPair(); remoteCodeText.setText(""); remoteIdText.setText(""); } else paintRemote();
-        if (page == 3) openFilesPage();
+        adbPage.setVisibility(page == P_ADB ? View.VISIBLE : View.GONE);
+        statusPage.setVisibility(page == P_SYS ? View.VISIBLE : View.GONE);
+        tasksPage.setVisibility(page == P_TASKS ? View.VISIBLE : View.GONE);
+        signalPage.setVisibility(page == P_SIGNALS ? View.VISIBLE : View.GONE);
+        filesPage.setVisibility(page == P_FILES ? View.VISIBLE : View.GONE);
+        remotePage.setVisibility(page == P_REMOTE ? View.VISIBLE : View.GONE);
+        if (page != P_REMOTE) { dismissPair(); remoteCodeText.setText(""); remoteIdText.setText(""); } else paintRemote();
+        if (page == P_FILES) openFilesPage();
         for (int i = 0; i < navs.length; i++) styleNav(navs[i], i == page);
-        if (page == 1) updateStatusPage();
-        if (page == 2) updateSignalPage();
-        if (page == 2 && adaptMode) startAdapt(); else stopAdapt();
+        if (page == P_SYS) sysOpen(); else sysClose();
+        if (page == P_TASKS) tasksOpen(); else tasksClose();
+        if (page == P_SIGNALS) updateSignalPage();
+        if (page == P_SIGNALS && adaptMode) startAdapt(); else stopAdapt();
     }
 
     private void styleNav(TextView t, boolean active) {
@@ -756,73 +763,158 @@ public class MainActivity extends Activity {
     private VhalNames vhalNames = VhalNames.parse(null);
     private final Set<Long> pinnedKeys = new HashSet<>();
     private EditText signalSearch;
-    private TextView signalInfo, signalMessage, snapButton, clearSnapButton, changedButton;
+    private TextView signalMessage, snapButton, clearSnapButton, changedButton;
     private boolean onlyChanged;
     private List<SignalStore.Row> signalRows = new ArrayList<>();
     private BaseAdapter signalAdapter;
 
+    private static final float[] SIG_COLS = {1.05f, .95f, 2.3f, .8f, .7f, .6f, .95f, 1.5f, .8f};
+    private TextView statCount, statCountLabel, statPinned, statChanged, statChangedLabel, statSource, statSourceLabel;
+
+    private static final class SigHolder {
+        View edge;
+        TextView star, id, hex, name, desc, type, area, access, mode, value, updated;
+    }
+
+    private TextView smallButton(String text, boolean primary) {
+        TextView t = label(text, 13, primary ? ON_ACCENT : TEXT, primary);
+        t.setGravity(Gravity.CENTER);
+        t.setMinHeight(dp(40));
+        t.setPadding(dp(12), dp(6), dp(12), dp(6));
+        t.setBackground(primary ? rounded(ACCENT, ACCENT, 9) : rounded(RAISED, LINE, 9));
+        return t;
+    }
+
+    private TextView tag() {
+        TextView t = label("", 10, MUTED, true);
+        t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        t.setPadding(dp(6), dp(2), dp(6), dp(2));
+        return t;
+    }
+
+    /** One table line: 3 dp change edge, star (30 dp), then the weighted columns of signals-A-table.html. */
+    private LinearLayout signalGrid(View edge, View star, View... cells) {
+        LinearLayout line = row();
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.addView(edge, new LinearLayout.LayoutParams(dp(3), -1));
+        LinearLayout inner = row();
+        inner.setGravity(Gravity.CENTER_VERTICAL);
+        inner.setPadding(dp(13), 0, dp(16), 0);
+        inner.addView(star, new LinearLayout.LayoutParams(dp(30), -2));
+        for (int i = 0; i < cells.length; i++) inner.addView(cells[i], withMarginLeft(0, -2, SIG_COLS[i], 8));
+        line.addView(inner, new LinearLayout.LayoutParams(0, -2, 1f));
+        return line;
+    }
+
+    /** A cell holding a tag that keeps its own width. */
+    private LinearLayout tagCell(TextView tag) {
+        LinearLayout cell = row();
+        cell.addView(tag);
+        return cell;
+    }
+
+    private LinearLayout statBlock(TextView big, TextView small) {
+        LinearLayout b = column();
+        big.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        b.addView(big);
+        b.addView(small);
+        return b;
+    }
+
     private void buildSignalPage(LinearLayout main) {
         loadNames();
         loadPins();
-        main.setPadding(dp(24), dp(22), dp(24), dp(22));
+        main.setPadding(dp(18), dp(16), dp(18), dp(16));
+        LinearLayout wt = column();
+        wt.setBackground(rounded(PANEL, LINE, 16));
+        main.addView(wt, new LinearLayout.LayoutParams(-1, -1));
+
         LinearLayout controls = row();
         controls.setGravity(Gravity.CENTER_VERTICAL);
-        signalSearch = new EditText(this);
-        signalSearch.setHint("Search name / hex / value");
-        signalSearch.setHintTextColor(INK3);
-        signalSearch.setTextColor(TEXT);
-        signalSearch.setSingleLine(true);
-        signalSearch.setBackground(rounded(INSET, LINE, 12));
-        signalSearch.setPadding(dp(16), dp(10), dp(16), dp(10));
-        signalSearch.setMinHeight(dp(48));
-        signalSearch.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 16 * density);
-        signalSearch.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
-            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
-            @Override public void afterTextChanged(Editable s) { updateSignalPage(); }
-        });
+        controls.setPadding(dp(16), dp(12), dp(16), dp(12));
         LinearLayout src = row();
-        src.setBackground(rounded(INSET, LINE, 12));
-        src.setPadding(dp(4), dp(4), dp(4), dp(4));
-        srcVhal = label("VHAL", 15, TEXT, true);
-        srcApvp = label("APVP", 15, MUTED, true);
-        srcAdapt = label("ADAPT", 15, MUTED, true);
+        src.setBackground(rounded(BG, LINE, 10));
+        src.setPadding(dp(3), dp(3), dp(3), dp(3));
+        srcVhal = label("VHAL", 13, TEXT, true);
+        srcApvp = label("APVP", 13, MUTED, true);
+        srcAdapt = label("ADAPT", 13, MUTED, true);
         for (TextView t : new TextView[] {srcVhal, srcApvp, srcAdapt}) {
             t.setGravity(Gravity.CENTER);
-            src.addView(t, new LinearLayout.LayoutParams(dp(84), dp(42)));
+            src.addView(t, new LinearLayout.LayoutParams(dp(70), dp(38)));
         }
         srcVhal.setOnClickListener(v -> setSource(0));
         srcApvp.setOnClickListener(v -> setSource(1));
         srcAdapt.setOnClickListener(v -> setSource(2));
         controls.addView(src);
-        adaptModuleButton = button("Module: " + adaptModule, false);
+        signalSearch = new EditText(this);
+        signalSearch.setHint("Search name, hex or ID");
+        signalSearch.setHintTextColor(INK3);
+        signalSearch.setTextColor(TEXT);
+        signalSearch.setSingleLine(true);
+        signalSearch.setBackground(rounded(BG, LINE, 10));
+        signalSearch.setPadding(dp(14), dp(8), dp(14), dp(8));
+        signalSearch.setMinHeight(dp(40));
+        signalSearch.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 13 * density);
+        signalSearch.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(Editable s) { updateSignalPage(); }
+        });
+        controls.addView(signalSearch, withMarginLeft(0, -2, 1f, 10));
+        adaptModuleButton = smallButton("Module: " + adaptModule + " ▾", false);
         adaptModuleButton.setOnClickListener(v -> chooseAdaptModule());
         adaptModuleButton.setVisibility(View.GONE);
         controls.addView(adaptModuleButton, marginLeft(10));
-        controls.addView(signalSearch, withMarginLeft(0, -2, 1f, 12));
-        snapButton = button("Take snapshot", false);
-        snapButton.setOnClickListener(v -> { store().takeSnapshot(System.currentTimeMillis()); updateSignalPage(); });
-        controls.addView(snapButton, marginLeft(10));
-        clearSnapButton = button("Clear snapshot", false);
-        clearSnapButton.setOnClickListener(v -> { store().clearSnapshot(); updateSignalPage(); });
-        controls.addView(clearSnapButton, marginLeft(10));
-        changedButton = button("Changed only: off", false);
+        changedButton = smallButton("Changed only", false);
         changedButton.setOnClickListener(v -> { onlyChanged = !onlyChanged; updateSignalPage(); });
         controls.addView(changedButton, marginLeft(10));
-        exportButton = button("Export CSV", true);
+        snapButton = smallButton("Snapshot", false);
+        snapButton.setOnClickListener(v -> { store().takeSnapshot(System.currentTimeMillis()); updateSignalPage(); });
+        controls.addView(snapButton, marginLeft(10));
+        clearSnapButton = smallButton("Clear", false);
+        clearSnapButton.setOnClickListener(v -> { store().clearSnapshot(); updateSignalPage(); });
+        controls.addView(clearSnapButton, marginLeft(10));
+        exportButton = smallButton("Export CSV", true);
         exportButton.setOnClickListener(v -> exportCsv());
         controls.addView(exportButton, marginLeft(10));
-        main.addView(controls);
+        wt.addView(controls);
+        wt.addView(divider());
 
-        signalInfo = label("", 13, INK3, false);
-        signalInfo.setPadding(dp(2), dp(12), 0, dp(6));
-        main.addView(signalInfo);
+        LinearLayout stats = row();
+        stats.setGravity(Gravity.BOTTOM);
+        stats.setPadding(dp(16), dp(12), dp(16), dp(4));
+        statCount = label("0", 20, TEXT, true);
+        statCountLabel = label("signals", 12, MUTED, false);
+        statPinned = label("0", 20, TEXT, true);
+        statChanged = label("—", 20, ACCENT, true);
+        statChangedLabel = label("no snapshot yet", 12, MUTED, false);
+        statSource = label("VHAL", 20, TEXT, true);
+        statSourceLabel = label("", 12, MUTED, false);
+        stats.addView(statBlock(statCount, statCountLabel));
+        stats.addView(statBlock(statPinned, label("pinned", 12, MUTED, false)), marginLeft(26));
+        stats.addView(statBlock(statChanged, statChangedLabel), marginLeft(26));
+        stats.addView(statBlock(statSource, statSourceLabel), withMarginLeft(0, -2, 1f, 26));
+        stats.addView(label("Tap a row to pin", 12, INK3, false));
+        wt.addView(stats);
         signalMessage = label("", 13, MUTED, false);
-        main.addView(signalMessage);
+        signalMessage.setPadding(dp(16), dp(4), dp(16), 0);
+        wt.addView(signalMessage);
 
-        LinearLayout listCard = column();
-        listCard.setBackground(rounded(INSET, LINE, 16));
-        listCard.setPadding(dp(6), dp(6), dp(6), dp(6));
+        String[] heads = {"Prop ID", "Hex", "Name", "Type", "Area", "Access", "Mode", "Value", "Updated"};
+        TextView[] hv = new TextView[heads.length];
+        for (int i = 0; i < heads.length; i++) {
+            hv[i] = label(heads[i].toUpperCase(Locale.ROOT), 11, MUTED, false);
+            hv[i].setLetterSpacing(0.08f);
+            hv[i].setSingleLine(true);
+            if (i >= 7) hv[i].setGravity(Gravity.END);
+        }
+        // empty TextView, not a bare View: a bare View with wrap_content takes all the height and centres the header
+        LinearLayout header = signalGrid(new View(this), label("", 11, MUTED, false), hv);
+        header.getChildAt(0).setLayoutParams(new LinearLayout.LayoutParams(dp(3), 1)); // no full-height edge in the header row
+        header.setPadding(0, dp(14), 0, dp(8));
+        wt.addView(header, new LinearLayout.LayoutParams(-1, -2));
+        wt.addView(divider());
+
         ListView list = new ListView(this);
         list.setDividerHeight(1);
         list.setDivider(new android.graphics.drawable.ColorDrawable(LINE));
@@ -831,7 +923,7 @@ public class MainActivity extends Activity {
             @Override public Object getItem(int position) { return signalRows.get(position); }
             @Override public long getItemId(int position) { return signalRows.get(position).key; }
             @Override public View getView(int position, View convertView, ViewGroup parent) {
-                LinearLayout line = convertView instanceof LinearLayout ? (LinearLayout) convertView : makeSignalRow();
+                View line = convertView != null && convertView.getTag() instanceof SigHolder ? convertView : makeSignalRow();
                 bindSignalRow(line, signalRows.get(position));
                 return line;
             }
@@ -843,60 +935,93 @@ public class MainActivity extends Activity {
             savePins();
             updateSignalPage();
         });
-        listCard.addView(list, new LinearLayout.LayoutParams(-1, -1));
         setSourceStyleOnly();
-        LinearLayout.LayoutParams lcp = new LinearLayout.LayoutParams(-1, 0, 1f);
-        lcp.topMargin = dp(6);
-        main.addView(listCard, lcp);
+        wt.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
         updateSignalPage();
     }
 
-    private LinearLayout makeSignalRow() {
-        LinearLayout line = row();
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(dp(12), dp(10), dp(12), dp(10));
-        line.setMinimumHeight(dp(64));
-        TextView star = label("☆", 24, MUTED, false);
-        star.setGravity(Gravity.CENTER);
-        line.addView(star, new LinearLayout.LayoutParams(dp(44), -2));
+    private View makeSignalRow() {
+        SigHolder h = new SigHolder();
+        h.edge = new View(this);
+        h.star = label("☆", 15, MUTED, false);
+        h.id = label("", 13, MUTED, false);
+        h.hex = label("", 13, MUTED, false);
+        for (TextView t : new TextView[] {h.id, h.hex}) { t.setTypeface(Typeface.MONOSPACE); t.setSingleLine(true); }
         LinearLayout names = column();
-        names.addView(label("", 15, TEXT, true));
-        TextView sub = label("", 12, INK3, false);
-        sub.setTypeface(Typeface.MONOSPACE);
-        names.addView(sub);
-        line.addView(names, new LinearLayout.LayoutParams(0, -2, 3f));
-        TextView area = label("", 12, INK3, false);
-        area.setTypeface(Typeface.MONOSPACE);
-        line.addView(area, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView val = label("", 16, TEXT, true);
-        val.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        line.addView(val, new LinearLayout.LayoutParams(0, -2, 3f));
-        line.addView(label("", 12, INK3, false), new LinearLayout.LayoutParams(0, -2, 2f));
+        h.name = label("", 14, TEXT, true);
+        h.name.setSingleLine(true);
+        h.desc = label("", 11, MUTED, false);
+        h.desc.setSingleLine(true);
+        names.addView(h.name);
+        names.addView(h.desc);
+        h.type = tag();
+        h.access = tag();
+        h.area = label("", 13, MUTED, false);
+        h.area.setTypeface(Typeface.MONOSPACE);
+        h.mode = label("", 12, MUTED, false);
+        h.mode.setTypeface(Typeface.MONOSPACE);
+        h.value = label("", 14, TEXT, false);
+        h.value.setTypeface(Typeface.MONOSPACE);
+        h.value.setGravity(Gravity.END);
+        h.updated = label("", 12, MUTED, false);
+        h.updated.setTypeface(Typeface.MONOSPACE);
+        h.updated.setGravity(Gravity.END);
+        LinearLayout line = signalGrid(h.edge, h.star, h.id, h.hex, names, tagCell(h.type), h.area, tagCell(h.access), h.mode, h.value, h.updated);
+        line.setMinimumHeight(dp(40));
+        line.getChildAt(1).setPadding(dp(13), dp(6), dp(16), dp(6));
+        line.setTag(h);
         return line;
     }
 
-    private void bindSignalRow(LinearLayout line, SignalStore.Row row) {
+    private void bindSignalRow(View view, SignalStore.Row row) {
+        SigHolder h = (SigHolder) view.getTag();
+        h.star.setText(row.pinned ? "★" : "☆");
+        h.star.setTextColor(row.pinned ? ACCENT : MUTED);
+        boolean changed = row.changedSnapshot;
+        view.setBackgroundColor(changed ? Color.argb(31, 255, 122, 26) : Color.TRANSPARENT);
+        h.edge.setBackgroundColor(changed ? ACCENT : Color.TRANSPARENT);
+        h.id.setText(Integer.toUnsignedString(row.prop));
+        String type = "", access = "", mode = "", desc = "";
+        if (adaptMode) {
+            h.hex.setText(VhalNames.shortHex(row.prop));
+            desc = "ADAPT " + adaptModule;
+        } else if (apvpMode) {
+            ApvpConfig.Signal sig = apvpConfig != null ? apvpConfig.byId(row.prop) : null;
+            h.hex.setText(VhalNames.shortHex(row.prop));
+            if (sig != null) {
+                type = sig.typeName();
+                access = sig.readOnly ? "R" : "RW";
+                desc = sig.module;
+            }
+        } else {
+            h.hex.setText(VhalNames.hex(row.prop));
+            type = VhalNames.dataTypeName(row.prop);
+            VhalNames.Info info = vhalNames.info(row.prop);
+            if (info != null) {
+                access = VhalNames.accessShort(info.access);
+                mode = VhalNames.modeShort(info.changeMode);
+            }
+        }
+        h.name.setText(row.name.isEmpty() ? "(no standard name)" : row.name);
+        h.name.setTextColor(row.name.isEmpty() ? MUTED : TEXT);
+        h.desc.setText(desc);
+        h.desc.setVisibility(desc.isEmpty() ? View.GONE : View.VISIBLE);
+        h.type.setText(type);
+        h.type.setBackground(type.isEmpty() ? null : rounded(RAISED, RAISED, 5));
+        h.access.setText(access);
+        h.access.setBackground(access.isEmpty() ? null : rounded(RAISED, RAISED, 5));
+        h.area.setText(String.valueOf(row.area));
+        h.mode.setText(mode);
+        h.value.setText(row.display);
         long now = System.currentTimeMillis();
-        TextView star = (TextView) line.getChildAt(0);
-        star.setText(row.pinned ? "★" : "☆");
-        star.setTextColor(row.pinned ? ACCENT : INK4);
-        LinearLayout names = (LinearLayout) line.getChildAt(1);
-        ((TextView) names.getChildAt(0)).setText(row.name.isEmpty() ? "(no standard name)" : row.name);
-        ApvpConfig.Signal apvpSig = apvpMode && apvpConfig != null ? apvpConfig.byId(row.prop) : null;
-        ((TextView) names.getChildAt(1)).setText(adaptMode ? row.prop + " · ADAPT " + adaptModule : apvpSig != null ? row.prop + " · " + apvpSig.module + " · " + apvpSig.typeName()
-                : VhalNames.hex(row.prop) + " · " + VhalNames.dataTypeName(row.prop));
-        ((TextView) line.getChildAt(2)).setText(row.area == 0 ? "—" : "area 0x" + Integer.toHexString(row.area));
-        TextView value = (TextView) line.getChildAt(3);
-        value.setText(row.display);
         boolean fresh = row.changedAtMs > 0 && now - row.changedAtMs < 5000;
-        value.setTextColor(row.status != 0 ? MUTED : fresh || row.changedSnapshot ? ACCENT : TEXT);
-        TextView extra = (TextView) line.getChildAt(4);
-        if (row.changedSnapshot) extra.setText("was: " + (row.snapshot == null ? "(none)" : row.snapshot));
-        else extra.setText(row.changedAtMs > 0 ? "changed " + SysFormat.ago(now - row.changedAtMs) : "");
+        h.value.setTextColor(row.status != 0 ? MUTED : fresh ? ACCENT : TEXT);
+        boolean noTime = "static".equals(mode) || row.updatedAtMs <= 0 || row.display.startsWith("[string]") || row.display.startsWith("[hidden]");
+        h.updated.setText(noTime ? "—" : new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(row.updatedAtMs)));
     }
 
     private void setSourceStyleOnly() {
-        srcVhal.setBackground(rounded(RAISED, Color.parseColor("#3a3a34"), 9));
+        srcVhal.setBackground(rounded(RAISED, RAISED, 7));
     }
 
     // ---- Files page: car storage browser + Wi-Fi share ----------------------------------------
@@ -1535,7 +1660,7 @@ public class MainActivity extends Activity {
         remoteStatus.setText("On \u00b7 " + min + " min");
         remoteDot.setVisibility(View.VISIBLE);
         remoteStart.setText("Stop");
-        if (currentPage != 4) return;
+        if (currentPage != P_REMOTE) return;
         remoteIdText.setText("ID " + RemoteIdentity.deviceId(h.address()));
         String code = remoteCode.current(now);
         remoteCodeText.setText(code.substring(0, 3) + " " + code.substring(3));
@@ -1602,7 +1727,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     addHistory("Wi-Fi " + line);
                     shareLog.setText(line + "\n" + shareLog.getText());
-                    if (currentPage == 3 && "inbox".equals(fileRootId)) openDir(fileDir);
+                    if (currentPage == P_FILES && "inbox".equals(fileRootId)) openDir(fileDir);
                 });
             }
             @Override public void onStopped(String reason) {
@@ -1771,7 +1896,7 @@ public class MainActivity extends Activity {
         adaptMode = source == 2;
         TextView[] segs = {srcVhal, srcApvp, srcAdapt};
         for (int i = 0; i < segs.length; i++) {
-            segs[i].setBackground(i == source ? rounded(RAISED, Color.parseColor("#3a3a34"), 9) : null);
+            segs[i].setBackground(i == source ? rounded(RAISED, RAISED, 7) : null);
             segs[i].setTextColor(i == source ? TEXT : MUTED);
         }
         adaptModuleButton.setVisibility(adaptMode ? View.VISIBLE : View.GONE);
@@ -1779,7 +1904,7 @@ public class MainActivity extends Activity {
         exportButton.setAlpha(adaptMode ? 0.45f : 1f);
         signalSay("", MUTED);
         if (apvpMode) ensureApvp();
-        if (adaptMode && currentPage == 2) startAdapt(); else stopAdapt();
+        if (adaptMode && currentPage == P_SIGNALS) startAdapt(); else stopAdapt();
         updateSignalPage();
     }
 
@@ -1817,7 +1942,7 @@ public class MainActivity extends Activity {
             adaptResult = r;
             runOnUiThread(() -> {
                 if (r.permissionDenied && !adaptPermLogged) { adaptPermLogged = true; History.add(this, "✗ " + AdaptSource.PERMISSION_DENIED); }
-                if (currentPage == 2) updateSignalPage();
+                if (currentPage == P_SIGNALS) updateSignalPage();
             });
         });
     }
@@ -1862,8 +1987,8 @@ public class MainActivity extends Activity {
             adaptModule = m;
             adaptResult = null;
             adaptSignals.clear();
-            adaptModuleButton.setText("Module: " + m);
-            if (adaptMode && currentPage == 2) startAdapt();
+            adaptModuleButton.setText("Module: " + m + " ▾");
+            if (adaptMode && currentPage == P_SIGNALS) startAdapt();
             updateSignalPage();
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(480));
@@ -1948,10 +2073,6 @@ public class MainActivity extends Activity {
                 : st.rows(vhalNames, signalSearch.getText().toString(), onlyChanged, pinnedKeys);
         signalAdapter.notifyDataSetChanged();
         boolean snap = st.hasSnapshot();
-        String snapText = snap
-                ? " · Snapshot " + new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(st.snapshotAtMs()))
-                  + " · differs from snapshot " + st.changedSinceSnapshot() + " values"
-                : " · no snapshot yet";
         String source;
         AdaptSource.Result ar = adaptResult;
         if (adaptMode) source = ar == null ? "ADAPT " + adaptModule + " starting…" : ar.status;
@@ -1960,9 +2081,13 @@ public class MainActivity extends Activity {
         else if (cfg == null) source = "APVP " + "not ready";
         else source = "APVP " + (apvpConnected ? "connected" : "not found")
                 + " · " + cfg.signals.size() + " in table (location/GNSS hidden)";
-        signalInfo.setText("Showing " + signalRows.size() + " / " + st.size() + " values · "
-                + source + snapText + " · pinned " + pinnedKeys.size()
-                + " · tap a row to pin");
+        statCount.setText(String.valueOf(st.size()));
+        statCountLabel.setText(signalRows.size() == st.size() ? "signals" : "signals · " + signalRows.size() + " shown");
+        statPinned.setText(String.valueOf(pinnedKeys.size()));
+        statChanged.setText(snap ? String.valueOf(st.changedSinceSnapshot()) : "—");
+        statChangedLabel.setText(snap ? "changed since snapshot " + new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(st.snapshotAtMs())) : "no snapshot yet");
+        statSource.setText(adaptMode ? "ADAPT" : apvpMode ? "APVP" : "VHAL");
+        statSourceLabel.setText(source.replaceFirst("^(VHAL|APVP|ADAPT):? ", ""));
         if (apvpMode && apvpError != null && cfg == null) signalSay(apvpError, BAD);
         if (adaptMode && ar != null) {
             if (ar.status.equals(AdaptSource.NOT_AVAILABLE) || ar.status.startsWith("ADAPT: platform")) signalSay(ar.status, MUTED);
@@ -1970,9 +2095,10 @@ public class MainActivity extends Activity {
             else if (!ar.ok) signalSay(ar.status, BAD);
             else signalSay("", MUTED);
         }
-        snapButton.setText(snap ? "Retake snapshot" : "Take snapshot");
+        snapButton.setText(snap ? "Retake" : "Snapshot");
         clearSnapButton.setAlpha(snap ? 1f : 0.45f);
-        changedButton.setText("Changed only: " + (onlyChanged ? "on" : "off"));
+        changedButton.setTextColor(onlyChanged ? ACCENT : TEXT);
+        changedButton.setBackground(rounded(RAISED, onlyChanged ? ACCENT : LINE, 9));
     }
 
     private void exportCsv() {
@@ -2036,148 +2162,768 @@ public class MainActivity extends Activity {
         getSharedPreferences(AdbSession.PREFS, MODE_PRIVATE).edit().putStringSet("signal_pins", out).apply();
     }
 
-    // ---- Live Status page --------------------------------------------------------------
+    // ---- System page (design/ui/system/system-G-net.html): head-unit stats, sampled only while the page is visible ----
+    // Root-only values (CPU per core, cpufreq, GPU, thermal) come from one self-exiting script (SysStats/StatsRunner);
+    // RAM, storage and network come from normal app APIs. Unreadable values show n/a and leave a gap in the graph.
 
-    private void buildStatusPage(LinearLayout main) {
+    private final java.util.concurrent.ExecutorService statsExec = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private StatsRunner sysRunner;
+    private TextView sysTitle, sysSub, sysLive, cpuHead, cpuBig, cpuSub, coreCaption, shaderCount;
+    private GraphView cpuGraph;
+    private LinearLayout coreGrid, shaderSquares;
+    private Tile gpuTile, ramTile, storageTile, netTile;
+    private BarView storageBar;
+    private final Map<Integer, Tile> coreTiles = new java.util.TreeMap<>();
+    private SysStats.Ring cpuRing, gpuRing, gpuCompRing, ramRing, rxRing, txRing;
+    private final Map<Integer, SysStats.Ring> coreRings = new HashMap<>();
+    private SysStats.Report sysPrev, sysReport;
+    private Map<Integer, Float> corePct = new HashMap<>();
+    private float cpuPct = Float.NaN;
+    private long sysReportMs, netPrevMs, netPrevRx = -1, netPrevTx = -1;
+
+    /** One small inset tile: title left, value right, optional graph, sub line. */
+    private final class Tile {
+        final LinearLayout box = column();
+        final TextView title = label("", 12, MUTED, false);
+        final TextView value = label("", 12, TEXT, false);
+        final TextView sub = label("", 12, MUTED, false);
+        GraphView graph;
+
+        Tile(String name, boolean withGraph) {
+            box.setBackground(rounded(BG, LINE, 12));
+            box.setPadding(dp(11), dp(9), dp(11), dp(9));
+            title.setText(name);
+            value.setTypeface(Typeface.MONOSPACE);
+            sub.setTypeface(Typeface.MONOSPACE);
+            LinearLayout head = row();
+            head.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+            head.addView(value);
+            box.addView(head);
+            if (withGraph) {
+                graph = new GraphView(MainActivity.this);
+                graph.setMinimumHeight(dp(36));
+                LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, 0, 1f);
+                gp.topMargin = dp(6);
+                box.addView(graph, gp);
+            }
+            box.addView(sub, topMargin(6));
+        }
+    }
+
+    private void buildSystemPage(LinearLayout main) {
         main.setPadding(dp(24), dp(22), dp(24), dp(22));
-        // hero band: the three things you glance at while parked
-        LinearLayout band = row();
-        band.setGravity(Gravity.TOP);
-        band.setBackground(rounded(PANEL, LINE, 16));
-        View stripe = new View(this);
-        GradientDrawable sg = new GradientDrawable();
-        sg.setColor(LINE);
-        sg.setCornerRadii(new float[] {dp(16), dp(16), 0, 0, 0, 0, dp(16), dp(16)});
-        stripe.setBackground(sg);
-        statusStripe = stripe;
-        band.addView(stripe, new LinearLayout.LayoutParams(dp(6), -1));
-        LinearLayout gear = column();
-        gear.setPadding(dp(28), dp(20), dp(28), dp(20));
-        gear.addView(cap("GEAR"));
-        sGear = label("—", 64, TEXT, true);
-        sGear.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        gear.addView(sGear);
-        band.addView(gear, new LinearLayout.LayoutParams(dp(220), -2));
-        LinearLayout speed = column();
-        speed.setPadding(dp(8), dp(20), dp(28), dp(20));
-        speed.addView(cap("SPEED"));
-        sSpeed = label("—", 44, TEXT, true);
-        sSpeed.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        speed.addView(sSpeed);
-        band.addView(speed, new LinearLayout.LayoutParams(0, -2, 1f));
-        LinearLayout ign = column();
-        ign.setPadding(dp(8), dp(20), dp(28), dp(20));
-        ign.addView(cap("IGNITION"));
-        sIgnition = label("—", 44, TEXT, true);
-        sIgnition.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        ign.addView(sIgnition);
-        band.addView(ign, new LinearLayout.LayoutParams(0, -2, 1f));
-        LinearLayout chipBox = column();
-        chipBox.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-        chipBox.setPadding(0, 0, dp(24), 0);
-        vhalChip = pill("VHAL: …", MUTED);
-        chipBox.addView(vhalChip);
-        band.addView(chipBox, new LinearLayout.LayoutParams(-2, -1));
-        main.addView(band);
+        LinearLayout head = row();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setBackground(rounded(PANEL, LINE, 16));
+        head.setPadding(dp(20), dp(16), dp(20), dp(16));
+        LinearLayout ht = column();
+        ht.addView(cap("HEAD UNIT"));
+        sysTitle = label("", 22, TEXT, true);
+        sysTitle.setPadding(0, dp(6), 0, 0);
+        ht.addView(sysTitle);
+        sysSub = label("", 12, MUTED, false);
+        sysSub.setTypeface(Typeface.MONOSPACE);
+        sysSub.setPadding(0, dp(6), 0, 0);
+        ht.addView(sysSub);
+        head.addView(ht, new LinearLayout.LayoutParams(0, -2, 1f));
+        sysLive = label("", 13, MUTED, false);
+        head.addView(sysLive);
+        main.addView(head);
 
-        LinearLayout cols = row();
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
-        cp.topMargin = dp(16);
-        main.addView(cols, cp);
+        LinearLayout grid = row();
+        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, 0, 1f);
+        gl.topMargin = dp(14);
+        main.addView(grid, gl);
 
-        LinearLayout car = card("CAR · READ-ONLY FROM VHAL");
-        sBattery = stat(wrapRow(car), "Battery energy left", "—");
-        sTemp = stat(lastRow(car), "Outside temp", "—");
-        sOdo = stat(wrapRow(car), "Odometer", "—");
-        cols.addView(car, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout cpu = column();
+        cpu.setBackground(rounded(PANEL, LINE, 16));
+        cpu.setPadding(dp(20), dp(18), dp(20), dp(18));
+        LinearLayout ch = row();
+        cpuHead = cap("CPU · LAST 60 S");
+        ch.addView(cpuHead, new LinearLayout.LayoutParams(0, -2, 1f));
+        ch.addView(label("sample history", 12, MUTED, false));
+        cpu.addView(ch);
+        LinearLayout big = row();
+        big.setGravity(Gravity.BOTTOM);
+        cpuBig = label("n/a", 30, TEXT, true);
+        cpuBig.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        big.addView(cpuBig);
+        cpuSub = label("  total", 12, MUTED, false);
+        cpuSub.setPadding(0, 0, 0, dp(6));
+        big.addView(cpuSub);
+        cpu.addView(big, topMargin(6));
+        cpuGraph = new GraphView(this);
+        LinearLayout.LayoutParams cg = new LinearLayout.LayoutParams(-1, dp(72));
+        cg.topMargin = dp(8);
+        cpu.addView(cpuGraph, cg);
+        coreGrid = column();
+        LinearLayout.LayoutParams cgl = new LinearLayout.LayoutParams(-1, 0, 1f);
+        cgl.topMargin = dp(10);
+        cpu.addView(coreGrid, cgl);
+        coreCaption = label("", 12, MUTED, false);
+        coreCaption.setTypeface(Typeface.MONOSPACE);
+        cpu.addView(coreCaption, topMargin(8));
+        grid.addView(cpu, new LinearLayout.LayoutParams(0, -1, 1.45f));
 
-        LinearLayout sys = card("SYSTEM");
-        sDevice = stat(wrapRow(sys), "Model (ro.product.device)", "—");
-        sAndroid = stat(lastRow(sys), "Android", "—");
-        sDevice.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 16 * density);
-        sUptime = stat(wrapRow(sys), "Uptime", "—");
-        sRam = stat(lastRow(sys), "RAM used / total", "—");
-        sStorage = stat(wrapRow(sys), "Free space /data", "—");
-        cols.addView(sys, withMarginLeft(0, -2, 1f, 16));
-
-        LinearLayout net = card("NETWORK");
-        sRoute = stat(wrapRow(net), "Internet via (default route)", "—");
-        sIfaces = label("", 14, INK3, false);
-        sIfaces.setTypeface(Typeface.MONOSPACE);
-        sIfaces.setLineSpacing(0, 1.4f);
-        sIfaces.setPadding(0, dp(12), 0, 0);
-        net.addView(sIfaces);
-        TextView note = label("This app sends nothing to the internet and pings nothing. This page only reads local values.", 12, INK3, false);
-        note.setPadding(0, dp(10), 0, 0);
-        net.addView(note);
-        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2);
-        np.topMargin = dp(16);
-        main.addView(net, np);
-        updateStatusPage();
+        LinearLayout right = column();
+        right.setBackground(rounded(PANEL, LINE, 16));
+        right.setPadding(dp(20), dp(18), dp(20), dp(18));
+        right.addView(cap("GPU · MEMORY · STORAGE · NETWORK"));
+        gpuTile = new Tile("GPU", true);
+        right.addView(gpuTile.box, weightTop(1.4f, 8));
+        LinearLayout shaders = row();
+        shaders.setGravity(Gravity.CENTER_VERTICAL);
+        shaders.addView(label("Shader cores", 12, MUTED, false));
+        shaderSquares = row();
+        shaders.addView(shaderSquares, marginLeft(8));
+        shaderCount = label("n/a", 12, MUTED, false);
+        shaders.addView(shaderCount, marginLeft(8));
+        right.addView(shaders, topMargin(8));
+        ramTile = new Tile("RAM", true);
+        right.addView(ramTile.box, weightTop(1f, 8));
+        storageTile = new Tile("Storage · user data", false);
+        storageBar = new BarView(this);
+        LinearLayout.LayoutParams sb = new LinearLayout.LayoutParams(-1, dp(10));
+        sb.topMargin = dp(10);
+        storageTile.box.addView(storageBar, 1, sb);
+        right.addView(storageTile.box, topMargin(8));
+        netTile = new Tile("Network", true);
+        right.addView(netTile.box, weightTop(1f, 8));
+        grid.addView(right, withMarginLeft(0, -1, 1f, 14));
     }
 
-    /** A fresh single-stat row inside a card (stat() adds the tile; the gap above comes from here). */
-    private LinearLayout wrapRow(LinearLayout card) {
-        LinearLayout r = row();
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        if (card.getChildCount() > 1) lp.topMargin = dp(12);
-        card.addView(r, lp);
-        return r;
+    private LinearLayout.LayoutParams weightTop(float weight, int topDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, weight);
+        lp.topMargin = dp(topDp);
+        return lp;
     }
 
-    /** Puts the next stat beside the previous one in the same row. */
-    private LinearLayout lastRow(LinearLayout card) { return (LinearLayout) card.getChildAt(card.getChildCount() - 1); }
-
-    private Float vFloat(int prop) {
-        VhalCodec.Value v = vhalValues.get(prop);
-        return v != null && v.available() && v.isFloat ? v.floatValue : null;
+    /** Page shown: fresh in-memory history (nothing is kept while the page is hidden). */
+    private void sysOpen() {
+        if (cpuRing != null) return;
+        cpuRing = new SysStats.Ring(); gpuRing = new SysStats.Ring(); gpuCompRing = new SysStats.Ring();
+        ramRing = new SysStats.Ring(); rxRing = new SysStats.Ring(); txRing = new SysStats.Ring();
+        coreRings.clear();
+        sysPrev = null; sysReport = null; sysReportMs = 0;
+        netPrevRx = -1; netPrevTx = -1;
+        tickSystem();
     }
 
-    private Integer vInt(int prop) {
-        VhalCodec.Value v = vhalValues.get(prop);
-        return v != null && v.available() && !v.isFloat ? v.intValue : null;
+    /** Page hidden: drop the history and stop touching the heartbeat (the root script exits by itself). */
+    private void sysClose() {
+        if (cpuRing == null) return;
+        cpuRing = gpuRing = gpuCompRing = ramRing = rxRing = txRing = null;
+        coreRings.clear();
+        sysPrev = sysReport = null;
+        if (sysRunner != null) { final StatsRunner r = sysRunner; statsExec.execute(r::reset); }
     }
 
-    private void updateStatusPage() {
-        boolean live = vhalConnected;
-        vhalChip.setText("VHAL: " + (live ? "connected · " + vhalValues.size() + " values" : "not found (not a head unit, or not ready)"));
-        styleChip(vhalChip, live ? OK : MUTED);
-        ((GradientDrawable) statusStripe.getBackground()).setColor(live ? MUTED : LINE);
-        String dash = "—";
-        Integer cur = live ? vInt(VhalCodec.CURRENT_GEAR) : null;
-        Integer sel = live ? vInt(VhalCodec.GEAR_SELECTION) : null;
-        sGear.setText(cur == null && sel == null ? dash
-                : cur != null && (sel == null || sel.equals(cur)) ? VhalCodec.gearName(cur)
-                : (sel == null ? "?" : VhalCodec.gearName(sel)) + " → " + (cur == null ? "?" : VhalCodec.gearName(cur)));
-        Float speed = live ? vFloat(VhalCodec.SPEED) : null;
-        sSpeed.setText(speed == null ? dash : SysFormat.kmh(speed));
-        Integer ignition = live ? vInt(VhalCodec.IGNITION) : null;
-        sIgnition.setText(ignition == null ? dash : VhalCodec.ignitionName(ignition));
-        Float level = live ? vFloat(VhalCodec.BATTERY_LEVEL) : null;
-        Float capacity = live ? vFloat(VhalCodec.BATTERY_CAPACITY) : null;
-        Integer percent = VhalCodec.batteryPercent(level, capacity);
-        sBattery.setText(level == null ? dash : String.format(Locale.US, "%.1f kWh", level / 1000f)
-                + (percent == null ? "" : " (≈" + percent + "%)"));
-        Float temp = live ? vFloat(VhalCodec.OUTSIDE_TEMP) : null;
-        sTemp.setText(temp == null ? dash : String.format(Locale.US, "%.0f °C", temp));
-        Float odometer = live ? vFloat(VhalCodec.ODOMETER) : null;
-        sOdo.setText(odometer == null ? dash : String.format(Locale.US, "%,.0f km", odometer));
-
-        sDevice.setText(Build.DEVICE + (SysFormat.isEx5(Build.DEVICE) ? "  ✓ EX5" : "  (not EX5)"));
-        sAndroid.setText("Android " + Build.VERSION.RELEASE + " · SDK " + Build.VERSION.SDK_INT);
-        sUptime.setText(SysFormat.uptime(SystemClock.elapsedRealtime()));
+    private void tickSystem() {
+        if (cpuRing == null) return;
+        if (sysRunner == null) sysRunner = new StatsRunner(this, SysStats.REPORT, SysStats.HEARTBEAT, SysStats::command);
+        final StatsRunner runner = sysRunner;
+        statsExec.execute(() -> {
+            String text = runner.beat();
+            SysStats.Report r = text == null ? null : SysStats.parse(text);
+            if (r != null) runOnUiThread(() -> { if (currentPage == P_SYS && cpuRing != null) applySysReport(r); });
+        });
+        long now = SystemClock.elapsedRealtime();
+        if (now - sysReportMs > 3000) {
+            // no fresh root report: show gaps and n/a, never the last numbers as if live
+            sysReport = null;
+            sysPrev = null;
+            cpuPct = Float.NaN;
+            corePct = new HashMap<>();
+            cpuRing.add(Float.NaN);
+            gpuRing.add(Float.NaN);
+            gpuCompRing.add(Float.NaN);
+            for (SysStats.Ring ring : coreRings.values()) ring.add(Float.NaN);
+        }
         ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
         ((ActivityManager) getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(memory);
-        sRam.setText(SysFormat.bytes(memory.totalMem - memory.availMem) + " / " + SysFormat.bytes(memory.totalMem));
-        StatFs data = new StatFs(Environment.getDataDirectory().getPath());
-        sStorage.setText(SysFormat.bytes(data.getAvailableBytes()) + " / " + SysFormat.bytes(data.getTotalBytes()));
+        ramRing.add(memory.totalMem > 0 ? 100f * (memory.totalMem - memory.availMem) / memory.totalMem : Float.NaN);
+        long rx = android.net.TrafficStats.getTotalRxBytes(), tx = android.net.TrafficStats.getTotalTxBytes();
+        float dt = (now - netPrevMs) / 1000f;
+        boolean okNet = rx >= 0 && tx >= 0 && netPrevRx >= 0 && dt > 0.2f && rx >= netPrevRx && tx >= netPrevTx;
+        rxRing.add(okNet ? (rx - netPrevRx) / dt : Float.NaN);
+        txRing.add(okNet ? (tx - netPrevTx) / dt : Float.NaN);
+        netPrevRx = rx; netPrevTx = tx; netPrevMs = now;
+        paintSystem(memory);
+    }
 
-        String route = null;
-        try { route = new String(Files.readAllBytes(Paths.get("/proc/net/route"))); } catch (Exception ignored) { }
-        String iface = route == null ? activeInterface() : SysFormat.defaultRouteIface(route);
-        sRoute.setText(iface == null && route == null ? "unreadable" : SysFormat.ifaceLabel(iface));
-        List<String> ips = NetInfo.localIpv4();
-        sIfaces.setText(ips.isEmpty() ? "No IP found" : "Device IPs:\n" + String.join("\n", ips));
+    private void applySysReport(SysStats.Report r) {
+        cpuPct = SysStats.busyPct(sysPrev == null ? null : sysPrev.cpuTotal, r.cpuTotal);
+        corePct = SysStats.corePcts(sysPrev, r);
+        cpuRing.add(cpuPct);
+        for (Map.Entry<Integer, Float> e : corePct.entrySet()) {
+            SysStats.Ring ring = coreRings.get(e.getKey());
+            if (ring == null) { ring = new SysStats.Ring(); coreRings.put(e.getKey(), ring); }
+            ring.add(e.getValue());
+        }
+        gpuRing.add(r.gpuUtil == null ? Float.NaN : r.gpuUtil);
+        gpuCompRing.add(r.gpuCompute == null ? Float.NaN : r.gpuCompute);
+        sysPrev = r;
+        sysReport = r;
+        sysReportMs = SystemClock.elapsedRealtime();
+    }
+
+    private void ensureCoreTiles(int[] ids) {
+        boolean same = ids.length == coreTiles.size();
+        for (int id : ids) same &= coreTiles.containsKey(id);
+        if (same) return;
+        coreGrid.removeAllViews();
+        coreTiles.clear();
+        LinearLayout line = null;
+        for (int i = 0; i < ids.length; i++) {
+            if (i % 3 == 0) {
+                line = row();
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1f);
+                if (i > 0) lp.topMargin = dp(8);
+                coreGrid.addView(line, lp);
+            }
+            Tile t = new Tile("Core " + ids[i], true);
+            t.sub.setVisibility(View.GONE);
+            line.addView(t.box, withMarginLeft(0, -1, 1f, i % 3 == 0 ? 0 : 8));
+            coreTiles.put(ids[i], t);
+        }
+        for (int k = ids.length % 3; line != null && k > 0 && k < 3; k++) line.addView(new View(this), withMarginLeft(0, -1, 1f, 8));
+    }
+
+    private static String gb(long bytes) { return String.format(Locale.US, "%.1f", bytes / (double) (1L << 30)); }
+
+    private void paintSystem(ActivityManager.MemoryInfo memory) {
+        SysStats.Report r = sysReport;
+        sysTitle.setText(Build.PRODUCT);
+        sysSub.setText(Build.HARDWARE + (SysFormat.isEx5(Build.PRODUCT) ? " · e245" : "") + " · Android " + Build.VERSION.RELEASE
+                + " (SDK " + Build.VERSION.SDK_INT + ") · up " + SysFormat.uptime(SystemClock.elapsedRealtime()));
+        String err = sysRunner == null ? null : sysRunner.error;
+        if (r != null) {
+            SpannableStringBuilder live = new SpannableStringBuilder("● Live · 1 s");
+            live.setSpan(new ForegroundColorSpan(ACCENT), 0, 1, 0);
+            sysLive.setText(live);
+        } else {
+            sysLive.setText(err != null ? "Root stats: " + err + " · n/a" : "Starting root stats…");
+        }
+
+        if (r != null) ensureCoreTiles(r.coreIds());
+        int cores = coreTiles.size();
+        cpuHead.setText(("CPU · " + (cores > 0 ? cores + " cores · " : "") + "last 60 s").toUpperCase(Locale.ROOT));
+        cpuBig.setText(SysStats.pct(cpuPct));
+        Float cpuTemp = r == null ? null : r.tempC("thermal_ap0", "thermal_top");
+        cpuSub.setText("  total" + (cpuTemp == null ? "" : String.format(Locale.US, " · %.0f °C", cpuTemp)));
+        cpuGraph.set(cpuRing.snapshot(), null, 100f);
+        for (Map.Entry<Integer, Tile> e : coreTiles.entrySet()) {
+            Float p = corePct.get(e.getKey());
+            long[] f = r == null ? null : r.freqKhz.get(e.getKey());
+            e.getValue().value.setText(SysStats.pct(p == null ? Float.NaN : p) + " · " + (f == null ? "n/a" : SysStats.ghz(f[0])));
+            SysStats.Ring ring = coreRings.get(e.getKey());
+            e.getValue().graph.set(ring == null ? null : ring.snapshot(), null, 100f);
+        }
+        if (r != null) coreCaption.setText(SysStats.coreCaption(r));
+
+        boolean gpuOk = r != null && r.gpuUtil != null;
+        gpuTile.title.setText("GPU" + (r != null && r.gpuName != null ? " · " + r.gpuName : ""));
+        gpuTile.value.setText(gpuOk ? r.gpuUtil + " % · " + SysStats.mhz(r.gpuFreqHz == null ? 0 : r.gpuFreqHz) : "n/a");
+        gpuTile.graph.set(gpuRing.snapshot(), gpuCompRing.snapshot(), 100f);
+        Float gpuTemp = r == null ? null : r.tempC("thermal_gpu0");
+        SpannableStringBuilder gs = legend("graphics", "compute");
+        gs.append(" ").append(r != null && r.gpuCompute != null ? r.gpuCompute + " %" : "n/a");
+        if (gpuTemp != null) gs.append(String.format(Locale.US, " · %.0f °C", gpuTemp));
+        if (r != null && r.gpuMaxHz != null) gs.append(" · max ").append(SysStats.mhz(r.gpuMaxHz));
+        gpuTile.sub.setText(gs);
+        int shaders = r == null || r.gpuCores == null ? 0 : r.gpuCores;
+        if (shaderSquares.getChildCount() != shaders && (r != null)) {
+            shaderSquares.removeAllViews();
+            for (int i = 0; i < shaders; i++) {
+                View sq = new View(this);
+                sq.setBackground(rounded(ACCENT, ACCENT, 4));
+                shaderSquares.addView(sq, withMarginLeft(dp(14), dp(14), 0f, i == 0 ? 0 : 4));
+            }
+        }
+        shaderCount.setText(shaderSquares.getChildCount() > 0 ? shaderSquares.getChildCount() + " enabled" : "n/a");
+
+        long used = memory.totalMem - memory.availMem;
+        ramTile.value.setText(memory.totalMem > 0
+                ? gb(used) + " / " + gb(memory.totalMem) + " GB · " + Math.round(100.0 * used / memory.totalMem) + " %" : "n/a");
+        ramTile.graph.set(ramRing.snapshot(), null, 100f);
+        ramTile.sub.setText(memory.totalMem > 0 ? gb(memory.availMem) + " GB available" : "");
+
+        long total = 0, free = 0;
+        try {
+            StatFs data = new StatFs(Environment.getDataDirectory().getPath());
+            total = data.getTotalBytes();
+            free = data.getAvailableBytes();
+        } catch (RuntimeException ignored) { }
+        long shTotal = 0, shFree = 0;
+        try {
+            StatFs shared = new StatFs("/storage/emulated/" + myUser());
+            shTotal = shared.getTotalBytes();
+            shFree = shared.getAvailableBytes();
+        } catch (RuntimeException ignored) { }
+        boolean warn = SysStats.lowStorage(free, total) || SysStats.lowStorage(shFree, shTotal);
+        storageTile.box.setBackground(rounded(BG, warn ? alpha(BAD, 0x66) : LINE, 12));
+        storageTile.value.setText(total > 0 ? gb(total - free) + " / " + gb(total) + " GB · " + Math.round(100.0 * (total - free) / total) + " %" : "n/a");
+        storageBar.fill = warn ? BAD : ACCENT;
+        storageBar.setFraction(total > 0 ? (total - free) / (float) total : 0f);
+        storageBar.invalidate();
+        long minFree = shTotal > 0 && shTotal != total ? Math.min(free, shFree) : free;
+        String shared = shTotal > 0 && shTotal != total ? " · shared " + gb(shFree) + " / " + gb(shTotal) + " GB free" : "";
+        if (warn) {
+            SpannableStringBuilder w = new SpannableStringBuilder("Only " + gb(minFree) + " GB free");
+            w.setSpan(new ForegroundColorSpan(BAD), 0, w.length(), 0);
+            w.append(" · large copies may fail").append(shared);
+            storageTile.sub.setText(w);
+        } else {
+            storageTile.sub.setText(total > 0 ? gb(free) + " GB free" + shared : "n/a");
+        }
+
+        String iface = activeInterface();
+        netTile.title.setText("Network" + (iface == null ? "" : " · " + SysFormat.ifaceLabel(iface)));
+        float down = rxRing.last(), up = txRing.last();
+        netTile.value.setText(Float.isNaN(down) ? "n/a" : "↓ " + SysStats.rate(down) + " · ↑ " + SysStats.rate(up));
+        float[] rxs = rxRing.snapshot(), txs = txRing.snapshot();
+        double scale = SysStats.rateScale(rxs, txs);
+        netTile.graph.set(rxs, txs, (float) scale);
+        netTile.sub.setText(legend("download", "upload").append(" · scale ").append(SysStats.rate(scale)));
+    }
+
+    /** "━ first  ━ second" with the accent / muted line colours of the graph. */
+    private SpannableStringBuilder legend(String first, String second) {
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+        sb.append("━");
+        sb.setSpan(new ForegroundColorSpan(ACCENT), 0, 1, 0);
+        sb.append(" ").append(first).append("  ");
+        int at = sb.length();
+        sb.append("━");
+        sb.setSpan(new ForegroundColorSpan(MUTED), at, at + 1, 0);
+        sb.append(" ").append(second);
+        return sb;
+    }
+
+    // ---- Tasks page (design/ui/tasks/tasks-B-win11.html): app processes, root-sampled every 2 s while visible -------
+    // One self-exiting root script (TaskStats/StatsRunner) lists processes; PackageManager tells installed from system
+    // apps and gives the APK size once per page open; app data sizes come from one du run per page open.
+
+    private static final float[] TASK_COLS = {3.2f, 1f, 1f, 1f, 1f, 1.25f};
+    private StatsRunner taskRunner;
+    private TaskStats.Sample taskCur;
+    private Map<Integer, Float> taskPcts = new HashMap<>();
+    private Map<String, Long> taskDu;
+    private final Map<String, TaskStats.AppInfo> appInfoCache = new HashMap<>();
+    private TaskStats.Filter taskFilter = TaskStats.Filter.ALL;
+    private final Set<String> collapsedTasks = new HashSet<>();
+    private final List<PendingStop> pendingStops = new ArrayList<>();
+    private boolean tasksVisible;
+    private long taskReportMs;
+    private TextView[] taskPills;
+    private TextView taskCpuTotal, taskMemTotal, taskStoreTotal, taskMessage;
+    private final List<Object> taskItems = new ArrayList<>();   // String = section title, Row = table row
+    private BaseAdapter taskAdapter;
+    private boolean taskCpuKnown, taskActionMsg;
+
+    private static final class PendingStop {
+        final String pkg;
+        final int user;
+        final long sentAtMs;
+        PendingStop(String pkg, int user, long sentAtMs) { this.pkg = pkg; this.user = user; this.sentAtMs = sentAtMs; }
+    }
+
+    private static final class TaskHolder {
+        TextView chev, name, detail, badge, status, cpu, mem, store, action;
+        LinearLayout nameCell;
+    }
+
+    private LinearLayout taskGrid(View... cells) { return taskGrid(false, cells); }
+
+    /** fill = cells match the row height (list rows, for the heat shading); header rows wrap their content. */
+    private LinearLayout taskGrid(boolean fill, View... cells) {
+        LinearLayout line = row();
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setPadding(dp(18), 0, dp(18), 0);
+        for (int i = 0; i < cells.length; i++) line.addView(cells[i], new LinearLayout.LayoutParams(0, fill ? -1 : -2, TASK_COLS[i]));
+        return line;
+    }
+
+    private TextView taskCell(String text, int sp, int color, boolean bold, int gravity) {
+        TextView t = label(text, sp, color, bold);
+        t.setGravity(gravity | Gravity.CENTER_VERTICAL);
+        return t;
+    }
+
+    private void buildTasksPage(LinearLayout main) {
+        main.setPadding(dp(18), dp(16), dp(18), dp(16));
+        LinearLayout wt = column();
+        wt.setBackground(rounded(PANEL, LINE, 16));
+        main.addView(wt, new LinearLayout.LayoutParams(-1, -1));
+        LinearLayout tb = row();
+        tb.setGravity(Gravity.CENTER_VERTICAL);
+        tb.setPadding(dp(18), dp(12), dp(18), dp(12));
+        tb.addView(label("Tasks", 18, TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        String[] names = {"All", "User 0", "User 11", "System"};
+        taskPills = new TextView[names.length];
+        for (int i = 0; i < names.length; i++) {
+            TextView t = label(names[i], 13, MUTED, false);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(dp(12), dp(6), dp(12), dp(6));
+            t.setMinHeight(dp(40));
+            final TaskStats.Filter f = TaskStats.Filter.values()[i];
+            t.setOnClickListener(v -> { taskFilter = f; paintTasks(); });
+            taskPills[i] = t;
+            tb.addView(t, marginLeft(6));
+        }
+        TextView every = label("Refresh 2 s", 13, MUTED, false);
+        every.setPadding(dp(12), dp(6), dp(12), dp(6));
+        tb.addView(every, marginLeft(18));
+        wt.addView(tb);
+        wt.addView(divider());
+
+        taskCpuTotal = taskCell("…", 22, TEXT, true, Gravity.END);
+        taskMemTotal = taskCell("…", 22, TEXT, true, Gravity.END);
+        taskStoreTotal = taskCell("…", 22, TEXT, true, Gravity.END);
+        for (TextView t : new TextView[] {taskCpuTotal, taskMemTotal, taskStoreTotal}) {
+            t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            t.setPadding(0, dp(12), dp(10), 0);
+        }
+        wt.addView(taskGrid(label("", 13, MUTED, false), label("", 13, MUTED, false), taskCpuTotal, taskMemTotal, taskStoreTotal, label("", 13, MUTED, false)), new LinearLayout.LayoutParams(-1, -2));
+        TextView[] heads = {taskCell("Name", 13, MUTED, false, Gravity.START), taskCell("Status", 13, MUTED, false, Gravity.START),
+                taskCell("CPU", 13, MUTED, false, Gravity.END), taskCell("Memory", 13, MUTED, false, Gravity.END),
+                taskCell("Storage", 13, MUTED, false, Gravity.END), taskCell("", 13, MUTED, false, Gravity.END)};
+        for (int i = 2; i < 5; i++) heads[i].setPadding(0, 0, dp(10), 0);
+        LinearLayout lh = taskGrid(heads);
+        lh.setPadding(dp(18), dp(4), dp(18), dp(10));
+        wt.addView(lh, new LinearLayout.LayoutParams(-1, -2));
+        wt.addView(divider());
+        taskMessage = label("", 13, MUTED, false);
+        taskMessage.setPadding(dp(18), dp(6), dp(18), dp(6));
+        wt.addView(taskMessage);
+
+        ListView list = new ListView(this);
+        list.setDividerHeight(0);
+        taskAdapter = new BaseAdapter() {
+            @Override public int getCount() { return taskItems.size(); }
+            @Override public Object getItem(int position) { return taskItems.get(position); }
+            @Override public long getItemId(int position) { return position; }
+            @Override public int getViewTypeCount() { return 2; }
+            @Override public int getItemViewType(int position) { return taskItems.get(position) instanceof String ? 0 : 1; }
+            @Override public View getView(int position, View convertView, ViewGroup parent) {
+                Object item = taskItems.get(position);
+                if (item instanceof String) {
+                    TextView t = convertView instanceof TextView ? (TextView) convertView : label("", 12, MUTED, false);
+                    String title = (String) item;
+                    t.setText(title.toUpperCase(Locale.ROOT));
+                    t.setLetterSpacing(0.1f);
+                    t.setTextColor(title.startsWith("System") ? BAD : MUTED);
+                    t.setBackgroundColor(BG);
+                    t.setGravity(Gravity.CENTER_VERTICAL);
+                    t.setPadding(dp(18), 0, dp(18), 0);
+                    t.setMinHeight(dp(34));
+                    return t;
+                }
+                View v = convertView != null && convertView.getTag() instanceof TaskHolder ? convertView : makeTaskRow();
+                bindTaskRow(v, (TaskStats.Row) item);
+                return v;
+            }
+        };
+        list.setAdapter(taskAdapter);
+        wt.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+        paintTasks();
+    }
+
+    private View makeTaskRow() {
+        TaskHolder h = new TaskHolder();
+        h.nameCell = row();
+        h.nameCell.setGravity(Gravity.CENTER_VERTICAL);
+        h.chev = label("", 12, MUTED, false);
+        h.nameCell.addView(h.chev, new LinearLayout.LayoutParams(dp(18), -2));
+        LinearLayout names = column();
+        h.name = label("", 14, TEXT, false);
+        h.name.setSingleLine(true);
+        h.detail = label("", 11, INK3, false);
+        h.detail.setTypeface(Typeface.MONOSPACE);
+        h.detail.setSingleLine(true);
+        names.addView(h.name);
+        names.addView(h.detail);
+        h.nameCell.addView(names, new LinearLayout.LayoutParams(0, -2, 1f));
+        h.badge = label("", 10, MUTED, true);
+        h.badge.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        h.badge.setPadding(dp(6), dp(2), dp(6), dp(2));
+        h.nameCell.addView(h.badge, marginLeft(8));
+        h.status = taskCell("", 13, MUTED, false, Gravity.START);
+        h.cpu = taskCell("", 14, TEXT, false, Gravity.END);
+        h.mem = taskCell("", 14, TEXT, false, Gravity.END);
+        h.store = taskCell("", 14, TEXT, false, Gravity.END);
+        for (TextView t : new TextView[] {h.cpu, h.mem, h.store}) {
+            t.setTypeface(Typeface.MONOSPACE);
+            t.setPadding(0, 0, dp(10), 0);
+        }
+        h.action = label("", 13, TEXT, false);
+        h.action.setGravity(Gravity.CENTER);
+        h.action.setPadding(dp(12), dp(6), dp(12), dp(6));
+        LinearLayout actionCell = row();
+        actionCell.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        actionCell.addView(h.action);
+        LinearLayout line = taskGrid(true, h.nameCell, h.status, h.cpu, h.mem, h.store, actionCell);
+        line.setTag(h);
+        return line;
+    }
+
+    private static int alpha(int color, int a) { return (color & 0x00FFFFFF) | (a << 24); }
+
+    private static int heat(float alpha) { return Color.argb(Math.round(alpha * 255), 255, 122, 26); }
+
+    private void bindTaskRow(View v, TaskStats.Row r) {
+        TaskHolder h = (TaskHolder) v.getTag();
+        LinearLayout line = (LinearLayout) v;
+        line.setMinimumHeight(dp(r.child ? 38 : 44));
+        line.setBackgroundColor(r.child ? BG : Color.TRANSPARENT);
+        h.nameCell.setPadding(r.child ? dp(16) : 0, 0, 0, 0);
+        h.chev.setText(r.group ? (collapsedTasks.contains(r.pkg) ? "▸" : "▾") : "");
+        h.name.setText(r.group ? r.label + " (" + r.count + ")" : r.label);
+        h.name.setTextColor(r.child ? MUTED : TEXT);
+        h.detail.setText(r.detail == null ? "" : r.detail);
+        if (r.group) {
+            h.badge.setVisibility(View.GONE);
+        } else {
+            h.badge.setVisibility(View.VISIBLE);
+            h.badge.setText("U" + r.user);
+            int bg = r.user == 11 ? alpha(ACCENT, 0x33) : RAISED;
+            int fg = r.user == 11 ? ACCENT : r.user == 0 ? TEXT : MUTED;
+            h.badge.setBackground(rounded(bg, bg, 5));
+            h.badge.setTextColor(fg);
+        }
+        h.status.setText(r.system ? "System" : "Running");
+        h.cpu.setText(taskCpuKnown ? TaskStats.pct(r.cpu) : "…");
+        h.cpu.setBackgroundColor(heat(taskCpuKnown ? TaskStats.heatAlpha(r.cpu, TaskStats.CPU_FULL) : 0f));
+        h.mem.setText(TaskStats.size(r.mem));
+        h.mem.setBackgroundColor(heat(TaskStats.heatAlpha(r.mem, TaskStats.BYTES_FULL)));
+        h.store.setText(r.system ? "—" : r.child ? "" : r.storage < 0 ? "n/a" : TaskStats.size(r.storage));
+        h.store.setBackgroundColor(heat(r.system || r.child ? 0f : TaskStats.heatAlpha(r.storage, TaskStats.BYTES_FULL)));
+        if (r.self) {
+            h.action.setText("this app");
+            h.action.setTextColor(INK4);
+            h.action.setBackground(null);
+            h.action.setOnClickListener(null);
+            h.action.setVisibility(View.VISIBLE);
+        } else if (r.group) {
+            h.action.setVisibility(View.INVISIBLE);
+            h.action.setOnClickListener(null);
+        } else {
+            h.action.setVisibility(View.VISIBLE);
+            h.action.setText("Force stop");
+            h.action.setTextColor(r.system ? BAD : TEXT);
+            h.action.setBackground(rounded(RAISED, r.system ? alpha(BAD, 0x88) : LINE, 8));
+            h.action.setOnClickListener(x -> forceStop(r));
+        }
+        if (r.group) {
+            line.setOnClickListener(x -> {
+                if (!collapsedTasks.remove(r.pkg)) collapsedTasks.add(r.pkg);
+                paintTasks();
+            });
+        } else {
+            line.setOnClickListener(null);
+            line.setClickable(false);
+        }
+    }
+
+    private TaskStats.AppInfo appInfo(String pkg) {
+        if (appInfoCache.containsKey(pkg)) return appInfoCache.get(pkg);
+        TaskStats.AppInfo info = null;
+        try {
+            android.content.pm.PackageManager pm = getPackageManager();
+            android.content.pm.ApplicationInfo ai = pm.getApplicationInfo(pkg, android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES);
+            boolean system = (ai.flags & (android.content.pm.ApplicationInfo.FLAG_SYSTEM | android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
+            long apk = ai.sourceDir == null ? 0 : new File(ai.sourceDir).length();
+            if (ai.splitSourceDirs != null) for (String split : ai.splitSourceDirs) apk += new File(split).length();
+            info = new TaskStats.AppInfo(String.valueOf(pm.getApplicationLabel(ai)), system, apk);
+        } catch (Exception ignored) {
+            // not a package this user can see: treated as system (asks before stop)
+        }
+        appInfoCache.put(pkg, info);
+        return info;
+    }
+
+    /** Page shown: APK sizes and data sizes are measured once per visit; CPU needs two samples. */
+    private void tasksOpen() {
+        if (tasksVisible) return;
+        tasksVisible = true;
+        taskActionMsg = false;
+        appInfoCache.clear();
+        taskDu = null;
+        taskCur = null;
+        taskPcts = new HashMap<>();
+        taskReportMs = 0;
+        paintTasks();
+        tickTasks();
+    }
+
+    private void tasksClose() {
+        if (!tasksVisible) return;
+        tasksVisible = false;
+        for (PendingStop p : pendingStops) History.add(this, "? force-stop " + p.pkg + " u" + p.user + " · sent, not verified (page closed)");
+        pendingStops.clear();
+        taskCur = null;
+        taskDu = null;
+        taskItems.clear();
+        taskAdapter.notifyDataSetChanged();
+        if (taskRunner != null) { final StatsRunner r = taskRunner; statsExec.execute(r::reset); }
+    }
+
+    private void tickTasks() {
+        if (!tasksVisible) return;
+        if (taskRunner == null) taskRunner = new StatsRunner(this, TaskStats.REPORT, TaskStats.HEARTBEAT, TaskStats::command);
+        final StatsRunner runner = taskRunner;
+        final boolean needDu = taskDu == null;
+        statsExec.execute(() -> {
+            String text = runner.beat();
+            TaskStats.Sample s = text == null ? null : TaskStats.parse(text);
+            Map<String, Long> du = needDu ? TaskStats.parseDu(runner.readSide(TaskStats.DU_REPORT)) : null;
+            if (s != null || (du != null && !du.isEmpty())) runOnUiThread(() -> {
+                if (!tasksVisible) return;
+                if (du != null && !du.isEmpty()) taskDu = du;
+                if (s != null) applyTaskSample(s);
+                paintTasks();
+            });
+        });
+        if (taskCur != null && SystemClock.elapsedRealtime() - taskReportMs > 5000) {
+            taskCur = null;   // live only: no stale process list
+            taskPcts = new HashMap<>();
+        }
+        if (taskCur == null) paintTasks();
+    }
+
+    private void applyTaskSample(TaskStats.Sample s) {
+        taskPcts = TaskStats.cpuPcts(taskCur, s);
+        taskCur = s;
+        taskReportMs = SystemClock.elapsedRealtime();
+        long now = System.currentTimeMillis();
+        for (java.util.Iterator<PendingStop> it = pendingStops.iterator(); it.hasNext(); ) {
+            PendingStop p = it.next();
+            if (now - p.sentAtMs < 2500) continue;   // the report must be newer than the stop
+            boolean still = TaskStats.running(s, p.pkg, p.user);
+            History.add(this, still ? "? force-stop " + p.pkg + " u" + p.user + " · still running" : "✓ force-stop " + p.pkg + " u" + p.user);
+            taskSay(still ? p.pkg + " u" + p.user + " is still running" : "Stopped " + p.pkg + " u" + p.user, still ? WARN : OK);
+            it.remove();
+        }
+    }
+
+    /** Result of a user action; stays until the page is opened again. */
+    private void taskSay(String text, int color) {
+        taskActionMsg = true;
+        taskMessage.setText(text);
+        taskMessage.setTextColor(color);
+        taskMessage.setVisibility(View.VISIBLE);
+    }
+
+    /** Sampler status; never overwrites an action result. */
+    private void statusSay(String text, int color) {
+        if (taskActionMsg) return;
+        taskMessage.setText(text);
+        taskMessage.setTextColor(color);
+        taskMessage.setVisibility(text == null || text.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private void paintTasks() {
+        for (int i = 0; i < taskPills.length; i++) {
+            boolean on = TaskStats.Filter.values()[i] == taskFilter;
+            taskPills[i].setBackground(on ? rounded(RAISED, RAISED, 8) : null);
+            taskPills[i].setTextColor(on ? TEXT : MUTED);
+        }
+        taskItems.clear();
+        if (taskCur == null) {
+            taskCpuTotal.setText("…");
+            taskMemTotal.setText("…");
+            taskStoreTotal.setText("…");
+            String err = taskRunner == null ? null : taskRunner.error;
+            statusSay(err != null ? "Root stats: " + err + " · no process list" : "Starting root stats…", err != null ? WARN : MUTED);
+            taskAdapter.notifyDataSetChanged();
+            return;
+        }
+        TaskStats.Table t = TaskStats.build(taskCur, taskPcts, this::appInfo, taskDu, taskFilter, getPackageName());
+        taskCpuKnown = t.cpuKnown;
+        taskCpuTotal.setText(t.cpuKnown ? String.format(Locale.US, "%.0f %%", t.cpu) : "…");
+        ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+        ((ActivityManager) getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(memory);
+        taskMemTotal.setText(memory.totalMem > 0 ? Math.round(100.0 * t.mem / memory.totalMem) + " %" : "n/a");
+        taskStoreTotal.setText(TaskStats.size(t.storage));
+        if (!t.apps.isEmpty()) {
+            taskItems.add("Apps · user 0, 10, 11");
+            addTaskRows(t.apps);
+        }
+        if (!t.system.isEmpty()) {
+            taskItems.add("System apps · asks before stop");
+            addTaskRows(t.system);
+        }
+        statusSay(taskDu == null ? "Measuring app data sizes…" : "", MUTED);
+        taskAdapter.notifyDataSetChanged();
+    }
+
+    private void addTaskRows(List<TaskStats.Row> rows) {
+        for (TaskStats.Row r : rows) {
+            taskItems.add(r);
+            if (r.group && !collapsedTasks.contains(r.pkg)) taskItems.addAll(r.children);
+        }
+    }
+
+    /** Installed apps stop right away (owner's choice); system apps ask first, then the PIN. Never this app. */
+    private void forceStop(TaskStats.Row r) {
+        if (r.self || r.group) return;
+        final String cmd = TaskStats.forceStopCommand(r.user, r.pkg);
+        if (cmd == null) { taskSay("Refused: unsafe package name " + r.pkg, BAD); return; }
+        if (!r.system) { sendForceStop(r.pkg, r.user, cmd); return; }
+        Dialog dialog = new Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
+        LinearLayout box = column();
+        box.setPadding(dp(24), dp(24), dp(24), dp(24));
+        box.addView(label("Stop a system app?", 20, TEXT, true));
+        SpannableStringBuilder who = new SpannableStringBuilder(r.label);
+        who.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, who.length(), 0);
+        int at = who.length();
+        who.append("  ").append(r.pkg).append(" · user ").append(String.valueOf(r.user));
+        who.setSpan(new ForegroundColorSpan(MUTED), at, who.length(), 0);
+        who.setSpan(new android.text.style.TypefaceSpan("monospace"), at, who.length(), 0);
+        TextView whoText = label("", 15, TEXT, false);
+        whoText.setText(who);
+        whoText.setPadding(0, dp(12), 0, 0);
+        box.addView(whoText);
+        TextView warn = label("This is part of the car system. Stopping it can blank the screen, drop audio or make car features"
+                + " misbehave until it restarts or the car reboots.", 14, BAD, false);
+        warn.setLineSpacing(0, 1.3f);
+        warn.setPadding(0, dp(14), 0, 0);
+        box.addView(warn);
+        LinearLayout buttons = row();
+        TextView cancel = button("Cancel", false);
+        cancel.setOnClickListener(x -> dialog.dismiss());
+        TextView stop = button("Stop anyway · PIN", false);
+        stop.setTextColor(BAD);
+        stop.setBackground(rounded(RAISED, BAD, 12));
+        stop.setOnClickListener(x -> { dialog.dismiss(); requirePin(() -> sendForceStop(r.pkg, r.user, cmd)); });
+        buttons.addView(cancel, new LinearLayout.LayoutParams(0, -2, 1f));
+        buttons.addView(stop, withMarginLeft(0, -2, 1f, 12));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+        bp.topMargin = dp(22);
+        box.addView(buttons, bp);
+        dialog.setContentView(box, new ViewGroup.LayoutParams(dp(520), -2));
+        dialog.getWindow().setBackgroundDrawable(rounded(PANEL, alpha(BAD, 0x88), 16));
+        dialog.show();
+    }
+
+    private void sendForceStop(String pkg, int user, String cmd) {
+        taskSay("Stopping " + pkg + " u" + user + "…", MUTED);
+        new Thread(() -> {
+            String error = null;
+            boolean sent = false;
+            try { sent = GmwClient.send(cmd); } catch (Exception e) { error = e.getClass().getSimpleName(); }
+            final boolean ok = sent;
+            final String why = error == null ? "GMW refused" : "GMW " + error;
+            runOnUiThread(() -> {
+                if (ok) {
+                    pendingStops.add(new PendingStop(pkg, user, System.currentTimeMillis()));
+                    taskSay("force-stop sent: " + pkg + " u" + user + " · checking on the next refresh", MUTED);
+                } else {
+                    History.add(this, "✗ force-stop " + pkg + " u" + user + " · " + why);
+                    taskSay("Could not send force-stop: " + why, BAD);
+                }
+            });
+        }).start();
     }
 
     private LinearLayout pinRow() {
@@ -2741,7 +3487,7 @@ public class MainActivity extends Activity {
     }
 
     private TextView button(String value, boolean primary) {
-        TextView t = label(value, 14, primary ? Color.parseColor("#1d0e03") : TEXT, primary);
+        TextView t = label(value, 14, primary ? ON_ACCENT : TEXT, primary);
         t.setGravity(Gravity.CENTER);
         t.setMinHeight(dp(48));
         t.setPadding(dp(18), dp(8), dp(18), dp(8));
@@ -2818,10 +3564,10 @@ public class MainActivity extends Activity {
         private void restyle() {
             if (off == null) return;
             setBackground(rounded(INSET, LINE, 20));
-            off.setBackground(checked ? null : rounded(RAISED, Color.parseColor("#3a3a34"), 15));
+            off.setBackground(checked ? null : rounded(RAISED, RAISED_LINE, 15));
             off.setTextColor(checked ? INK3 : TEXT);
             on.setBackground(checked ? rounded(ACCENT, ACCENT, 15) : null);
-            on.setTextColor(checked ? Color.parseColor("#1d0e03") : INK3);
+            on.setTextColor(checked ? ON_ACCENT : INK3);
             setAlpha(busy || !isEnabled() ? 0.45f : 1f);
             setContentDescription("ADB " + (checked ? "ON" : "OFF") + (busy ? " (working)" : !isEnabled() ? " (GMW not ready)" : ""));
         }
@@ -2831,6 +3577,7 @@ public class MainActivity extends Activity {
     final class BarView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private float fraction;
+        int fill = ACCENT;
 
         BarView(Context context) { super(context); }
 
@@ -2844,10 +3591,75 @@ public class MainActivity extends Activity {
             paint.setColor(RAISED);
             canvas.drawRoundRect(new RectF(0, 0, w, h), h / 2, h / 2, paint);
             if (fraction > 0) {
-                paint.setColor(ACCENT);
+                paint.setColor(fill);
                 canvas.drawRoundRect(new RectF(0, 0, w * fraction, h), h / 2, h / 2, paint);
             }
         }
+    }
+
+    /** 60 s area graph like Windows Task Manager: series a = accent line + fill, b = muted line; NaN = gap. */
+    final class GraphView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float[] a, b;
+        private float max = 100f;
+
+        GraphView(Context context) { super(context); }
+
+        void set(float[] a, float[] b, float max) {
+            this.a = a;
+            this.b = b;
+            this.max = max > 0 ? max : 1f;
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            float w = getWidth(), h = getHeight(), r = dp(6);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(INSET);
+            canvas.drawRoundRect(new RectF(0, 0, w, h), r, r, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1);
+            paint.setColor(LINE);
+            for (int i = 1; i < 4; i++) canvas.drawLine(w * i / 4f, 0, w * i / 4f, h, paint);
+            canvas.drawLine(0, h / 2f, w, h / 2f, paint);
+            series(canvas, b, MUTED, false, w, h);
+            series(canvas, a, ACCENT, true, w, h);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1);
+            paint.setColor(LINE);
+            canvas.drawRoundRect(new RectF(0.5f, 0.5f, w - 0.5f, h - 0.5f), r, r, paint);
+        }
+
+        private void series(Canvas canvas, float[] s, int color, boolean fill, float w, float h) {
+            if (s == null || s.length < 2) return;
+            float step = w / (s.length - 1);
+            int i = 0;
+            while (i < s.length) {
+                while (i < s.length && Float.isNaN(s[i])) i++;
+                if (i >= s.length) break;
+                int first = i;
+                android.graphics.Path line = new android.graphics.Path();
+                line.moveTo(i * step, yOf(s[i], h));
+                for (i++; i < s.length && !Float.isNaN(s[i]); i++) line.lineTo(i * step, yOf(s[i], h));
+                int last = i - 1;
+                if (fill && last > first) {
+                    android.graphics.Path area = new android.graphics.Path(line);
+                    area.lineTo(last * step, h);
+                    area.lineTo(first * step, h);
+                    area.close();
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor((color & 0x00ffffff) | 0x33000000);
+                    canvas.drawPath(area, paint);
+                }
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(1.6f * density);
+                paint.setColor(color);
+                if (last == first) canvas.drawPoint(first * step, yOf(s[first], h), paint);
+                else canvas.drawPath(line, paint);
+            }
+        }
+
+        private float yOf(float v, float h) { return h - 1 - Math.max(0f, Math.min(1f, v / max)) * (h - 2); }
     }
 
     /** Ring countdown: dim track plus an accent arc that shrinks with the remaining code life. */
@@ -2883,7 +3695,7 @@ public class MainActivity extends Activity {
     static final class SwitchView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private boolean checked;
-        boolean accent;
+        boolean accent = true; // one theme: every switch is accent orange when on
 
         SwitchView(Context context) { super(context); }
 
@@ -2896,7 +3708,7 @@ public class MainActivity extends Activity {
             float w = getWidth(), h = getHeight();
             paint.setColor(checked ? (accent ? ACCENT : OK) : LINE);
             canvas.drawRoundRect(new RectF(0, 0, w, h), h / 2, h / 2, paint);
-            paint.setColor(accent ? (checked ? Color.parseColor("#131312") : MUTED) : TEXT);
+            paint.setColor(accent ? (checked ? ON_ACCENT : MUTED) : TEXT);
             float r = h / 2 - h * 0.1f;
             float cx = checked ? w - h / 2 : h / 2;
             canvas.drawCircle(cx, h / 2, r, paint);

@@ -25,9 +25,10 @@ public final class SignalStore {
         public final boolean changedSnapshot;  // differs from (or missing in) the snapshot
         public final long changedAtMs;         // last time the text changed, 0 if it never changed after first sight
         public final boolean pinned;
+        public final long updatedAtMs;         // first sight or last change of the text, whichever is later
 
         Row(long key, int prop, int area, int status, String name, String display, String snapshot,
-            boolean changedSnapshot, long changedAtMs, boolean pinned) {
+            boolean changedSnapshot, long changedAtMs, boolean pinned, long updatedAtMs) {
             this.key = key;
             this.prop = prop;
             this.area = area;
@@ -38,13 +39,14 @@ public final class SignalStore {
             this.changedSnapshot = changedSnapshot;
             this.changedAtMs = changedAtMs;
             this.pinned = pinned;
+            this.updatedAtMs = updatedAtMs;
         }
     }
 
     private static final class Entry {
         int prop, area, status;
         String display;
-        long changedAtMs;
+        long changedAtMs, updatedAtMs;
     }
 
     private final Map<Long, Entry> live = new TreeMap<>();
@@ -60,9 +62,11 @@ public final class SignalStore {
         Entry entry = live.get(key);
         if (entry == null) {
             entry = new Entry();
+            entry.updatedAtMs = nowMs;
             live.put(key, entry);
         } else if (!entry.display.equals(text)) {
             entry.changedAtMs = nowMs;
+            entry.updatedAtMs = nowMs;
         }
         entry.prop = prop;
         entry.area = area;
@@ -105,7 +109,7 @@ public final class SignalStore {
 
     /**
      * Rows for display: pinned first, then by property id and area. {@code filter} matches the name, the hex id (with or
-     * without 0x) or the value, case-insensitively. {@code onlyChanged} keeps rows that differ from the snapshot, or,
+     * without 0x), the decimal id or the value, case-insensitively. {@code onlyChanged} keeps rows that differ from the snapshot, or,
      * with no snapshot, rows that changed at least once since first seen.
      */
     public List<Row> rows(VhalNames names, String filter, boolean onlyChanged, Set<Long> pinned) {
@@ -124,7 +128,7 @@ public final class SignalStore {
             if (onlyChanged && !(snapshot != null ? changed : entry.changedAtMs > 0)) continue;
             if (!needle.isEmpty() && !matches(needle, name, entry.prop, entry.display)) continue;
             out.add(new Row(e.getKey(), entry.prop, entry.area, entry.status, name, entry.display, saved, changed,
-                    entry.changedAtMs, pinned != null && pinned.contains(e.getKey())));
+                    entry.changedAtMs, pinned != null && pinned.contains(e.getKey()), entry.updatedAtMs));
         }
         Collections.sort(out, (a, b) -> a.pinned != b.pinned ? (a.pinned ? -1 : 1) : Long.compare(a.key, b.key));
         return out;
@@ -134,6 +138,7 @@ public final class SignalStore {
         String hex = String.format(Locale.US, "%08x", prop);
         return name.toLowerCase(Locale.ROOT).contains(needle)
                 || hex.contains(needle.startsWith("0x") ? needle.substring(2) : needle)
+                || Integer.toUnsignedString(prop).contains(needle)
                 || display.toLowerCase(Locale.ROOT).contains(needle);
     }
 }

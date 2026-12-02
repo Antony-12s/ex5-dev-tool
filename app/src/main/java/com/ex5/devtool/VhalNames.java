@@ -88,6 +88,29 @@ public final class VhalNames {
         }
     }
 
+    /** Table cell: "R", "W", "RW", or "" when unknown. */
+    public static String accessShort(int access) {
+        switch (access) {
+            case 1: return "R";
+            case 2: return "W";
+            case 3: return "RW";
+            default: return "";
+        }
+    }
+
+    /** Table cell: "static", "on change", "continuous", or "" when unknown. */
+    public static String modeShort(int mode) {
+        switch (mode) {
+            case 0: return "static";
+            case 1: return "on change";
+            case 2: return "continuous";
+            default: return "";
+        }
+    }
+
+    /** "0x18F00": hex without padding, for APVP and ADAPT ids. */
+    public static String shortHex(int id) { return "0x" + Integer.toHexString(id).toUpperCase(Locale.ROOT); }
+
     public static String changeModeName(int mode) {
         switch (mode) {
             case 0: return "STATIC";

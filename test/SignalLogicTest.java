@@ -60,6 +60,17 @@ public final class SignalLogicTest {
         check("filter by hex without 0x", store.rows(names, "21400123", false, null).size() == 1);
         check("filter by value", store.rows(names, "ON", false, null).size() == 1);
         check("filter matches nothing", store.rows(names, "zzzz", false, null).isEmpty());
+        check("filter by decimal id", store.rows(names, Integer.toUnsignedString(GEAR), false, null).size() == 1);
+        SignalStore.Row gearRow = store.rows(names, "gear", false, null).get(0);
+        SignalStore.Row speedRow = store.rows(names, "PERF_VEHICLE_SPEED", false, null).get(0);
+        check("updated = last change the app saw", gearRow.updatedAtMs == 3000);
+        check("updated = first sight when never changed", speedRow.updatedAtMs == 1000 && speedRow.changedAtMs == 0);
+        store.update(ints(GEAR, 0, 8), 3500);
+        check("same value keeps the updated time", store.rows(names, "gear", false, null).get(0).updatedAtMs == 3000);
+        check("access and mode cells", VhalNames.accessShort(1).equals("R") && VhalNames.accessShort(3).equals("RW") && VhalNames.accessShort(0).isEmpty()
+                && VhalNames.modeShort(0).equals("static") && VhalNames.modeShort(1).equals("on change") && VhalNames.modeShort(2).equals("continuous")
+                && VhalNames.modeShort(7).isEmpty());
+        check("short hex for APVP/ADAPT ids", VhalNames.shortHex(102144).equals("0x18F00"));
 
         Set<Long> pinned = new HashSet<>();
         pinned.add(VhalCodec.Value.key(VENDOR, 0));

@@ -73,3 +73,9 @@
 - Read-only policy: `test/ReadOnlyPolicyTest` fails the build if app code names a car-property setter (setFuncValue, writeSignal, setProperty, set*Property, SetPropertyValue). Our own GMW commands (ADB, verifier, permissions, install) are a separate, owner-approved write path and are not covered by that test.
 - No root and no adb in a car-value read path. Root shell-out (GMW) is allowed only for the owner-approved features (ADB monitor, Tasks/System stats) and must not be a tight loop.
 - Own code only: write the car-facing code from public docs. Never copy from unlicensed projects (Custom Profiles, EVCC).
+
+## System and Tasks pages (2026-12-02)
+- Head-unit stats a normal app cannot read (/proc/stat, cpufreq, Mali GPU nodes, thermal zones, other apps' /proc entries, app data sizes) come from ONE read-only root script per page, started through GMW only while that page is visible (`SysStats.command` 1 s, `TaskStats.command` 2 s). The script writes a tmp report, `mv`s it into the app's external files dir, and exits by itself when the heartbeat file the app rewrites every second is older than 5 s or missing. The app starts it only when no fresh report exists (never one process per tick). This is a timer by design, recorded here as the owner-approved exception; it never touches car values.
+- History rings (60 samples) live in memory only while the page is visible. Unreadable values show n/a and leave a gap in the graph.
+- Tasks force stop: installed apps stop with no dialog (owner's explicit choice, overrides confirm-every-write); system apps show a warning dialog, then the PIN. The command `am force-stop --user <u> <pkg>` is built only after a strict name check (`PermCommand.isSafeName`); the result is verified on the next process list and written to History. Dev Tool never offers to stop itself.
+- Tasks CPU % follows Windows: process ticks / ticks of all cores in the same interval, so rows add up to the CPU total. RSS assumes 4 KB pages.

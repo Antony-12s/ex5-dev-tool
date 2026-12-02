@@ -2,6 +2,7 @@
 
 Listens on 127.0.0.1:57577, answers ACK1 to any command text, and imitates the effect of the two wireless-ADB commands
 by adding/removing an `adb reverse tcp:5566` so the emulator's 127.0.0.1:5566 starts/stops accepting connections.
+Also runs, on the emulator only, the exact read-only System/Tasks stats scripts and the Tasks force-stop template.
 Usage: python tools/mock_gmw.py [adb-serial]   (default emulator-5554; refuses non-emulator serials)
 """
 import re
@@ -19,8 +20,29 @@ def adb(*args):
     return subprocess.run(["adb", "-s", SERIAL, *args], capture_output=True, text=True).stdout.strip()
 
 
+# Exact read-only stats scripts the app builds (SysStats.script / TaskStats.script); {D} = the app's files dir.
+# test/SysStatsTest and test/TaskStatsTest fail the build when these drift from the Java builders.
+SYS_SCRIPT = r'''D={D};G=/sys/devices/platform/e5000000.gpu;(while [ $(($(date +%s)-$(cat $D/sys.hb 2>/dev/null||echo 0))) -le 5 ];do { grep '^cpu' /proc/stat;for c in /sys/devices/system/cpu/cpu[0-9]*;do echo "F ${c##*cpu} $(cat $c/cpufreq/scaling_cur_freq) $(cat $c/cpufreq/cpuinfo_max_freq)";done;cat $G/utilisation $G/gpuinfo;echo "GM $(cat /sys/class/devfreq/e5000000.gpu/max_freq)";for z in /sys/class/thermal/thermal_zone*;do echo "T $(cat $z/type) $(cat $z/temp)";done;} >$D/.sys.tmp 2>/dev/null;chmod 666 $D/.sys.tmp;mv $D/.sys.tmp $D/sys.txt;sleep 1;done) </dev/null >/dev/null 2>&1 &'''
+TASKS_SCRIPT = r'''D={D};(du -sk /data/user/*/* >$D/.du.tmp 2>/dev/null;chmod 666 $D/.du.tmp;mv $D/.du.tmp $D/tasks_du.txt) </dev/null >/dev/null 2>&1 &(while [ $(($(date +%s)-$(cat $D/tasks.hb 2>/dev/null||echo 0))) -le 5 ];do ls -ln /proc|awk 'BEGIN{getline t<"/proc/stat";print t}$NF~/^[0-9]+$/{p="/proc/"$NF;c="";getline c<(p"/cmdline");close(p"/cmdline");if($3<10000&&c!~/^[a-z][A-Za-z0-9_]*\.[A-Za-z0-9_]/)next;s="";getline s<(p"/stat");close(p"/stat");print "P|"$3"|"c"|"s}' >$D/.tasks.tmp 2>/dev/null;chmod 666 $D/.tasks.tmp;mv $D/.tasks.tmp $D/tasks.txt;sleep 2;done) </dev/null >/dev/null 2>&1 &'''
+STATS_DIR = re.compile(r"D=(/data/media/\d+/Android/data/com\.ex5\.devtool/files);")
+
+
+def stats_script(command):
+    """Name of the stats script when the command is exactly one the app builds, else None."""
+    m = STATS_DIR.match(command)
+    if not m:
+        return None
+    for name, template in (("system", SYS_SCRIPT), ("tasks", TASKS_SCRIPT)):
+        if command == template.replace("{D}", m.group(1)):
+            return name
+    return None
+
+
 def apply(command):
-    if "setprop service.adb.tcp.port 5566" in command:
+    if stats_script(command):
+        # read-only stats loop, backgrounded by the script itself; exits when the app stops its heartbeat
+        print("mock: stats", stats_script(command), "->", adb("shell", command) or "started", flush=True)
+    elif "setprop service.adb.tcp.port 5566" in command:
         print("mock: enable ->", adb("reverse", "tcp:5566", "tcp:5566") or "reverse added", flush=True)
     elif "setprop service.adb.tcp.port -1" in command:
         print("mock: disable ->", adb("reverse", "--remove", "tcp:5566") or "reverse removed", flush=True)
@@ -37,6 +59,9 @@ def apply(command):
         print("mock: verifier ->", command, flush=True)
     elif re.fullmatch(r"pm (grant|revoke) --user \d+ [A-Za-z0-9._]+ [A-Za-z0-9._]+", command.strip()):
         print("mock: perm ->", adb("shell", *command.split()) or command, flush=True)
+    elif re.fullmatch(r"am force-stop --user \d+ [A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+", command):
+        # the Tasks page force-stop template only (TaskStats.forceStopCommand), emulator only
+        print("mock: force-stop ->", adb("shell", *command.split()) or command, flush=True)
     elif re.fullmatch(r"appops set --user \d+ com\.ex5\.devtool MANAGE_EXTERNAL_STORAGE allow", command.strip()):
         print("mock: appops ->", adb("shell", command.strip()) or "ok", flush=True)
     elif "pm install -r --user " in command and "/Android/data/com.ex5.devtool/files/install/pending.apk" in command and "/data/local/tmp/devtool_install.apk" in command:
