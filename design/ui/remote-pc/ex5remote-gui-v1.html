@@ -71,9 +71,35 @@ body{margin:0;padding:16px;background:#111;font:14px/20px "Segoe UI Variable Tex
 .label{font:600 14px "Segoe UI";margin-bottom:8px}
 .hint{font-size:12px;color:var(--text3);margin-top:8px}
 .codebox{display:flex;gap:8px;align-items:center}
-.codebox input{width:40px;height:48px;text-align:center;font:600 22px "Cascadia Mono",Consolas,monospace;color:var(--text);background:#1f1f1f;border:1px solid var(--stroke2);border-bottom:2px solid #6a6a6a;border-radius:4px;outline:none}
-.codebox input:focus{border-bottom-color:var(--accent);background:#1a1a1a}
+.codebox{position:relative}
+.cell{position:relative;width:40px;height:48px;will-change:transform}
+.cell input{position:absolute;inset:0;width:100%;height:100%;text-align:center;font:600 22px "Cascadia Mono",Consolas,monospace;color:transparent;caret-color:var(--accent);background:#1f1f1f;border:1px solid var(--stroke2);border-bottom:2px solid #6a6a6a;border-radius:4px;outline:none;padding:0;transition:background .18s,border-color .25s}
+.cell input:focus{background:#191919}
+.cell.filled input{background:#262320;border-color:#5a4a3e;border-bottom-color:var(--accent)}
+.cell .ch{position:absolute;inset:0;display:grid;place-items:center;font:600 22px "Cascadia Mono",Consolas,monospace;color:var(--text);pointer-events:none}
 .codebox .gap{width:8px}
+/* one accent bar glides between boxes */
+.cbar{position:absolute;left:0;bottom:0;width:40px;height:2px;border-radius:2px;background:var(--accent);box-shadow:0 0 10px 1px rgba(255,138,61,.55);opacity:0;transform:translateX(0);transition:transform .24s cubic-bezier(.77,0,.175,1),opacity .15s;pointer-events:none;z-index:2}
+.cbar.on{opacity:1}
+/* motion: transform + opacity, <=260ms except the finish wave, small bounce */
+.cell.pop{animation:pop .24s cubic-bezier(.34,1.45,.64,1) backwards}
+.cell .ch.in{animation:chIn .2s cubic-bezier(.23,1,.32,1) backwards}
+.cell.drop{animation:drop .16s cubic-bezier(.23,1,.32,1)}
+.cell.wave{animation:wave .42s cubic-bezier(.23,1,.32,1) backwards}
+.cell.bad{animation:bad .6s cubic-bezier(.23,1,.32,1) backwards}
+.cell.busy{animation:busy 1s ease-in-out infinite}
+@keyframes pop{0%{transform:scale(.9)}60%{transform:scale(1.07)}100%{transform:scale(1)}}
+@keyframes chIn{from{opacity:0;transform:translateY(9px) scale(.8);filter:blur(2px)}}
+@keyframes drop{0%{transform:scale(.94)}100%{transform:scale(1)}}
+@keyframes wave{0%{transform:translateY(0)}35%{transform:translateY(-6px)}100%{transform:translateY(0)}}
+@keyframes bad{0%,40%{box-shadow:inset 0 0 0 100px rgba(255,153,164,.2)}100%{box-shadow:inset 0 0 0 100px rgba(255,153,164,0)}}
+@keyframes busy{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.cell.bad input{border-bottom-color:var(--bad)}
+.btn.ping{animation:ping .7s cubic-bezier(.23,1,.32,1)}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(255,138,61,.6)}100%{box-shadow:0 0 0 12px rgba(255,138,61,0)}}
+.idboxes span{animation:idIn .45s cubic-bezier(.23,1,.32,1) backwards;animation-delay:calc(var(--i,0)*45ms)}
+@keyframes idIn{from{opacity:0;transform:translateY(8px) scale(.9)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .codebox.shake{animation:shake .32s}
 @keyframes shake{25%{transform:translateX(-6px)}50%{transform:translateX(5px)}75%{transform:translateX(-3px)}}
 .row{display:flex;align-items:center;gap:8px}
@@ -158,9 +184,7 @@ body{margin:0;padding:16px;background:#111;font:14px/20px "Segoe UI Variable Tex
         <div id="entry">
           <div class="section">
             <div class="label">Code from the car</div>
-            <div class="codebox" id="code">
-              <input maxlength="1" inputmode="numeric"><input maxlength="1" inputmode="numeric"><input maxlength="1" inputmode="numeric"><span class="gap"></span><input maxlength="1" inputmode="numeric"><input maxlength="1" inputmode="numeric"><input maxlength="1" inputmode="numeric">
-            </div>
+            <div class="codebox" id="code"><div class="cell"><input maxlength="1" inputmode="numeric" autocomplete="off"><span class="ch"></span></div><div class="cell"><input maxlength="1" inputmode="numeric" autocomplete="off"><span class="ch"></span></div><div class="cell"><input maxlength="1" inputmode="numeric" autocomplete="off"><span class="ch"></span></div><span class="gap"></span><div class="cell"><input maxlength="1" inputmode="numeric" autocomplete="off"><span class="ch"></span></div><div class="cell"><input maxlength="1" inputmode="numeric" autocomplete="off"><span class="ch"></span></div><div class="cell"><input maxlength="1" inputmode="numeric" autocomplete="off"><span class="ch"></span></div><div class="cbar" id="cbar"></div></div>
             <div class="hint">The code changes every 45 seconds and works once. Paste works too.</div>
           </div>
           <div class="msg err" id="err"><b>⚠</b><div id="errText">Wrong code</div></div>
@@ -200,15 +224,29 @@ body{margin:0;padding:16px;background:#111;font:14px/20px "Segoe UI Variable Tex
 <script>
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const ID='DHUP-OIXR';
-$('#bigId').innerHTML=ID.split('').map(c=>c==='-'?'<span class="dash">–</span>':'<span>'+c+'</span>').join('');
-const boxes=$$('#code input'); let timerH=null, secs=0, state='ready';
+{let n=0;$('#bigId').innerHTML=ID.split('').map(c=>c==='-'?'<span class="dash">–</span>':'<span style="--i:'+(n++)+'">'+c+'</span>').join('');}
+const boxes=$$('#code input'), cells=boxes.map(b=>b.parentElement), RM=matchMedia('(prefers-reduced-motion: reduce)');
+const ANIM=['pop','drop','wave','bad'];
+function play(el,cls,delay){if(RM.matches)return;el.style.animationDelay=(delay||0)+'ms';el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls)}
+let wasFull=false;
+function moveBar(){const f=boxes.indexOf(document.activeElement),bar=$('#cbar');
+  if(f<0||boxes[f].disabled){bar.classList.remove('on');return}
+  bar.style.transform='translateX('+cells[f].offsetLeft+'px)';bar.classList.add('on')}
+function syncCell(i,delay){const v=boxes[i].value,ch=cells[i].querySelector('.ch');if(ch.textContent===v)return;
+  ch.textContent=v;cells[i].classList.toggle('filled',!!v);cells[i].classList.remove(...ANIM);
+  if(v){play(cells[i],'pop',delay);play(ch,'in',delay)}else play(cells[i],'drop',0)}
+function syncAll(stagger){boxes.forEach((_,i)=>syncCell(i,stagger?i*35:0));
+  const full=codeVal().length===6;
+  if(full&&!wasFull&&state!=='connecting'){const d=stagger?220:60;cells.forEach((c,i)=>{c.classList.remove('pop');play(c,'wave',d+i*45)});play($('#connect'),'ping',d+300)}
+  wasFull=full;moveBar()} let timerH=null, secs=0, state='ready';
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),1800)}
 function codeVal(){return boxes.map(b=>b.value).join('')}
 function refreshBtn(){ if(state==='ready'||state==='wrong') $('#connect').disabled=codeVal().length!==6 }
 boxes.forEach((b,i)=>{
-  b.addEventListener('input',()=>{b.value=b.value.replace(/\D/g,'');if(b.value&&i<5)boxes[i+1].focus();if(state==='wrong')set('ready',true);refreshBtn()});
+  b.addEventListener('input',()=>{b.value=b.value.replace(/\D/g,'');if(b.value&&i<5)boxes[i+1].focus();if(state==='wrong')set('ready',true);refreshBtn();syncAll()});
+  b.addEventListener('focus',moveBar);b.addEventListener('blur',()=>setTimeout(moveBar,0));
   b.addEventListener('keydown',e=>{if(e.key==='Backspace'&&!b.value&&i>0)boxes[i-1].focus();if(e.key==='Enter'&&!$('#connect').disabled)$('#connect').click()});
-  b.addEventListener('paste',e=>{e.preventDefault();const d=(e.clipboardData.getData('text')||'').replace(/\D/g,'').slice(0,6);d.split('').forEach((c,k)=>boxes[k].value=c);boxes[Math.min(d.length,5)].focus();refreshBtn()});
+  b.addEventListener('paste',e=>{e.preventDefault();const d=(e.clipboardData.getData('text')||'').replace(/\D/g,'').slice(0,6);d.split('').forEach((c,k)=>boxes[k].value=c);boxes[Math.min(d.length,5)].focus();refreshBtn();syncAll(true)});
 });
 function flow(lit,run,bad){$$('.node').forEach((n,i)=>{n.classList.toggle('lit',i<=lit);n.classList.toggle('bad',i===bad)});$$('.link').forEach((l,i)=>{l.classList.toggle('lit',i<lit);l.classList.toggle('run',i===run)})}
 function set(s,keep){
@@ -222,11 +260,12 @@ function set(s,keep){
   $('#entry').style.display=(s==='connected')?'none':'block'; $('#live').classList.toggle('show',s==='connected');
   $('#err').classList.toggle('show',s==='wrong'); $('#cardot').classList.toggle('on',s==='connected');
   $('#scrcpy').style.display=s==='connected'?'inline-flex':'none'; $('#port').disabled=s==='connected'||s==='connecting';
-  boxes.forEach(b=>b.disabled=s==='connecting');
+  boxes.forEach(b=>b.disabled=s==='connecting');cells.forEach(c=>{const was=c.classList.contains('busy');c.classList.toggle('busy',s==='connecting');if(was&&s!=='connecting')c.classList.remove(...ANIM)});
   if(s==='ready'||s==='pair'){flow(0,-1);$('#sub').textContent="Ready. Enter the 6-digit code shown on the car's Remote page.";$('#cl').textContent='Connect';if(!keep)boxes.forEach(b=>b.value='');refreshBtn()}
-  if(s==='connecting'){flow(1,1);$('#sub').textContent='Reaching the car over the tunnel…';$('#cl').textContent='Connecting';c.classList.add('connecting');c.disabled=true;if(codeVal().length<6)'482913'.split('').forEach((d,k)=>boxes[k].value=d)}
+  if(s==='connecting'){flow(1,1);$('#sub').textContent='Reaching the car over the tunnel…';$('#cl').textContent='Connecting';c.classList.add('connecting');c.disabled=true;if(codeVal().length<6)'482913'.split('').forEach((d,k)=>boxes[k].value=d);syncAll(true);cells.forEach((c,i)=>{c.classList.remove(...ANIM);c.style.animationDelay=(i*110)+'ms'});moveBar()}
   if(s==='connected'){flow(3,-1);$('#sub').textContent='Connected. adb was linked automatically.';$('#cl').textContent='Disconnect';c.classList.remove('accent');c.classList.add('danger');c.disabled=false;secs=0;tick();timerH=setInterval(tick,1000)}
-  if(s==='wrong'){flow(2,-1,2);$('#sub').textContent='The car rejected the code.';$('#errText').innerHTML='<b>Wrong code.</b> Read the new code on the car and try again. 5 wrong codes lock Remote for 10 minutes.';$('#cl').textContent='Connect';if(!keep){boxes.forEach(b=>b.value='');}$('#code').classList.remove('shake');void $('#code').offsetWidth;$('#code').classList.add('shake');refreshBtn()}
+  if(s==='wrong'){flow(2,-1,2);$('#sub').textContent='The car rejected the code.';$('#errText').innerHTML='<b>Wrong code.</b> Read the new code on the car and try again. 5 wrong codes lock Remote for 10 minutes.';$('#cl').textContent='Connect';$('#code').classList.remove('shake');void $('#code').offsetWidth;if(!RM.matches)$('#code').classList.add('shake');cells.forEach((c,i)=>{c.classList.remove('pop','wave','drop');play(c,'bad',i*40)});refreshBtn();c.disabled=true;
+    setTimeout(()=>{if(state!=='wrong')return;boxes.forEach(b=>b.value='');cells.forEach(x=>x.classList.remove('bad'));syncAll();boxes[0].focus();moveBar()},850)}
 }
 function tick(){const m=String(Math.floor(secs/60)).padStart(2,'0'),s=String(secs%60).padStart(2,'0');$('#timer').textContent=m+':'+s+'  (limit 15 min, set on car)';secs++}
 $('#connect').onclick=()=>{
@@ -243,5 +282,5 @@ $('#copy').onclick=()=>toast('Copied 127.0.0.1:'+$('#port').value);
 $('#port').oninput=e=>$$('.pv').forEach(p=>p.textContent=e.target.value);
 $('#scrcpy').onclick=()=>toast('Opens scrcpy on this session (not built yet)');
 $('#rename').onclick=()=>toast('Rename is not built yet');
-set('ready');
+set('ready');syncAll();
 </script></body></html>
