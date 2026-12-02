@@ -187,6 +187,9 @@ func (u *ui) layoutMain(gtx layout.Context, car carView) layout.Dimensions {
 	if u.connect.Clicked(gtx) {
 		u.doConnect(gtx)
 	}
+	if u.term.Clicked(gtx) {
+		u.doTerm()
+	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -237,7 +240,16 @@ func (u *ui) layoutMain(gtx layout.Context, car carView) layout.Dimensions {
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.E.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				if u.busy {
-					return u.button(gtx, &u.connect, "Disconnect", btnDanger, true, 96, nil)
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return u.button(gtx, &u.term, "Open Terminal", btnPlain, u.termOK(), 0, icTerm)
+						}),
+						layout.Rigid(layout.Spacer{Width: 8}.Layout),
+						// Car viewer (accent) goes here, between Open Terminal and Disconnect.
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return u.button(gtx, &u.connect, "Disconnect", btnDanger, true, 96, nil)
+						}),
+					)
 				}
 				return u.button(gtx, &u.connect, "Connect", btnAccent, u.code.full() && u.code.clearAt.IsZero(), 96, nil)
 			})

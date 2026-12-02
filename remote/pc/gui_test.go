@@ -3,6 +3,7 @@ package main
 import (
 	"image"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -310,5 +311,54 @@ func TestUIMenuRenameAndDeleteDefaultsToCancel(t *testing.T) {
 	h.click(&h.u.del.del)
 	if cars, _ := h.u.ctl.cars(); len(cars) != 0 {
 		t.Fatal("Delete did not delete")
+	}
+}
+
+func TestUIOpenTerminalOnlyWhenAttached(t *testing.T) {
+	noAdb(t)
+	var calls []string
+	fail := error(nil)
+	orig := launchTerm
+	launchTerm = func(target string) error { calls = append(calls, target); return fail }
+	t.Cleanup(func() { launchTerm = orig })
+
+	h := newHarness(t, fakeGate(t, "OK", ""), "tcEXAMPLEADDRESS")
+	h.click(&h.u.term) // idle: no button, nothing happens
+	h.typ("123456")
+	h.click(&h.u.connect)
+	h.settle("gate", func() bool { return h.u.flow == 2 })
+	if h.u.termOK() {
+		t.Fatal("Open Terminal enabled before adb attached")
+	}
+	h.click(&h.u.term)
+	if len(calls) != 0 {
+		t.Fatal("launched while not attached:", calls)
+	}
+	// Play the adb client: reaching the listener marks the session attached.
+	c, err := net.Dial("tcp", h.u.target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	h.settle("attached", func() bool { return h.u.flow == 3 })
+	if !h.u.termOK() {
+		t.Fatal("Open Terminal disabled while attached")
+	}
+	h.frame(300 * time.Millisecond)
+	shot(h, "gio_t_connected_terminal")
+	h.click(&h.u.term)
+	if len(calls) != 1 || calls[0] != h.u.target || h.u.msg.kind != "info" || !strings.Contains(h.u.msg.text, "Terminal opened") {
+		t.Fatal(calls, h.u.msg)
+	}
+	fail = errNoTerm
+	h.click(&h.u.term)
+	if h.u.msg.kind != "err" || h.u.msg.text != errNoTerm.Error() {
+		t.Fatal(h.u.msg)
+	}
+	shot(h, "gio_t_terminal_error")
+	h.click(&h.u.connect)
+	h.settle("ended", func() bool { return !h.u.busy })
+	if h.u.termOK() || h.u.target != "" {
+		t.Fatal("Open Terminal still enabled after disconnect")
 	}
 }

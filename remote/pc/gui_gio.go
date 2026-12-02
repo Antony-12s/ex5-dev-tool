@@ -60,6 +60,8 @@ type ui struct {
 
 	code     codeEntry
 	connect  widget.Clickable
+	term     widget.Clickable // Open Terminal
+	target   string           // adb address of the open session
 	pairBtn  widget.Clickable
 	pairBtn2 widget.Clickable
 
@@ -278,7 +280,7 @@ func (u *ui) onEvent(gtx layout.Context, state, msg string) {
 		if !u.busy {
 			return
 		}
-		u.flow = 2
+		u.flow, u.target = 2, msg
 		u.sub = "Code accepted. Waiting for adb…"
 		u.say("info", "Tunnel and code gate are open. Starting adb on "+msg+" …")
 	case "adb":
@@ -292,7 +294,7 @@ func (u *ui) onEvent(gtx layout.Context, state, msg string) {
 	case "error":
 		u.fail(gtx, msg)
 	case "ended":
-		u.busy, u.flow = false, -1
+		u.busy, u.flow, u.target = false, -1, ""
 		u.code.reset()
 		u.sub = idleSub
 		if msg != "" {
@@ -304,9 +306,26 @@ func (u *ui) onEvent(gtx layout.Context, state, msg string) {
 	}
 }
 
+// termOK: Open Terminal works once adb is attached (the Car ADB node is lit).
+func (u *ui) termOK() bool { return u.busy && u.flow >= 3 && u.target != "" }
+
+// launchTerm opens the terminal; tests replace it.
+var launchTerm = openTerminal
+
+func (u *ui) doTerm() {
+	if !u.termOK() {
+		return
+	}
+	if err := launchTerm(u.target); err != nil {
+		u.say("err", err.Error())
+		return
+	}
+	u.say("info", "Terminal opened with adb shell on "+u.target+". If the shell closes at once, Shell may be off in the car's session permissions.")
+}
+
 // fail shows a refused or broken connect: red flash and shake on the code, then the boxes clear.
 func (u *ui) fail(gtx layout.Context, msg string) {
-	u.busy, u.flow = false, -1
+	u.busy, u.flow, u.target = false, -1, ""
 	u.sub = idleSub
 	text := msg
 	switch msg {
