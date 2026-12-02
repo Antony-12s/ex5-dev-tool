@@ -50,8 +50,8 @@ public final class RemoteFilterTest {
         check("pm install denied with Install OFF", denied("shell,v2,raw:pm install a.apk", false, true, false));
         check("exec cmd package install allowed Install ON", allowed("exec:cmd package install -S 100", false, false, true));
         check("abb_exec package install allowed Install ON", allowed("abb_exec:package\u0000install\u0000-S\u0000100", false, false, true));
-        check("exec install denied Install OFF", denied("exec:cmd package install -S 100", true, true, false));
-        check("exec other cmd denied", denied("exec:cmd package uninstall x", true, true, true));
+        check("exec install denied Shell OFF Install OFF", denied("exec:cmd package install -S 100", false, true, false));
+        check("exec other cmd denied with Shell OFF", denied("exec:cmd package uninstall x", false, true, true));
         check("exec chained denied", denied("exec:cmd package install a; reboot", false, false, true));
         check("abb_exec other denied", denied("abb_exec:activity\u0000start", false, false, true));
         check("pm install chained command denied", denied("shell:pm install a.apk; reboot", false, false, true));
@@ -78,7 +78,9 @@ public final class RemoteFilterTest {
         check("localreserved denied (all ON)", denied("localreserved:scrcpy_431e4236", true, true, true));
         check("localfilesystem denied (all ON)", denied("localfilesystem:/dev/socket/scrcpy", true, true, true));
         check("tcp: denied (all ON)", denied("tcp:27183", true, true, true));
-        check("exec-out still denied with Shell ON", denied("exec:screencap -p", true, false, false));
+        check("exec-out allowed with Shell ON", allowed("exec:screencap -p", true, false, false));
+        check("exec-out denied with Shell OFF", denied("exec:screencap -p", false, true, true));
+        check("abb_exec non-install still denied with Shell ON", denied("abb_exec:activity\u0000start", true, true, false));
         check("deny reason names the service kind", "localabstract denied".equals(RemoteFilter.check("localabstract:jdwp-control", new RemoteFilter.Permissions(true, true, true))));
         byte[] cnxn = msg(0x4E584E43L, 0x01000001L, 4096, "host::\0".getBytes(), 0x4E584E43L ^ 0xFFFFFFFFL);
         Object[] r = run(cnxn, new RemoteFilter.Permissions(false, false, false));

@@ -31,6 +31,8 @@ public final class RemoteFilter {
             return "shell denied";
         }
         if (s.startsWith("exec:") || s.startsWith("abb_exec:")) {
+            // exec: (adb exec-out) runs a command as the shell user without a pty: the same power as shell,v2,raw:
+            if (p.shell && s.startsWith("exec:")) return null;
             return p.install && isExecInstall(s) ? null : "exec denied";
         }
         if (s.startsWith("sync:")) return p.files || p.install ? null : "sync denied";
