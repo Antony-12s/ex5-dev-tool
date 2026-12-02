@@ -33,6 +33,8 @@ type controller struct {
 	mu      sync.Mutex
 	pending string
 	cancel  context.CancelFunc // non-nil while a session is starting or running
+
+	view viewer // the scrcpy window; killed when the session ends
 }
 
 func newController() (*controller, error) {
@@ -205,6 +207,7 @@ func (c *controller) connect(rawID, code string, ev func(state, msg string)) err
 
 func (c *controller) run(ctx context.Context, cancel context.CancelFunc, d dialer, code string, ev func(state, msg string)) {
 	defer cancel()
+	defer c.view.stop() // a dead tunnel must not leave a frozen scrcpy window
 	s, err := startSession(ctx, d, code, c.listen)
 	if err != nil {
 		c.clearCancel()
@@ -232,6 +235,23 @@ func (c *controller) disconnect() {
 	if cancel != nil {
 		cancel()
 	}
+}
+
+// openViewer starts scrcpy on the session's adb target, titled after the car. It returns false
+// when the viewer is already open. onExit gets scrcpy's error when it fails by itself.
+func (c *controller) openViewer(car string, onExit func(msg string)) (bool, error) {
+	if !c.busy() {
+		return false, errors.New("Connect to the car first")
+	}
+	bin, err := findScrcpy()
+	if err != nil {
+		return false, err
+	}
+	var env []string
+	if p, ok := adbBin(); ok {
+		env = append(env, "ADB="+p) // same adb, same server as the session
+	}
+	return c.view.start(bin, scrcpyArgs(c.listen, car, viewOnly), env, onExit)
 }
 
 func (c *controller) busy() bool {

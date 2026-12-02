@@ -63,6 +63,7 @@ var (
 	icWarn    = icon(icons.AlertWarning)
 	icLink    = icon(icons.ContentLink)
 	icChecked = icon(icons.ActionCheckCircle)
+	icViewer  = icon(icons.HardwareCast)
 )
 
 // ---- motion ----
