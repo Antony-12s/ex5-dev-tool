@@ -19,7 +19,14 @@ import (
 
 const usage = `usage:
   ex5remote pair <tailcat-address>
-  ex5remote connect <ID> [--port 17555]`
+  ex5remote pair <image.png|.jpg|.jpeg|.gif>
+  ex5remote pair --clip
+  ex5remote connect <ID> [--port 17555]
+
+pair modes:
+  <tailcat-address>  paste the address text directly
+  <image file>       PNG/JPG/GIF containing a QR code
+  --clip             read address or QR image from the Windows clipboard`
 
 func main() { os.Exit(run(os.Args[1:])) }
 
@@ -33,7 +40,11 @@ func run(args []string) int {
 		if len(args) != 2 {
 			break
 		}
-		return pair(args[1])
+		addr, exitCode := resolveAddr(args[1])
+		if exitCode != 0 {
+			return exitCode
+		}
+		return pair(addr)
 	case "connect":
 		fs := flag.NewFlagSet("connect", flag.ContinueOnError)
 		port := fs.Int("port", 17555, "local adb listen port (5555 is often used by an emulator)")
@@ -170,4 +181,47 @@ func bridge(a, b net.Conn) {
 	a.Close()
 	b.Close()
 	<-done
+}
+
+// resolveAddr turns a pair argument into a tailcat address string.
+// Detection order: --clip flag, existing regular file (image QR), raw address text.
+func resolveAddr(arg string) (string, int) {
+	if arg == "--clip" {
+		return resolveFromClip()
+	}
+	if info, err := os.Stat(arg); err == nil && info.Mode().IsRegular() {
+		a, err := readQRFile(arg)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "QR decode error:", err)
+			return "", 1
+		}
+		return a, 0
+	}
+	return arg, 0
+}
+
+// resolveFromClip reads the tailcat address from the Windows clipboard.
+// It uses the injectable clipReader (see qr.go).
+func resolveFromClip() (string, int) {
+	tmpDir, err := os.MkdirTemp("", "ex5remote-clip-*")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Error:", err)
+		return "", 1
+	}
+	defer os.RemoveAll(tmpDir)
+	text, imgPath, err := clipReader(tmpDir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return "", 1
+	}
+	if text != "" {
+		return strings.TrimSpace(text), 0
+	}
+	// imgPath is set: decode the QR from the temp PNG.
+	a, err := readQRFile(imgPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "QR decode error:", err)
+		return "", 1
+	}
+	return a, 0
 }

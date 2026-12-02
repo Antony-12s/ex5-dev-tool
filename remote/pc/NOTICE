@@ -1,0 +1,8 @@
+Third-party notices for ex5remote
+===================================
+
+github.com/makiuchi-d/gozxing — Apache License 2.0
+Copyright (c) 2019 Makiuchi-d
+https://github.com/makiuchi-d/gozxing/blob/master/LICENSE
+
+Used for QR code decoding (pair --clip and pair <image> modes).
