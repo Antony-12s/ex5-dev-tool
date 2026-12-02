@@ -249,17 +249,18 @@ public final class TaskStatsTest {
         String cmd = TaskStats.command(dir);
         check("tasks command fits GMW limit",
               cmd != null && cmd.getBytes("UTF-8").length <= GmwClient.MAX_COMMAND_BYTES);
-        check("tasks command: heartbeat exit, 2 s cadence, background",
+        check("tasks command: heartbeat exit, ~2 s cadence, single loop, background",
               cmd.contains("-le 5") && cmd.contains(TaskStats.HEARTBEAT)
-              && cmd.contains("sleep 2") && cmd.endsWith("&"));
-        check("tasks command: acct cpu source and dumpsys every 10 s",
+              && cmd.contains("sleep 1") && cmd.endsWith("&")
+              && cmd.contains(".tpid"));   // newest run wins, older loops exit
+        check("tasks command: acct cpu source and dumpsys every ~20 s",
               cmd.contains("/acct/uid_*") && cmd.contains("cpuacct.stat")
               && cmd.contains("dumpsys activity processes")
               && cmd.contains("dumpsys meminfo")
-              && cmd.contains("I%5"));
+              && cmd.contains("I%10"));
         check("tasks command: per-run tmp-then-mv, ls -d, du once",
               cmd.contains("mv $D/.t$$ $D/" + TaskStats.REPORT)       // per-script temp names: two overlapping
-              && cmd.contains("mv $D/.d$$ $D/" + TaskStats.DS_REPORT)  // runs must not clobber each other
+              && cmd.contains("mv $D/.d$I $D/" + TaskStats.DS_REPORT)  // runs must not clobber each other
               && cmd.contains("ls -d $u/pid_*")                         // list pid dirs, not their contents
               && cmd.contains("du -sk /data/user/*/*")
               && cmd.indexOf("du -sk") < cmd.indexOf("while"));

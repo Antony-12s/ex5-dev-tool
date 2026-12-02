@@ -46,12 +46,12 @@ public final class TaskStats {
     static String script(String dir) {
         return "D=" + dir + ";"
             + "(du -sk /data/user/*/* >$D/.du.tmp 2>/dev/null;chmod 666 $D/.du.tmp;mv $D/.du.tmp $D/" + DU_REPORT + ") </dev/null >/dev/null 2>&1 &"
-            + "(I=0;while [ $(($(date +%s)-$(cat $D/" + HEARTBEAT + " 2>/dev/null||echo 0))) -le 5 ];do "
+            + "(I=0;echo $$>$D/.tpid;while [ $(($(date +%s)-$(cat $D/" + HEARTBEAT + " 2>/dev/null||echo 0))) -le 5 ]&&[ \"$(cat $D/.tpid)\" = $$ ];do "
             + "head -1 /proc/stat>$D/.t$$;"
             + "for u in /acct/uid_*;do awk -v uid=\"${u##*_}\" -v pids=\"$(ls -d $u/pid_* 2>/dev/null|sed 's|.*/pid_||'|tr '\\n' ,)\" 'NR==1{a=$2}NR==2{print \"U|\"uid\"|\"a\"|\"$2\"|\"pids}' $u/cpuacct.stat >>$D/.t$$ 2>/dev/null;done;"
             + "chmod 666 $D/.t$$;mv $D/.t$$ $D/" + REPORT + ";"
-            + "I=$((I+1));if [ $((I%5)) -eq 0 ];then (dumpsys activity processes|grep -F '*APP*'>$D/.d$$;dumpsys meminfo|grep -F 'K:'>>$D/.d$$;chmod 666 $D/.d$$;mv $D/.d$$ $D/" + DS_REPORT + ")& fi;"
-            + "sleep 2;done) </dev/null >/dev/null 2>&1 &";
+            + "if [ $((I%10)) -eq 0 ];then (dumpsys activity processes|grep -F '*APP*'>$D/.d$I;dumpsys meminfo|grep -F 'K:'>>$D/.d$I;chmod 666 $D/.d$I;mv $D/.d$I $D/" + DS_REPORT + ")& fi;I=$((I+1));"
+            + "sleep 1;done) </dev/null >/dev/null 2>&1 &";
     }
 
     /** Root command for GMW, or null when the directory is not a plain absolute path or over the byte limit. */
