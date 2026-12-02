@@ -10,7 +10,9 @@ OUT=out; rm -rf "$OUT"; mkdir -p "$OUT/classes" "$OUT/gen"
 
 # JVM tests on pure logic first
 PURE=app/src/main/java/com/ex5/devtool
-javac -encoding UTF-8 -d "$OUT/test" $PURE/WirelessAdb.java $PURE/GmwClient.java $PURE/NetInfo.java $PURE/PinStore.java $PURE/AutoOff.java $PURE/VhalCodec.java $PURE/SysFormat.java $PURE/VhalNames.java $PURE/SignalStore.java $PURE/SignalCsv.java $PURE/MiniJson.java $PURE/ApvpConfig.java $PURE/ApvpCodec.java $PURE/PermSummary.java $PURE/PermCommand.java $PURE/FileOps.java $PURE/ApkInstall.java $PURE/WebShare.java $PURE/VhalStream.java $PURE/ApvpStream.java $PURE/Watchdog.java $PURE/AdbMonitor.java $PURE/RemoteCode.java $PURE/RemoteFilter.java $PURE/RemoteIdentity.java $PURE/RemoteGate.java test/WirelessAdbTest.java test/GmwClientTest.java test/PinStoreTest.java test/LiveLogicTest.java test/SignalLogicTest.java test/ApvpLogicTest.java test/ApvpStreamTest.java test/PermCommandTest.java test/FileShareTest.java test/WatchdogTest.java test/AdbMonitorTest.java test/RemoteCodeTest.java test/RemoteFilterTest.java test/RemoteIdentityTest.java test/RemoteGateTest.java test/FileCardTest.java
+javac -encoding UTF-8 -d "$OUT/test" $PURE/WirelessAdb.java $PURE/GmwClient.java $PURE/NetInfo.java $PURE/PinStore.java $PURE/AutoOff.java $PURE/VhalCodec.java $PURE/SysFormat.java $PURE/VhalNames.java $PURE/SignalStore.java $PURE/SignalCsv.java $PURE/MiniJson.java $PURE/ApvpConfig.java $PURE/ApvpCodec.java $PURE/PermSummary.java $PURE/PermCommand.java $PURE/FileOps.java $PURE/ApkInstall.java $PURE/WebShare.java $PURE/VhalStream.java $PURE/ApvpStream.java $PURE/Watchdog.java $PURE/AdbMonitor.java $PURE/RemoteCode.java $PURE/RemoteFilter.java $PURE/RemoteIdentity.java $PURE/RemoteGate.java test/WirelessAdbTest.java test/GmwClientTest.java test/PinStoreTest.java test/LiveLogicTest.java test/SignalLogicTest.java test/ApvpLogicTest.java test/ApvpStreamTest.java test/PermCommandTest.java test/FileShareTest.java test/WatchdogTest.java test/AdbMonitorTest.java test/RemoteCodeTest.java test/RemoteFilterTest.java test/RemoteIdentityTest.java test/RemoteGateTest.java test/FileCardTest.java $PURE/AdaptSource.java test/AdaptSourceTest.java test/ReadOnlyPolicyTest.java
+# test-only fakes of the car's ecarx adapt API (never compiled into the app or the APK)
+javac -encoding UTF-8 -d "$OUT/fake" $(find test/fake -name '*.java')
 java -cp "$OUT/test" com.ex5.devtool.WirelessAdbTest
 java -cp "$OUT/test" com.ex5.devtool.GmwClientTest
 java -cp "$OUT/test" com.ex5.devtool.PinStoreTest
@@ -27,6 +29,8 @@ java -cp "$OUT/test" com.ex5.devtool.RemoteFilterTest
 java -cp "$OUT/test" com.ex5.devtool.RemoteIdentityTest
 java -cp "$OUT/test" com.ex5.devtool.RemoteGateTest
 java -cp "$OUT/test" com.ex5.devtool.FileCardTest
+java -cp "$OUT/test" com.ex5.devtool.AdaptSourceTest "$OUT/fake"
+java -cp "$OUT/test" com.ex5.devtool.ReadOnlyPolicyTest app/src/main/java
 
 "$BT/aapt2" compile --dir app/res -o "$OUT/res.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$PLATFORM" -A app/assets "$OUT/res.zip" --java "$OUT/gen" --manifest app/AndroidManifest.xml --min-sdk-version 30 --target-sdk-version 33

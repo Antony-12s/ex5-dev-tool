@@ -1,0 +1,85 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>system D-cores</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:800px;overflow:hidden;background:#131312;color:#ecebe5;font-family:"Segoe UI",system-ui,sans-serif}
+.app{display:flex;height:800px}
+.main{flex:1;padding:22px 24px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.rail{width:250px;background:#1b1b19;border-left:1px solid #2c2c28;padding:18px 14px;display:flex;flex-direction:column}
+.brand{font-weight:600;font-size:18px;margin:4px 8px 18px}
+.nav{padding:11px 14px;border-radius:10px;color:#aeaba1;font-size:15px;margin-bottom:2px}
+.nav.on{background:#262622;color:#ecebe5;border:1px solid #2c2c28}
+.foot{margin-top:auto;color:#aeaba1;font-size:12px;padding:8px}
+.cap{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#aeaba1}
+.card{background:#1b1b19;border:1px solid #2c2c28;border-radius:16px;padding:20px}
+.mono{font-family:Consolas,"Courier New",monospace}
+.muted{color:#aeaba1}
+.btn{display:inline-block;padding:12px 18px;border-radius:12px;font-size:15px;border:1px solid #2c2c28;background:#262622;color:#ecebe5;text-align:center}
+.btn.acc{background:#ff7a1a;border-color:#ff7a1a;color:#131312;font-weight:600}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff7a1a;margin-right:8px}
+.sw{width:46px;height:26px;border-radius:13px;background:#2c2c28;position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#aeaba1}
+.sw.on{background:#ff7a1a}.sw.on::after{left:23px;background:#131312}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.perm{padding:18px 0;border-bottom:1px solid #2c2c28}
+.perm:last-child{border-bottom:0}
+.pname{font-size:17px;font-weight:600}
+.pdesc{font-size:13px;color:#aeaba1;margin-top:4px}
+.note{font-size:12px;color:#aeaba1;margin-top:12px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;flex:1;min-height:0}
+.ringwrap{position:relative;width:250px;height:250px;margin:14px auto 0}
+.ringwrap svg{width:250px;height:250px;transform:rotate(-90deg)}
+.ringtxt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+
+.idbig{font-family:Consolas,monospace;font-size:44px;font-weight:600;letter-spacing:.08em;color:#ecebe5}
+.idchip{display:inline-flex;align-items:center;gap:12px;background:#131312;border:1px solid #2c2c28;border-radius:14px;padding:12px 20px}
+.step{display:inline-flex;width:24px;height:24px;border-radius:50%;background:#ff7a1a;color:#131312;font-weight:700;font-size:13px;align-items:center;justify-content:center;margin-right:10px}
+.c{text-align:center}
+.icb{width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid #2c2c28;background:#131312}
+.icb.on{border-color:#ff7a1a}.icb svg{width:26px;height:26px}
+.line{flex:1;height:2px;background:#2c2c28;margin-top:28px}.line.on{background:#ff7a1a}
+.ic{display:flex;flex-direction:column;align-items:center;gap:8px;width:96px;font-size:13px;color:#aeaba1}
+.ic b{color:#ecebe5;font-weight:600}
+
+.pr{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #2c2c28}
+.pr:last-child{border-bottom:0}
+.pn{font-size:16px;font-weight:600;display:flex;align-items:center;gap:8px}
+.pd{font-size:12px;color:#aeaba1;margin-top:3px}
+.pin{font-size:10px;letter-spacing:.08em;color:#ff7a1a;border:1px solid #ff7a1a55;border-radius:6px;padding:1px 6px;font-weight:600}
+.grp{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#aeaba1;margin-top:14px}
+.seg{display:flex;background:#131312;border:1px solid #2c2c28;border-radius:12px;padding:4px;margin-top:10px}
+.seg span{flex:1;text-align:center;padding:9px 0;border-radius:9px;font-size:14px;color:#aeaba1}
+.seg span.on{background:#ff7a1a;color:#131312;font-weight:600}
+.mini{display:flex;background:#131312;border:1px solid #2c2c28;border-radius:10px;padding:3px;flex:none}
+.mini span{min-width:44px;text-align:center;padding:5px 8px;border-radius:7px;font-size:13px;color:#aeaba1;font-weight:600}
+.mini span.on{background:#2c2c28;color:#ecebe5}
+
+.tile{background:#131312;border:1px solid #2c2c28;border-radius:14px;padding:14px 16px}
+.k{font-size:12px;color:#aeaba1}.v{font-family:Consolas,monospace;font-size:22px;font-weight:600;margin-top:6px}
+.sub{font-size:12px;color:#aeaba1;margin-top:4px;font-family:Consolas,monospace}
+.barw{height:8px;background:#2c2c28;border-radius:4px;margin-top:10px;overflow:hidden}.barw i{display:block;height:100%;background:#ff7a1a;border-radius:4px}
+.g{display:grid;gap:12px}
+.spark{display:flex;align-items:flex-end;gap:3px;height:40px;margin-top:10px}.spark i{flex:1;background:#ff7a1a99;border-radius:2px}
+.cores{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-top:10px}.cores div{background:#131312;border:1px solid #2c2c28;border-radius:8px;padding:6px 0;text-align:center;font-family:Consolas,monospace;font-size:11px;color:#aeaba1}
+.cores b{display:block;color:#ecebe5;font-size:13px}
+.li{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #2c2c28;font-size:14px}.li span:first-child{color:#aeaba1}.li span:last-child{font-family:Consolas,monospace}
+.ip{font-family:Consolas,monospace;font-size:14px;line-height:1.9}
+.ip b{color:#aeaba1;font-weight:400;display:inline-block;width:90px}
+</style></head>
+<body><div class="app"><main class="main"><section class="card"><div class="row"><div><div class="cap">Head unit</div><div style="font-size:22px;font-weight:600;margin-top:6px">Geely EX5 · DHU</div><div class="sub">SoC SE1000 · Android 13 (SDK 33) · up 3 h 30 min</div></div><div class="muted" style="font-size:13px"><span class="dot"></span>Live · 1 s</div></div></section>
+<div style="display:grid;grid-template-columns:1.4fr 1fr;gap:14px;flex:1;min-height:0">
+<section class="card"><div class="row"><div class="cap">CPU · per core</div><div class="muted" style="font-size:12px">sample values</div></div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px"><div class="tile" style="padding:12px 14px"><div class="row"><div class="k">Core 0</div><div class="k">2.1 GHz</div></div>
+<div class="v" style="font-size:26px">34<span style="font-size:14px;color:#aeaba1"> %</span></div><div class="barw"><i style="width:34%"></i></div></div><div class="tile" style="padding:12px 14px"><div class="row"><div class="k">Core 1</div><div class="k">2.1 GHz</div></div>
+<div class="v" style="font-size:26px">12<span style="font-size:14px;color:#aeaba1"> %</span></div><div class="barw"><i style="width:12%"></i></div></div><div class="tile" style="padding:12px 14px"><div class="row"><div class="k">Core 2</div><div class="k">2.1 GHz</div></div>
+<div class="v" style="font-size:26px">8<span style="font-size:14px;color:#aeaba1"> %</span></div><div class="barw"><i style="width:8%"></i></div></div><div class="tile" style="padding:12px 14px"><div class="row"><div class="k">Core 3</div><div class="k">2.1 GHz</div></div>
+<div class="v" style="font-size:26px">21<span style="font-size:14px;color:#aeaba1"> %</span></div><div class="barw"><i style="width:21%"></i></div></div><div class="tile" style="padding:12px 14px"><div class="row"><div class="k">Core 4</div><div class="k">1.8 GHz</div></div>
+<div class="v" style="font-size:26px">5<span style="font-size:14px;color:#aeaba1"> %</span></div><div class="barw"><i style="width:5%"></i></div></div><div class="tile" style="padding:12px 14px"><div class="row"><div class="k">Core 5</div><div class="k">1.8 GHz</div></div>
+<div class="v" style="font-size:26px">3<span style="font-size:14px;color:#aeaba1"> %</span></div><div class="barw"><i style="width:3%"></i></div></div><div class="tile" style="padding:12px 14px"><div class="row"><div class="k">Core 6</div><div class="k">1.8 GHz</div></div>
+<div class="v" style="font-size:26px">9<span style="font-size:14px;color:#aeaba1"> %</span></div><div class="barw"><i style="width:9%"></i></div></div><div class="tile" style="padding:12px 14px"><div class="row"><div class="k">Core 7</div><div class="k">1.8 GHz</div></div>
+<div class="v" style="font-size:26px">2<span style="font-size:14px;color:#aeaba1"> %</span></div><div class="barw"><i style="width:2%"></i></div></div></div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:12px">
+<div class="tile"><div class="k">CPU total</div><div class="v">12 %</div><div class="sub">54 °C</div></div>
+<div class="tile"><div class="k">GPU</div><div class="v">41 %</div><div class="sub">61 °C</div></div>
+<div class="tile"><div class="k">NPU</div><div class="v">12 %</div><div class="sub">idle</div></div></div></section>
+<section class="card" style="display:flex;flex-direction:column;gap:12px"><div class="cap">Memory and storage</div>
+<div class="tile"><div class="k">RAM</div><div class="v">5.1 / 12 GB</div><div class="barw"><i style="width:43%"></i></div><div class="sub">43 % used · swap 0.4 GB</div></div><div class="tile"><div class="k">Storage /data</div><div class="v">48 / 116 GB</div><div class="barw"><i style="width:41%"></i></div><div class="sub">68 GB free</div></div>
+<div class="cap" style="margin-top:6px">Network</div><div class="ip"><b>wlan0</b>192.0.2.112 · Wi-Fi<br><b>eth0</b>198.51.100.10 · T-box link<br><b>rmnet0</b>198.51.100.21 · cellular<br><b>tailcat</b>off</div></section></div></main><aside class="rail"><div class="brand">EX5 Dev Tool</div>
+<div class="nav">ADB</div><div class="nav on">System</div><div class="nav">Signals</div><div class="nav">Files</div><div class="nav">Remote</div><div class="nav">Risky actions · Locked</div>
+<div class="foot">Offline · sends no data out<br>v0.1</div></aside></div></body></html>

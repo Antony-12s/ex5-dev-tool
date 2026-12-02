@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Remote ID 1-id-hero</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:800px;overflow:hidden;background:#131312;color:#ecebe5;font-family:"Segoe UI",system-ui,sans-serif}
+.app{display:flex;height:800px}
+.main{flex:1;padding:22px 24px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.rail{width:250px;background:#1b1b19;border-left:1px solid #2c2c28;padding:18px 14px;display:flex;flex-direction:column}
+.brand{font-weight:600;font-size:18px;margin:4px 8px 18px}
+.nav{padding:11px 14px;border-radius:10px;color:#aeaba1;font-size:15px;margin-bottom:2px}
+.nav.on{background:#262622;color:#ecebe5;border:1px solid #2c2c28}
+.foot{margin-top:auto;color:#aeaba1;font-size:12px;padding:8px}
+.cap{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#aeaba1}
+.card{background:#1b1b19;border:1px solid #2c2c28;border-radius:16px;padding:20px}
+.mono{font-family:Consolas,"Courier New",monospace}
+.muted{color:#aeaba1}
+.btn{display:inline-block;padding:12px 18px;border-radius:12px;font-size:15px;border:1px solid #2c2c28;background:#262622;color:#ecebe5;text-align:center}
+.btn.acc{background:#ff7a1a;border-color:#ff7a1a;color:#131312;font-weight:600}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff7a1a;margin-right:8px}
+.sw{width:46px;height:26px;border-radius:13px;background:#2c2c28;position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#aeaba1}
+.sw.on{background:#ff7a1a}.sw.on::after{left:23px;background:#131312}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.perm{padding:18px 0;border-bottom:1px solid #2c2c28}
+.perm:last-child{border-bottom:0}
+.pname{font-size:17px;font-weight:600}
+.pdesc{font-size:13px;color:#aeaba1;margin-top:4px}
+.note{font-size:12px;color:#aeaba1;margin-top:12px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;flex:1;min-height:0}
+.ringwrap{position:relative;width:250px;height:250px;margin:14px auto 0}
+.ringwrap svg{width:250px;height:250px;transform:rotate(-90deg)}
+.ringtxt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+
+.idbig{font-family:Consolas,monospace;font-size:44px;font-weight:600;letter-spacing:.08em;color:#ecebe5}
+.idchip{display:inline-flex;align-items:center;gap:12px;background:#131312;border:1px solid #2c2c28;border-radius:14px;padding:12px 20px}
+.step{display:inline-flex;width:24px;height:24px;border-radius:50%;background:#ff7a1a;color:#131312;font-weight:700;font-size:13px;align-items:center;justify-content:center;margin-right:10px}
+.c{text-align:center}
+</style></head>
+<body><div class="app"><main class="main"><div class="cols"><section class="card" style="display:flex;flex-direction:column"><div class="row"><div class="cap">Remote access</div><div class="muted" style="font-size:13px"><span class="dot"></span>On · 30 min</div></div><div class="c" style="margin-top:18px"><div class="cap">Car ID</div><div class="idbig" style="margin-top:6px">DHUP-OIXR</div></div>
+<div style="margin-top:18px"><div style="position:relative;width:220px;height:220px;margin:0 auto">
+<svg viewBox="0 0 220 220" style="width:220px;height:220px;transform:rotate(-90deg)"><circle cx="110.0" cy="110.0" r="96.0" fill="none" stroke="#2c2c28" stroke-width="12"/>
+<circle cx="110.0" cy="110.0" r="96.0" fill="none" stroke="#ff7a1a" stroke-width="12" stroke-linecap="round" stroke-dasharray="603.2" stroke-dashoffset="187.7"/></svg>
+<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center"><div class="cap">Code</div>
+<div class="mono" style="font-size:34px;font-weight:600;margin-top:4px">482 915</div><div class="muted" style="font-size:13px;margin-top:4px">31 s left</div></div></div></div><div class="muted c" style="font-size:12px;margin-top:10px">New code after expiry or first use</div><div style="margin-top:auto;display:flex;gap:12px"><span class="btn acc" style="flex:1">Stop</span><span class="btn" style="flex:1">Pair PC</span></div></section><section class="card">
+ <div class="cap">Session permissions</div>
+ <div class="perm"><div class="row"><div><div class="pname">Shell</div><div class="pdesc">adb shell · root on this car</div></div><span class="sw on"></span></div></div>
+ <div class="perm"><div class="row"><div><div class="pname">Files</div><div class="pdesc">adb push / pull (sync)</div></div><span class="sw"></span></div></div>
+ <div class="perm"><div class="row"><div><div class="pname">Install APK</div><div class="pdesc">adb install · also needs Files</div></div><span class="sw"></span></div></div>
+ <div class="note">Changes apply to the next connection. Turning Files or Install on asks for the PIN.</div>
+</section></div></main><aside class="rail"><div class="brand">EX5 Dev Tool</div>
+<div class="nav">ADB</div><div class="nav">Car status</div><div class="nav">Signals</div><div class="nav">Permissions</div>
+<div class="nav">Files</div><div class="nav">Install APK</div><div class="nav on">Remote</div><div class="nav">Risky actions · Locked</div>
+<div class="foot">Offline · sends no data out<br>v0.1</div></aside></div></body></html>

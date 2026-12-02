@@ -56,6 +56,7 @@ import java.nio.file.Paths;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -189,6 +190,7 @@ public class MainActivity extends Activity {
         });
         vhal.start();
         if (apvpMode && apvpConfig != null) startApvp();
+        if (adaptMode && currentPage == 2) startAdapt();
         ticker.post(tick);
     }
 
@@ -207,6 +209,7 @@ public class MainActivity extends Activity {
         vhalConnected = false;
         if (apvp != null) { apvp.stop(); apvp = null; }
         apvpConnected = false;
+        stopAdapt();
     }
 
     // ---- UI ----------------------------------------------------------------------------
@@ -549,6 +552,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < navs.length; i++) styleNav(navs[i], i == page);
         if (page == 1) updateStatusPage();
         if (page == 2) updateSignalPage();
+        if (page == 2 && adaptMode) startAdapt(); else stopAdapt();
     }
 
     private void styleNav(TextView t, boolean active) {
@@ -738,8 +742,17 @@ public class MainActivity extends Activity {
     private ApvpStream apvp;
     private volatile boolean apvpConnected;
     private volatile String apvpError;
-    private boolean apvpMode, apvpLoading;
-    private TextView srcVhal, srcApvp;
+    private boolean apvpMode, apvpLoading, adaptMode;
+    private TextView srcVhal, srcApvp, srcAdapt, adaptModuleButton, exportButton;
+    private final SignalStore adaptSignals = new SignalStore();
+    private AdaptSource adapt;
+    private volatile String adaptModule = "ICarInfo";
+    private volatile Map<Integer, String> adaptNames = new HashMap<>();
+    private volatile AdaptSource.Result adaptResult;
+    private volatile boolean adaptOpen;
+    private volatile int adaptGen;
+    private final java.util.concurrent.ExecutorService adaptExec = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private boolean adaptPermLogged;
     private VhalNames vhalNames = VhalNames.parse(null);
     private final Set<Long> pinnedKeys = new HashSet<>();
     private EditText signalSearch;
@@ -773,13 +786,19 @@ public class MainActivity extends Activity {
         src.setPadding(dp(4), dp(4), dp(4), dp(4));
         srcVhal = label("VHAL", 15, TEXT, true);
         srcApvp = label("APVP", 15, MUTED, true);
-        for (TextView t : new TextView[] {srcVhal, srcApvp}) {
+        srcAdapt = label("ADAPT", 15, MUTED, true);
+        for (TextView t : new TextView[] {srcVhal, srcApvp, srcAdapt}) {
             t.setGravity(Gravity.CENTER);
             src.addView(t, new LinearLayout.LayoutParams(dp(84), dp(42)));
         }
-        srcVhal.setOnClickListener(v -> setSource(false));
-        srcApvp.setOnClickListener(v -> setSource(true));
+        srcVhal.setOnClickListener(v -> setSource(0));
+        srcApvp.setOnClickListener(v -> setSource(1));
+        srcAdapt.setOnClickListener(v -> setSource(2));
         controls.addView(src);
+        adaptModuleButton = button("Module: " + adaptModule, false);
+        adaptModuleButton.setOnClickListener(v -> chooseAdaptModule());
+        adaptModuleButton.setVisibility(View.GONE);
+        controls.addView(adaptModuleButton, marginLeft(10));
         controls.addView(signalSearch, withMarginLeft(0, -2, 1f, 12));
         snapButton = button("Take snapshot", false);
         snapButton.setOnClickListener(v -> { store().takeSnapshot(System.currentTimeMillis()); updateSignalPage(); });
@@ -790,9 +809,9 @@ public class MainActivity extends Activity {
         changedButton = button("Changed only: off", false);
         changedButton.setOnClickListener(v -> { onlyChanged = !onlyChanged; updateSignalPage(); });
         controls.addView(changedButton, marginLeft(10));
-        TextView export = button("Export CSV", true);
-        export.setOnClickListener(v -> exportCsv());
-        controls.addView(export, marginLeft(10));
+        exportButton = button("Export CSV", true);
+        exportButton.setOnClickListener(v -> exportCsv());
+        controls.addView(exportButton, marginLeft(10));
         main.addView(controls);
 
         signalInfo = label("", 13, INK3, false);
@@ -864,7 +883,7 @@ public class MainActivity extends Activity {
         LinearLayout names = (LinearLayout) line.getChildAt(1);
         ((TextView) names.getChildAt(0)).setText(row.name.isEmpty() ? "(no standard name)" : row.name);
         ApvpConfig.Signal apvpSig = apvpMode && apvpConfig != null ? apvpConfig.byId(row.prop) : null;
-        ((TextView) names.getChildAt(1)).setText(apvpSig != null ? row.prop + " · " + apvpSig.module + " · " + apvpSig.typeName()
+        ((TextView) names.getChildAt(1)).setText(adaptMode ? row.prop + " · ADAPT " + adaptModule : apvpSig != null ? row.prop + " · " + apvpSig.module + " · " + apvpSig.typeName()
                 : VhalNames.hex(row.prop) + " · " + VhalNames.dataTypeName(row.prop));
         ((TextView) line.getChildAt(2)).setText(row.area == 0 ? "—" : "area 0x" + Integer.toHexString(row.area));
         TextView value = (TextView) line.getChildAt(3);
@@ -1744,17 +1763,115 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private SignalStore store() { return apvpMode ? apvpSignals : signals; }
+    private SignalStore store() { return adaptMode ? adaptSignals : apvpMode ? apvpSignals : signals; }
 
-    private void setSource(boolean apvpSource) {
-        apvpMode = apvpSource;
-        srcVhal.setBackground(apvpSource ? null : rounded(RAISED, Color.parseColor("#3a3a34"), 9));
-        srcApvp.setBackground(apvpSource ? rounded(RAISED, Color.parseColor("#3a3a34"), 9) : null);
-        srcVhal.setTextColor(apvpSource ? MUTED : TEXT);
-        srcApvp.setTextColor(apvpSource ? TEXT : MUTED);
+    /** 0 VHAL, 1 APVP, 2 ADAPT. */
+    private void setSource(int source) {
+        apvpMode = source == 1;
+        adaptMode = source == 2;
+        TextView[] segs = {srcVhal, srcApvp, srcAdapt};
+        for (int i = 0; i < segs.length; i++) {
+            segs[i].setBackground(i == source ? rounded(RAISED, Color.parseColor("#3a3a34"), 9) : null);
+            segs[i].setTextColor(i == source ? TEXT : MUTED);
+        }
+        adaptModuleButton.setVisibility(adaptMode ? View.VISIBLE : View.GONE);
+        exportButton.setText(adaptMode ? "No CSV" : "Export CSV");
+        exportButton.setAlpha(adaptMode ? 0.45f : 1f);
         signalSay("", MUTED);
-        if (apvpSource) ensureApvp();
+        if (apvpMode) ensureApvp();
+        if (adaptMode && currentPage == 2) startAdapt(); else stopAdapt();
         updateSignalPage();
+    }
+
+    // ---- ADAPT source: ECarX adapt API by reflection, read-only. One read when a module opens, then change events;
+    // no polling. Opened only while the Signals page shows ADAPT; closed (unregister + disconnect) otherwise.
+
+    private void startAdapt() {
+        if (adaptOpen) return;
+        adaptOpen = true;
+        final int gen = ++adaptGen;
+        if (!AdaptSource.platformOk(android.os.Build.PRODUCT)) {
+            AdaptSource.Result r = new AdaptSource.Result();
+            r.status = "ADAPT: platform not supported (" + android.os.Build.PRODUCT + ")";
+            adaptResult = r;
+            return;
+        }
+        if (adapt == null) adapt = new AdaptSource(getClassLoader(), getApplicationContext(), new Handler(Looper.getMainLooper()));
+        final AdaptSource src = adapt;
+        final String module = adaptModule;
+        adaptExec.execute(() -> {
+            AdaptSource.Result r = src.open(module, new AdaptSource.Listener() {
+                @Override public void onReading(AdaptSource.Reading x) {
+                    if (gen == adaptGen) adaptSignals.update(x.id, x.id, 0, x.status, x.display, System.currentTimeMillis());
+                }
+                @Override public void onConnection(boolean connected) { if (!connected && gen == adaptGen) adaptSignals.clear(); }
+            });
+            if (gen != adaptGen) return;
+            Map<Integer, String> names = new HashMap<>();
+            long now = System.currentTimeMillis();
+            for (AdaptSource.Reading x : r.readings) {
+                names.put(x.id, x.name);
+                adaptSignals.update(x.id, x.id, 0, x.status, x.display, now);
+            }
+            adaptNames = names;
+            adaptResult = r;
+            runOnUiThread(() -> {
+                if (r.permissionDenied && !adaptPermLogged) { adaptPermLogged = true; History.add(this, "✗ " + AdaptSource.PERMISSION_DENIED); }
+                if (currentPage == 2) updateSignalPage();
+            });
+        });
+    }
+
+    private void stopAdapt() {
+        if (!adaptOpen) return;
+        adaptOpen = false;
+        adaptGen++;
+        adaptResult = null;
+        adaptSignals.clear(); // live-only values
+        final AdaptSource src = adapt;
+        if (src != null) adaptExec.execute(src::close);
+    }
+
+    private void chooseAdaptModule() {
+        if (adapt == null) adapt = new AdaptSource(getClassLoader(), getApplicationContext(), new Handler(Looper.getMainLooper()));
+        List<String> modules = adapt.listModules();
+        Dialog dialog = new Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
+        LinearLayout box = column();
+        box.setPadding(dp(24), dp(20), dp(24), dp(20));
+        box.addView(label("ADAPT module", 18, TEXT, true));
+        ListView list = new ListView(this);
+        list.setDividerHeight(1);
+        list.setDivider(new android.graphics.drawable.ColorDrawable(LINE));
+        list.setBackground(rounded(INSET, LINE, 10));
+        list.setAdapter(new BaseAdapter() {
+            @Override public int getCount() { return modules.size(); }
+            @Override public Object getItem(int position) { return modules.get(position); }
+            @Override public long getItemId(int position) { return position; }
+            @Override public View getView(int position, View convertView, ViewGroup parent) {
+                String m = modules.get(position);
+                TextView t = label(m, 16, m.equals(adaptModule) ? ACCENT : TEXT, true);
+                t.setPadding(dp(16), dp(12), dp(16), dp(12));
+                return t;
+            }
+        });
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            dialog.dismiss();
+            String m = modules.get(position);
+            if (m.equals(adaptModule)) return;
+            stopAdapt();
+            adaptModule = m;
+            adaptResult = null;
+            adaptSignals.clear();
+            adaptModuleButton.setText("Module: " + m);
+            if (adaptMode && currentPage == 2) startAdapt();
+            updateSignalPage();
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(480));
+        lp.topMargin = dp(12);
+        box.addView(list, lp);
+        dialog.setContentView(box, new ViewGroup.LayoutParams(dp(420), -2));
+        dialog.getWindow().setBackgroundDrawable(rounded(PANEL, LINE, 14));
+        dialog.show();
     }
 
     /** Loads the car's APVP table once (world-readable firmware file), then subscribes. */
@@ -1822,7 +1939,10 @@ public class MainActivity extends Activity {
     private void updateSignalPage() {
         SignalStore st = store();
         final ApvpConfig cfg = apvpConfig;
-        signalRows = apvpMode
+        final Map<Integer, String> an = adaptNames;
+        signalRows = adaptMode
+                ? st.rows(id -> { String n = an.get(id); return n == null ? "" : n; }, signalSearch.getText().toString(), onlyChanged, pinnedKeys)
+                : apvpMode
                 ? st.rows(id -> { ApvpConfig.Signal sg = cfg == null ? null : cfg.byId(id); return sg == null ? "" : sg.name; },
                         signalSearch.getText().toString(), onlyChanged, pinnedKeys)
                 : st.rows(vhalNames, signalSearch.getText().toString(), onlyChanged, pinnedKeys);
@@ -1833,7 +1953,9 @@ public class MainActivity extends Activity {
                   + " · differs from snapshot " + st.changedSinceSnapshot() + " values"
                 : " · no snapshot yet";
         String source;
-        if (!apvpMode) source = "VHAL " + (vhalConnected ? "connected" : "not found");
+        AdaptSource.Result ar = adaptResult;
+        if (adaptMode) source = ar == null ? "ADAPT " + adaptModule + " starting…" : ar.status;
+        else if (!apvpMode) source = "VHAL " + (vhalConnected ? "connected" : "not found");
         else if (apvpLoading) source = "APVP loading table…";
         else if (cfg == null) source = "APVP " + "not ready";
         else source = "APVP " + (apvpConnected ? "connected" : "not found")
@@ -1842,12 +1964,19 @@ public class MainActivity extends Activity {
                 + source + snapText + " · pinned " + pinnedKeys.size()
                 + " · tap a row to pin");
         if (apvpMode && apvpError != null && cfg == null) signalSay(apvpError, BAD);
+        if (adaptMode && ar != null) {
+            if (ar.status.equals(AdaptSource.NOT_AVAILABLE) || ar.status.startsWith("ADAPT: platform")) signalSay(ar.status, MUTED);
+            else if (ar.permissionDenied) signalSay(AdaptSource.PERMISSION_DENIED, BAD);
+            else if (!ar.ok) signalSay(ar.status, BAD);
+            else signalSay("", MUTED);
+        }
         snapButton.setText(snap ? "Retake snapshot" : "Take snapshot");
         clearSnapButton.setAlpha(snap ? 1f : 0.45f);
         changedButton.setText("Changed only: " + (onlyChanged ? "on" : "off"));
     }
 
     private void exportCsv() {
+        if (adaptMode) return; // ADAPT rows have no CSV format; the button reads "Export: VHAL and APVP only"
         final boolean isApvp = apvpMode;
         final SignalStore st = store();
         final ApvpConfig cfg = apvpConfig;

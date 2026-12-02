@@ -64,3 +64,12 @@
 - 2026-11-27: BootReceiver (RECEIVE_BOOT_COMPLETED). After a car boot, a watched session of an enabled watchdog resumes (auto-off deadline re-armed, watchdog chain re-armed); if the auto-off time passed while the car was off, ADB is closed instead. Emulator real-reboot test: app resumed with the UI closed, watchdog re-enabled ADB 30 s after boot. Not yet tested on the car (user 11 start timing, GMW readiness at boot).
 
 - 2026-12-01: App UI is English only. The Thai/English switcher (Lang) and every Thai string were removed, per owner request (the repo must be English). 258 JVM tests pass, 0 FAIL.
+
+## Car read rules adopted from Catfish Battery (2026-12-02)
+- Event, not poll: car values come from gRPC streams (VHAL :40004, APVP :40005) or Car manager callbacks. No timer loop that asks the car for values again and again (`cmd car_service` loops are banned).
+- One manager per process: create once, reuse, never recreate after a failed read.
+- Live only: a value the car marks unavailable or error is shown as such, never as an old number. Clear the store on disconnect.
+- Platform gate: car-specific reads only when `ro.build.product` has the stand-alone token e245.
+- Read-only policy: `test/ReadOnlyPolicyTest` fails the build if app code names a car-property setter (setFuncValue, writeSignal, setProperty, set*Property, SetPropertyValue). Our own GMW commands (ADB, verifier, permissions, install) are a separate, owner-approved write path and are not covered by that test.
+- No root and no adb in a car-value read path. Root shell-out (GMW) is allowed only for the owner-approved features (ADB monitor, Tasks/System stats) and must not be a tight loop.
+- Own code only: write the car-facing code from public docs. Never copy from unlicensed projects (Custom Profiles, EVCC).

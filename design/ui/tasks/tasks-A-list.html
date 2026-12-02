@@ -1,0 +1,116 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>tasks A</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:800px;overflow:hidden;background:#131312;color:#ecebe5;font-family:"Segoe UI",system-ui,sans-serif}
+.app{display:flex;height:800px}
+.main{flex:1;padding:22px 24px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.rail{width:250px;background:#1b1b19;border-left:1px solid #2c2c28;padding:18px 14px;display:flex;flex-direction:column}
+.brand{font-weight:600;font-size:18px;margin:4px 8px 18px}
+.nav{padding:11px 14px;border-radius:10px;color:#aeaba1;font-size:15px;margin-bottom:2px}
+.nav.on{background:#262622;color:#ecebe5;border:1px solid #2c2c28}
+.foot{margin-top:auto;color:#aeaba1;font-size:12px;padding:8px}
+.cap{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#aeaba1}
+.card{background:#1b1b19;border:1px solid #2c2c28;border-radius:16px;padding:20px}
+.mono{font-family:Consolas,"Courier New",monospace}
+.muted{color:#aeaba1}
+.btn{display:inline-block;padding:12px 18px;border-radius:12px;font-size:15px;border:1px solid #2c2c28;background:#262622;color:#ecebe5;text-align:center}
+.btn.acc{background:#ff7a1a;border-color:#ff7a1a;color:#131312;font-weight:600}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff7a1a;margin-right:8px}
+.sw{width:46px;height:26px;border-radius:13px;background:#2c2c28;position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#aeaba1}
+.sw.on{background:#ff7a1a}.sw.on::after{left:23px;background:#131312}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.perm{padding:18px 0;border-bottom:1px solid #2c2c28}
+.perm:last-child{border-bottom:0}
+.pname{font-size:17px;font-weight:600}
+.pdesc{font-size:13px;color:#aeaba1;margin-top:4px}
+.note{font-size:12px;color:#aeaba1;margin-top:12px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;flex:1;min-height:0}
+.ringwrap{position:relative;width:250px;height:250px;margin:14px auto 0}
+.ringwrap svg{width:250px;height:250px;transform:rotate(-90deg)}
+.ringtxt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+
+.idbig{font-family:Consolas,monospace;font-size:44px;font-weight:600;letter-spacing:.08em;color:#ecebe5}
+.idchip{display:inline-flex;align-items:center;gap:12px;background:#131312;border:1px solid #2c2c28;border-radius:14px;padding:12px 20px}
+.step{display:inline-flex;width:24px;height:24px;border-radius:50%;background:#ff7a1a;color:#131312;font-weight:700;font-size:13px;align-items:center;justify-content:center;margin-right:10px}
+.c{text-align:center}
+.icb{width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid #2c2c28;background:#131312}
+.icb.on{border-color:#ff7a1a}.icb svg{width:26px;height:26px}
+.line{flex:1;height:2px;background:#2c2c28;margin-top:28px}.line.on{background:#ff7a1a}
+.ic{display:flex;flex-direction:column;align-items:center;gap:8px;width:96px;font-size:13px;color:#aeaba1}
+.ic b{color:#ecebe5;font-weight:600}
+
+.pr{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #2c2c28}
+.pr:last-child{border-bottom:0}
+.pn{font-size:16px;font-weight:600;display:flex;align-items:center;gap:8px}
+.pd{font-size:12px;color:#aeaba1;margin-top:3px}
+.pin{font-size:10px;letter-spacing:.08em;color:#ff7a1a;border:1px solid #ff7a1a55;border-radius:6px;padding:1px 6px;font-weight:600}
+.grp{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#aeaba1;margin-top:14px}
+.seg{display:flex;background:#131312;border:1px solid #2c2c28;border-radius:12px;padding:4px;margin-top:10px}
+.seg span{flex:1;text-align:center;padding:9px 0;border-radius:9px;font-size:14px;color:#aeaba1}
+.seg span.on{background:#ff7a1a;color:#131312;font-weight:600}
+.mini{display:flex;background:#131312;border:1px solid #2c2c28;border-radius:10px;padding:3px;flex:none}
+.mini span{min-width:44px;text-align:center;padding:5px 8px;border-radius:7px;font-size:13px;color:#aeaba1;font-weight:600}
+.mini span.on{background:#2c2c28;color:#ecebe5}
+
+.tile{background:#131312;border:1px solid #2c2c28;border-radius:14px;padding:14px 16px}
+.k{font-size:12px;color:#aeaba1}.v{font-family:Consolas,monospace;font-size:22px;font-weight:600;margin-top:6px}
+.sub{font-size:12px;color:#aeaba1;margin-top:4px;font-family:Consolas,monospace}
+.barw{height:8px;background:#2c2c28;border-radius:4px;margin-top:10px;overflow:hidden}.barw i{display:block;height:100%;background:#ff7a1a;border-radius:4px}
+.g{display:grid;gap:12px}
+.spark{display:flex;align-items:flex-end;gap:3px;height:40px;margin-top:10px}.spark i{flex:1;background:#ff7a1a99;border-radius:2px}
+.cores{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-top:10px}.cores div{background:#131312;border:1px solid #2c2c28;border-radius:8px;padding:6px 0;text-align:center;font-family:Consolas,monospace;font-size:11px;color:#aeaba1}
+.cores b{display:block;color:#ecebe5;font-size:13px}
+.li{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #2c2c28;font-size:14px}.li span:first-child{color:#aeaba1}.li span:last-child{font-family:Consolas,monospace}
+.ip{font-family:Consolas,monospace;font-size:14px;line-height:1.9}
+.ip b{color:#aeaba1;font-weight:400;display:inline-block;width:90px}
+
+.seg2{display:flex;background:#131312;border:1px solid #2c2c28;border-radius:12px;padding:4px}
+.seg2 span{padding:8px 16px;border-radius:9px;font-size:14px;color:#aeaba1}.seg2 span.on{background:#262622;color:#ecebe5;font-weight:600}
+.th,.tr{display:grid;grid-template-columns:2.4fr .8fr .9fr 1.4fr 1fr 1fr;align-items:center;gap:10px;padding:0 16px}
+.th{white-space:nowrap;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#aeaba1;padding-bottom:8px}
+.tr{padding:11px 16px;border-top:1px solid #1f1f1c;font-size:14px}
+.tr .n{font-weight:600}.tr .p{font-family:Consolas,monospace;font-size:11px;color:#aeaba1;margin-top:2px}
+.num{font-family:Consolas,monospace;text-align:right}
+.mb{display:flex;align-items:center;gap:8px}.mb i{display:block;height:6px;border-radius:3px;background:#ff7a1a}
+.ub{font-size:11px;font-weight:700;border-radius:6px;padding:2px 7px;font-family:Consolas,monospace}
+.u0{background:#26303a;color:#9cc3ea}.u11{background:#2d2a1f;color:#e8c77a}.us{background:#3a2222;color:#f08a84}
+.stop{border:1px solid #2c2c28;background:#262622;border-radius:10px;padding:7px 0;text-align:center;font-size:13px}
+.stop.sys{border-color:#e5534b88;color:#f08a84}
+.grp{display:flex;align-items:center;gap:10px;padding:12px 16px 6px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#aeaba1}
+</style></head>
+<body><div class="app"><main class="main"><section class="card" style="display:flex;flex-direction:column;flex:1;min-height:0">
+<div class="row"><div><div class="cap">Running apps</div><div class="muted" style="font-size:12px;margin-top:4px">Sorted by CPU · updates every 2 s</div></div>
+<div style="display:flex;gap:10px;align-items:center"><div class="seg2"><span class="on">All</span><span>User 0</span><span>User 11</span><span>System</span></div>
+<div class="seg2"><span class="on">CPU</span><span>RAM</span><span>Storage</span></div></div></div>
+<div class="th" style="margin-top:16px"><div>App <b style="color:#ecebe5">· 8</b></div><div class="num">CPU <b style="color:#ecebe5">19.8 %</b></div><div class="num">RAM <b style="color:#ecebe5">1.01 GB</b></div><div></div><div class="num">Storage <b style="color:#ecebe5">846 MB</b></div><div></div></div>
+<div class="grp">Installed apps · stop right away</div>
+<div class="tr"><div><div class="n">Yandex Auth <span class="ub u11">U11</span></div><div class="p">yandex.auto.auth</div></div>
+<div class="num">3.2 %</div><div class="num">158 MB</div>
+<div class="mb"><i style="width:72%"></i></div><div class="num">212 MB</div>
+<div class="stop">Force stop</div></div><div class="tr"><div><div class="n">Yandex Auth <span class="ub u0">U0</span></div><div class="p">yandex.auto.auth</div></div>
+<div class="num">1.1 %</div><div class="num">159 MB</div>
+<div class="mb"><i style="width:72%"></i></div><div class="num">212 MB</div>
+<div class="stop">Force stop</div></div><div class="tr"><div><div class="n">EX5 Dev Tool <span class="ub u11">U11</span></div><div class="p">com.ex5.devtool</div></div>
+<div class="num">2.4 %</div><div class="num">96 MB</div>
+<div class="mb"><i style="width:44%"></i></div><div class="num">64 MB</div>
+<div class="stop">Force stop</div></div><div class="tr"><div><div class="n">Catfish Battery <span class="ub u11">U11</span></div><div class="p">com.catfish.battery</div></div>
+<div class="num">0.8 %</div><div class="num">72 MB</div>
+<div class="mb"><i style="width:33%"></i></div><div class="num">18 MB</div>
+<div class="stop">Force stop</div></div><div class="tr"><div><div class="n">YouTube <span class="ub u11">U11</span></div><div class="p">app.revanced.youtube</div></div>
+<div class="num">0.0 %</div><div class="num">61 MB</div>
+<div class="mb"><i style="width:28%"></i></div><div class="num">340 MB</div>
+<div class="stop">Force stop</div></div>
+<div class="grp" style="color:#f08a84">System apps · asks first, the car may misbehave</div>
+<div class="tr"><div><div class="n">Car service <span class="ub us">SYS</span></div><div class="p">com.android.car</div></div>
+<div class="num">4.1 %</div><div class="num">120 MB</div>
+<div class="mb"><i style="width:55%"></i></div><div class="num">system</div>
+<div class="stop sys">Force stop</div></div><div class="tr"><div><div class="n">SystemUI <span class="ub us">SYS</span></div><div class="p">com.android.systemui</div></div>
+<div class="num">6.3 %</div><div class="num">210 MB</div>
+<div class="mb"><i style="width:95%"></i></div><div class="num">system</div>
+<div class="stop sys">Force stop</div></div><div class="tr"><div><div class="n">Launcher <span class="ub us">SYS</span></div><div class="p">com.geely.launcher</div></div>
+<div class="num">1.9 %</div><div class="num">134 MB</div>
+<div class="mb"><i style="width:61%"></i></div><div class="num">system</div>
+<div class="stop sys">Force stop</div></div>
+</section></main><aside class="rail"><div class="brand">EX5 Dev Tool</div>
+<div class="nav">ADB</div><div class="nav">System</div><div class="nav on">Tasks</div><div class="nav">Signals</div><div class="nav">Files</div><div class="nav">Remote</div><div class="nav">Risky actions · Locked</div>
+<div class="foot">Offline · sends no data out<br>v0.1</div></aside></div></body></html>
