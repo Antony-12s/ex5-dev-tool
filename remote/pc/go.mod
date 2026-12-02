@@ -2,7 +2,11 @@ module ex5remote
 
 go 1.27.4
 
-require github.com/tailscale/tailcat v0.8.0
+require (
+	github.com/jchv/go-webview2 v0.0.0-20260205173254-56598839c808
+	github.com/makiuchi-d/gozxing v0.1.1
+	github.com/tailscale/tailcat v0.8.0
+)
 
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect
@@ -21,6 +25,7 @@ require (
 	github.com/google/btree v1.1.3 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
 	github.com/hdevalence/ed25519consensus v0.2.0 // indirect
+	github.com/jchv/go-winloader v0.0.0-20250406163304-c1995be93bd1 // indirect
 	github.com/jsimonetti/rtnetlink v1.4.2 // indirect
 	github.com/klauspost/compress v1.20.2 // indirect
 	github.com/kr/fs v0.1.0 // indirect
@@ -49,6 +54,7 @@ require (
 	golang.org/x/term v0.48.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
+	golang.org/x/xerrors v0.0.0-20200804184101-5ec99f83aff1 // indirect
 	golang.zx2c4.com/wintun v0.0.0-20230126152724-0fa3db229ce2 // indirect
 	golang.zx2c4.com/wireguard/windows v1.0.1 // indirect
 	gvisor.dev/gvisor v0.0.0-20261117040555-0303b2605d5e // indirect

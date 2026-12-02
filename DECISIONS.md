@@ -93,3 +93,12 @@
 - Pair dialog: drop a screenshot of the car's QR code (or Ctrl+V / choose file), or paste the address into a masked field. The address is never shown on screen. The Device ID is computed on the PC from the address (base32(SHA-256)[:8], same rule as `deviceID`) and shown in 8 boxes before Pair is enabled.
 - Rejected: deriving the address from the ID (tailcat v0.8.0 key generation is random, `key.NewNode()`; a seeded key would make the ID a ~40-bit secret) and LAN-only pairing (cannot pair from outside the home network).
 - Mockup only: QR reading and the address are simulated. The real build needs a QR decoder (for example gozxing or a Go QR library) and a clipboard image read.
+
+## ex5remote window (Go + WebView2), 2026-12-02
+- The PC client gets a window (`ex5remote` with no arguments, or `ex5remote gui`). Go serves the bindings and the page (`remote/pc/ui.html`, embedded) runs in WebView2 (`github.com/jchv/go-webview2`, Edge runtime already on Windows 11).
+- QR reading is in Go (`github.com/makiuchi-d/gozxing`), fed by a dropped, chosen or pasted image as a data URL. No PowerShell clipboard reads. The address stays in Go memory and only its Device ID reaches the page.
+- Pairing by address only (see the LAN entry above, which is superseded). Device ID = `deviceID(address)`.
+- A gate session is started in the background so the window never blocks on the network. Progress comes back as `window.ex5Event({state, msg})`.
+- Removed the dead `BUSY` reply (the car never sends it).
+- Branch `feat/ex5remote-gui` in a git worktree. Not pushed.
+
