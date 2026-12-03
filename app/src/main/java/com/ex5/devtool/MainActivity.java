@@ -83,7 +83,7 @@ public class MainActivity extends Activity {
     private static final int RAISED_LINE = Color.parseColor("#3a3a34");
     private static final int ON_ACCENT = Color.parseColor("#1d0e03");
     /** Rail pages, top to bottom. */
-    private static final int P_ADB = 0, P_SYS = 1, P_TASKS = 2, P_SIGNALS = 3, P_FILES = 4, P_REMOTE = 5;
+    private static final int P_ADB = 0, P_SYS = 1, P_TASKS = 2, P_SIGNALS = 3, P_FILES = 4, P_LOG = 5, P_REMOTE = 6;
     private static final int INSET = Color.parseColor("#0d0d0c");
     private static final int RAISED = Color.parseColor("#24241f");
     private static final int INK3 = Color.parseColor("#77746b");
@@ -119,9 +119,9 @@ public class MainActivity extends Activity {
     private final SimpleDateFormat fmtDate = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
 
     // pages and live state
-    private final TextView[] navs = new TextView[6];
+    private final TextView[] navs = new TextView[7];
     private View filesPage;
-    private View adbPage, remotePage;
+    private View adbPage, remotePage, logPage;
     private View statusPage, tasksPage;
     private int currentPage;
     private boolean resumed;
@@ -136,6 +136,7 @@ public class MainActivity extends Activity {
             if (currentPage == P_SYS) tickSystem();
             if (currentPage == P_TASKS) tickTasks();
             if (currentPage == P_SIGNALS) updateSignalPage();
+            if (currentPage == P_LOG) tickLog();
             checkShareIdle();
             if (currentPage == P_REMOTE || remoteHost != null) paintRemote();
             ticker.postDelayed(this, 1000);
@@ -282,6 +283,11 @@ public class MainActivity extends Activity {
         filesMain.setVisibility(View.GONE);
         filesPage = filesMain;
         buildFilesPage(filesMain);
+        LinearLayout logMain = column();
+        pages.addView(logMain, new FrameLayout.LayoutParams(-1, -1));
+        logMain.setVisibility(View.GONE);
+        logPage = logMain;
+        buildLogPage(logMain);
         LinearLayout remoteMain = column();
         remoteMain.setPadding(dp(24), dp(22), dp(24), dp(22));
         pages.addView(remoteMain, new FrameLayout.LayoutParams(-1, -1));
@@ -305,6 +311,7 @@ public class MainActivity extends Activity {
         navs[P_TASKS] = navItem("Tasks", false, null);
         navs[P_SIGNALS] = navItem("Signals", false, null);
         navs[P_FILES] = navItem("Files", false, null);
+        navs[P_LOG] = navItem("Log", false, null);
         navs[P_REMOTE] = navItem("Remote", false, null);
         for (int i = 0; i < navs.length; i++) {
             final int page = i;
@@ -313,7 +320,7 @@ public class MainActivity extends Activity {
         }
         rail.addView(navItem("Risky actions", false, "Locked"));
         rail.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
-        railFoot = label(footText(false, false), 12, INK3, false);
+        railFoot = label(footText(false, false, -1), 12, INK3, false);
         railFoot.setPadding(dp(8), 0, 0, 0);
         railFoot.setLineSpacing(0, 1.4f);
         rail.addView(railFoot);
@@ -621,10 +628,537 @@ public class MainActivity extends Activity {
         return sb;
     }
 
+    // ---- Log page (design/ui/log/log-C-wide-taglist.html) ---------------------------------
+
+    private static final int LOG_KEEP = 5000;        // lines kept in memory for the view
+    private static final int LOG_READ = 256 * 1024;  // most bytes read from the log file per tick
+    private boolean logVisible, logPaused, logRecOn;
+    private long logOpenMs, logRecBytes, logRecSince;
+    private final java.util.ArrayDeque<Logcat.Line> logLines = new java.util.ArrayDeque<>();
+    private final Logcat.Filter logFilter = new Logcat.Filter();
+    private final List<Logcat.Line> logShown = new ArrayList<>();
+    private BaseAdapter logAdapter;
+    private ListView logList;
+    private TextView logStatus, logPauseBtn, logTagsBtn, logRecTitle, logRecInfo;
+    private final TextView[] logChips = new TextView[Logcat.LEVELS.length()];
+    private SwitchView logRecSwitch;
+    private BarView logRecBar;
+    private String logError, logNote;
+    // worker-thread state (statsExec only)
+    private Logcat.Tail logTail;
+    private boolean logTailRec;
+    private long logStartMs;
+
+    private File logsDir() {
+        File d = new File(getExternalFilesDir(null), Logcat.DIR);
+        d.mkdirs();
+        return d;
+    }
+
+    private File savedLogsDir() { return new File(logsDir(), "saved"); }
+
+    /** Root-side path of the app's external files dir (what GMW scripts write into). */
+    private String appRootDir() {
+        return "/data/media/" + myUser() + "/Android/data/" + getPackageName() + "/files";
+    }
+
+    private void buildLogPage(LinearLayout main) {
+        main.setPadding(dp(24), dp(22), dp(24), dp(22));
+        LinearLayout c = column();
+        c.setBackground(rounded(PANEL, LINE, 16));
+        c.setPadding(dp(20), dp(16), dp(20), dp(16));
+        main.addView(c, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        LinearLayout head = row();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(cap("LOGCAT"));
+        logStatus = label("", 13, MUTED, false);
+        head.addView(logStatus, withMarginLeft(0, -2, 1f, 16));
+        logPauseBtn = smallButton("Pause", false);
+        logPauseBtn.setOnClickListener(v -> { logPaused = !logPaused; paintLog(); });
+        head.addView(logPauseBtn, marginLeft(8));
+        TextView clear = smallButton("Clear", false);
+        clear.setOnClickListener(v -> { logLines.clear(); logNote = null; paintLog(); });   // the view only, not the car's log
+        head.addView(clear, marginLeft(8));
+        TextView save = smallButton("Save\u2026", true);
+        save.setOnClickListener(v -> showLogSave());
+        head.addView(save, marginLeft(8));
+        c.addView(head);
+
+        LinearLayout tb = row();
+        tb.setGravity(Gravity.CENTER_VERTICAL);
+        tb.setPadding(0, dp(12), 0, 0);
+        EditText search = new EditText(this);
+        search.setHint("Search text, tag or PID");
+        search.setHintTextColor(INK3);
+        search.setTextColor(TEXT);
+        search.setSingleLine(true);
+        search.setBackground(rounded(BG, LINE, 10));
+        search.setPadding(dp(14), dp(8), dp(14), dp(8));
+        search.setMinHeight(dp(40));
+        search.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 13 * density);
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int n) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int n) { }
+            @Override public void afterTextChanged(Editable s) { logFilter.query = s.toString(); paintLog(); }
+        });
+        tb.addView(search, new LinearLayout.LayoutParams(0, -2, 1f));
+        for (int k = 0; k < logChips.length; k++) {
+            TextView chip = label(String.valueOf(Logcat.LEVELS.charAt(k)), 13, MUTED, true);
+            chip.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            chip.setGravity(Gravity.CENTER);
+            chip.setMinWidth(dp(40));
+            chip.setMinHeight(dp(40));
+            final int level = k;
+            chip.setOnClickListener(v -> { logFilter.levels[level] = !logFilter.levels[level]; paintLog(); });
+            logChips[k] = chip;
+            tb.addView(chip, marginLeft(k == 0 ? 12 : 6));
+        }
+        logTagsBtn = smallButton("Tags \u25be", false);
+        logTagsBtn.setOnClickListener(this::showLogTags);
+        tb.addView(logTagsBtn, marginLeft(12));
+        c.addView(tb);
+
+        logList = new ListView(this);
+        logList.setDivider(null);
+        logList.setBackground(rounded(BG, LINE, 12));
+        logList.setPadding(0, dp(6), 0, dp(6));
+        logList.setClipToPadding(false);
+        logList.setTranscriptMode(ListView.TRANSCRIPT_MODE_NORMAL);   // follows new lines only while at the bottom
+        logList.setStackFromBottom(true);
+        logAdapter = new BaseAdapter() {
+            @Override public int getCount() { return logShown.size(); }
+            @Override public Object getItem(int i) { return logShown.get(i); }
+            @Override public long getItemId(int i) { return i; }
+            @Override public View getView(int i, View convert, ViewGroup parent) {
+                TextView t = convert instanceof TextView ? (TextView) convert : logRowView();
+                t.setText(logText(logShown.get(i)));
+                return t;
+            }
+        };
+        logList.setAdapter(logAdapter);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1f);
+        lp.topMargin = dp(12);
+        c.addView(logList, lp);
+
+        LinearLayout rec = row();
+        rec.setGravity(Gravity.CENTER_VERTICAL);
+        rec.setBackground(rounded(PANEL, LINE, 16));
+        rec.setPadding(dp(20), dp(14), dp(20), dp(14));
+        logRecSwitch = new SwitchView(this);
+        logRecSwitch.setOnClickListener(v -> toggleLogRecord());
+        rec.addView(logRecSwitch, new LinearLayout.LayoutParams(dp(58), dp(30)));
+        LinearLayout txt = column();
+        LinearLayout tr = row();
+        tr.setGravity(Gravity.CENTER_VERTICAL);
+        logRecTitle = label("Record in the background", 15, TEXT, true);
+        tr.addView(logRecTitle, new LinearLayout.LayoutParams(0, -2, 1f));
+        logRecInfo = label("", 13, MUTED, false);
+        tr.addView(logRecInfo);
+        txt.addView(tr);
+        logRecBar = new BarView(this);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, dp(6));
+        bl.topMargin = dp(8);
+        txt.addView(logRecBar, bl);
+        TextView hint = label("Keeps running after you leave this page, until you turn it off or the car restarts. "
+                + "The oldest part is dropped at 200 MB. Saved logs go to Files \u203a Logs.", 12, MUTED, false);
+        hint.setPadding(0, dp(6), 0, 0);
+        txt.addView(hint);
+        rec.addView(txt, withMarginLeft(0, -2, 1f, 16));
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
+        rl.topMargin = dp(14);
+        main.addView(rec, rl);
+        paintLog();
+    }
+
+    private TextView logRowView() {
+        TextView t = label("", 12, TEXT, false);
+        t.setTypeface(Typeface.MONOSPACE);
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setPadding(dp(12), dp(1), dp(12), dp(1));
+        return t;
+    }
+
+    private static int levelColor(char chip) {
+        switch (chip) {
+            case 'E': return BAD;
+            case 'W': return WARN;
+            case 'I': return OK;
+            case 'D': return MUTED;
+            default:  return INK3;
+        }
+    }
+
+    /** time, PID, level, tag, message; the search term highlighted. */
+    private CharSequence logText(Logcat.Line l) {
+        SpannableStringBuilder b = new SpannableStringBuilder();
+        if (l.level == '?') {
+            span(b, l.raw, INK3, false);
+        } else {
+            span(b, l.time + " ", INK3, false);
+            span(b, String.format(Locale.US, "%6d ", l.pid), INK3, false);
+            span(b, " " + l.level + "  ", levelColor(l.chip()), true);
+            span(b, l.tag + "  ", MUTED, false);
+            span(b, l.msg, TEXT, false);
+        }
+        String q = logFilter.query.trim().toLowerCase(Locale.ROOT);
+        if (!q.isEmpty()) {
+            String low = b.toString().toLowerCase(Locale.ROOT);
+            for (int i = low.indexOf(q); i >= 0; i = low.indexOf(q, i + q.length()))
+                b.setSpan(new android.text.style.BackgroundColorSpan(alpha(ACCENT, 90)), i, i + q.length(), 0);
+        }
+        return b;
+    }
+
+    private static void span(SpannableStringBuilder b, String s, int color, boolean bold) {
+        int start = b.length();
+        b.append(s);
+        b.setSpan(new ForegroundColorSpan(color), start, b.length(), 0);
+        if (bold) b.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), start, b.length(), 0);
+    }
+
+    private void paintLog() {
+        if (logAdapter == null) return;
+        logShown.clear();
+        logShown.addAll(Logcat.filter(logLines, logFilter));
+        logAdapter.notifyDataSetChanged();
+        String count = String.format(Locale.US, "%,d lines shown of %,d", logShown.size(), logLines.size());
+        if (logError != null) {
+            logStatus.setText("Log not coming: " + logError);
+            logStatus.setTextColor(WARN);
+        } else {
+            String state = logPaused ? "Paused" : logRecOn ? "Live \u00b7 from the recording" : "Live";
+            logStatus.setText(state + " \u00b7 " + count + (logNote == null ? "" : " \u00b7 " + logNote));
+            logStatus.setTextColor(logPaused ? WARN : MUTED);
+        }
+        logPauseBtn.setText(logPaused ? "Resume" : "Pause");
+        for (int k = 0; k < logChips.length; k++) {
+            boolean on = logFilter.levels[k];
+            char lv = Logcat.LEVELS.charAt(k);
+            logChips[k].setTextColor(on ? (lv == 'V' || lv == 'D' ? TEXT : levelColor(lv)) : INK3);
+            logChips[k].setBackground(rounded(on ? RAISED : PANEL, on ? INK3 : LINE, 9));
+        }
+        int n = logFilter.tags.size();
+        logTagsBtn.setText(n == 0 ? "Tags \u25be" : "Tags \u00b7 " + n + " \u25be");
+        paintLogRec();
+    }
+
+    private void paintLogRec() {
+        if (logRecSwitch == null) return;
+        if (logRecSwitch.isChecked() != logRecOn) logRecSwitch.setChecked(logRecOn);
+        logRecTitle.setText(logRecOn ? "\u25cf Recording in the background" : "Record in the background");
+        logRecTitle.setTextColor(logRecOn ? TEXT : TEXT);
+        String size = String.format(Locale.US, "%.1f MB of %d MB", logRecBytes / 1048576.0, Logcat.REC_CAP_BYTES / 1048576);
+        logRecInfo.setText(logRecOn ? "since " + new SimpleDateFormat("HH:mm", Locale.US).format(new Date(logRecSince)) + " \u00b7 " + size
+                : logRecBytes > 0 ? "Off \u00b7 last recording " + String.format(Locale.US, "%.1f MB", logRecBytes / 1048576.0) : "Off");
+        logRecBar.setFraction(Math.min(1f, logRecBytes / (float) Logcat.REC_CAP_BYTES));
+    }
+
+    /** Recording state from the files (cheap stat calls); runs on every tick so the rail footer can show it. */
+    private void readLogRecState() {
+        File d = logsDir();
+        logRecOn = Logcat.recording(d, System.currentTimeMillis());
+        logRecBytes = Logcat.recBytes(d);
+        File pid = new File(d, Logcat.REC_PID);
+        logRecSince = pid.isFile() ? pid.lastModified() : 0;
+    }
+
+    private void logOpen() {
+        if (logVisible) return;
+        logVisible = true;
+        logOpenMs = System.currentTimeMillis();
+        logLines.clear();
+        logError = null;
+        logNote = null;
+        statsExec.execute(() -> logTail = null);
+        paintLog();
+        tickLog();
+    }
+
+    private void logClose() {
+        if (!logVisible) return;
+        logVisible = false;
+        statsExec.execute(() -> logTail = null);   // the live script stops by itself without the heartbeat
+    }
+
+    private void tickLog() {
+        if (!logVisible) return;
+        final boolean rec = logRecOn, paused = logPaused;
+        final String rootDir = appRootDir();
+        final File files = getExternalFilesDir(null);
+        statsExec.execute(() -> {
+            String err = null;
+            boolean switched = false;
+            List<String> got = new ArrayList<>();
+            try {
+                File logs = new File(files, Logcat.DIR);
+                logs.mkdirs();
+                long now = System.currentTimeMillis();
+                boolean alive = false;
+                if (!rec) {   // live file: heartbeat, and start the script when it is not running
+                    try (java.io.FileOutputStream out = new java.io.FileOutputStream(new File(files, Logcat.HEARTBEAT))) {
+                        out.write(String.valueOf(now / 1000).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                    }
+                    File mark = new File(logs, Logcat.LIVE_ALIVE);
+                    alive = mark.isFile() && now - mark.lastModified() <= 4000;
+                    if (!alive && now - logStartMs > 8000) {
+                        logStartMs = now;
+                        String cmd = Logcat.liveCommand(rootDir);
+                        if (cmd == null) err = "unsafe path";
+                        else if (!GmwClient.send(cmd)) err = "GMW refused";
+                    }
+                }
+                if (logTail == null || logTailRec != rec) {
+                    // the live file may hold lines from an earlier visit: skip them unless the script is still running
+                    logTail = new Logcat.Tail(new File(logs, rec ? Logcat.REC : Logcat.LIVE), LOG_READ, !rec && !alive);
+                    logTailRec = rec;
+                    switched = true;
+                }
+                if (!paused) got = logTail.poll();
+            } catch (java.io.IOException e) {
+                err = "cannot read the log file";
+            } catch (Exception e) {
+                err = "GMW not reachable";
+            }
+            final List<Logcat.Line> parsed = new ArrayList<>(got.size());
+            for (String s : got) if (!s.isEmpty()) parsed.add(Logcat.parse(s));
+            final String fe = err;
+            final boolean fs = switched;
+            runOnUiThread(() -> {
+                if (!logVisible) return;
+                if (fs) logLines.clear();
+                logLines.addAll(parsed);
+                while (logLines.size() > LOG_KEEP) logLines.pollFirst();
+                // a GMW hiccup while lines still arrive is not worth a warning
+                logError = fe != null && parsed.isEmpty() && logLines.isEmpty() ? fe : null;
+                paintLog();
+            });
+        });
+    }
+
+    private void toggleLogRecord() {
+        if (busy) return;
+        if (logRecOn) { sendLogRecord(false); return; }
+        confirm("Record the log in the background?",
+                "Logcat is written to the car's storage, up to 200 MB (the oldest part is dropped). It keeps running after you "
+                        + "leave this page, until you turn it off or the car restarts.", () -> sendLogRecord(true));
+    }
+
+    private void sendLogRecord(boolean start) {
+        busy = true;
+        final String rootDir = appRootDir();
+        logsDir();
+        new Thread(() -> {
+            String err = null;
+            String cmd = start ? Logcat.recordCommand(rootDir) : Logcat.stopCommand(rootDir);
+            try {
+                if (cmd == null) err = "unsafe path";
+                else if (!GmwClient.send(cmd)) err = "GMW refused";
+            } catch (Exception e) { err = "GMW not reachable"; }
+            final String fe = err;
+            runOnUiThread(() -> {
+                busy = false;
+                addHistory((start ? "Log recording on" : "Log recording off") + (fe == null ? "" : " \u00b7 " + fe));
+                logNote = fe == null ? (start ? "recording starts" : "recording stops") : fe;
+                paintLog();
+            });
+        }).start();
+    }
+
+    /** Ticked tag list under the Tags button: most lines first, a find box, and Clear tags. */
+    private void showLogTags(View anchor) {
+        LinearLayout box = column();
+        box.setBackground(rounded(PANEL, INK3, 14));
+        box.setPadding(dp(14), dp(12), dp(14), dp(12));
+        EditText find = new EditText(this);
+        find.setHint("Find a tag");
+        find.setHintTextColor(INK3);
+        find.setTextColor(TEXT);
+        find.setSingleLine(true);
+        find.setBackground(rounded(BG, LINE, 9));
+        find.setPadding(dp(12), dp(6), dp(12), dp(6));
+        find.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 13 * density);
+        box.addView(find, new LinearLayout.LayoutParams(-1, dp(38)));
+        LinearLayout rows = column();
+        ScrollView sv = new ScrollView(this);
+        sv.addView(rows);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, dp(340));
+        sp.topMargin = dp(6);
+        box.addView(sv, sp);
+        LinearLayout foot = row();
+        foot.setPadding(0, dp(8), 0, 0);
+        TextView clear = label("Clear tags", 13, ACCENT, false);
+        clear.setMinHeight(dp(36));
+        clear.setGravity(Gravity.CENTER_VERTICAL);
+        foot.addView(clear, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView order = label("Most lines first", 12, INK3, false);
+        order.setGravity(Gravity.CENTER_VERTICAL);
+        order.setMinHeight(dp(36));
+        foot.addView(order);
+        box.addView(foot);
+        final List<Map.Entry<String, Integer>> counts = Logcat.tagCounts(logLines);
+        final Runnable[] fill = new Runnable[1];
+        fill[0] = () -> {
+            rows.removeAllViews();
+            String q = find.getText().toString().trim().toLowerCase(Locale.ROOT);
+            List<Map.Entry<String, Integer>> list = new ArrayList<>();
+            for (String t : logFilter.tags) {   // ticked tags stay on top even with no lines right now
+                boolean present = false;
+                for (Map.Entry<String, Integer> e : counts) if (e.getKey().equals(t)) { present = true; break; }
+                if (!present) list.add(new java.util.AbstractMap.SimpleEntry<>(t, 0));
+            }
+            list.addAll(counts);
+            int shown = 0;
+            for (Map.Entry<String, Integer> e : list) {
+                if (!q.isEmpty() && !e.getKey().toLowerCase(Locale.ROOT).contains(q)) continue;
+                if (++shown > 80) break;
+                final String tag = e.getKey();
+                LinearLayout r = row();
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                r.setMinimumHeight(dp(40));
+                View bx = new View(this);
+                boolean on = logFilter.tags.contains(tag);
+                bx.setBackground(rounded(on ? ACCENT : 0, on ? ACCENT : INK3, 5));
+                r.addView(bx, new LinearLayout.LayoutParams(dp(18), dp(18)));
+                r.addView(label(tag, 14, TEXT, false), withMarginLeft(0, -2, 1f, 12));
+                TextView n = label(String.valueOf(e.getValue()), 12, INK3, false);
+                n.setTypeface(Typeface.MONOSPACE);
+                r.addView(n);
+                r.setOnClickListener(v -> {
+                    if (!logFilter.tags.remove(tag)) logFilter.tags.add(tag);
+                    fill[0].run();
+                    paintLog();
+                });
+                rows.addView(r);
+            }
+            if (shown == 0) rows.addView(label(counts.isEmpty() ? "No tags yet" : "No tag matches", 13, INK3, false));
+        };
+        find.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int n) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int n) { }
+            @Override public void afterTextChanged(Editable s) { fill[0].run(); }
+        });
+        clear.setOnClickListener(v -> { logFilter.tags.clear(); fill[0].run(); paintLog(); });
+        fill[0].run();
+        android.widget.PopupWindow pw = new android.widget.PopupWindow(box, dp(320), -2, true);
+        pw.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+        pw.setOutsideTouchable(true);
+        pw.showAsDropDown(anchor, anchor.getWidth() - dp(320), dp(6));
+    }
+
+    /** Save: this view or the whole recording, masked (default) or raw with a warning. */
+    private void showLogSave() {
+        final File logs = logsDir();
+        final long recBytes = Logcat.recBytes(logs);
+        final boolean[] whole = {false}, raw = {false};
+        Dialog dialog = newDialog();
+        LinearLayout box = dialogBox("Save log");
+        TextView what = cap("WHAT TO SAVE");
+        what.setPadding(0, dp(16), 0, dp(8));
+        box.addView(what);
+        LinearLayout seg = row();
+        TextView view = label(String.format(Locale.US, "This view \u00b7 %,d lines", logShown.size()), 13, TEXT, false);
+        TextView all = label(recBytes > 0 ? String.format(Locale.US, "Whole recording \u00b7 %.1f MB", recBytes / 1048576.0) : "No recording yet", 13, TEXT, false);
+        for (TextView t : new TextView[] {view, all}) { t.setGravity(Gravity.CENTER); t.setMinHeight(dp(42)); }
+        seg.addView(view, new LinearLayout.LayoutParams(0, -2, 1f));
+        seg.addView(all, withMarginLeft(0, -2, 1f, 8));
+        box.addView(seg);
+        TextView priv = cap("PRIVATE DATA");
+        priv.setPadding(0, dp(16), 0, 0);
+        box.addView(priv);
+        LinearLayout masked = column(), rawRow = column();
+        masked.setPadding(dp(14), dp(12), dp(14), dp(12));
+        rawRow.setPadding(dp(14), dp(12), dp(14), dp(12));
+        masked.addView(label("Masked \u00b7 default", 15, TEXT, true));
+        masked.addView(label("VIN, GPS position, Wi-Fi names and IP/MAC addresses are replaced with [VIN] [GPS] [WIFI] [IP] [MAC]. "
+                + "Only known shapes are caught, so read it before you share.", 12, MUTED, false));
+        rawRow.addView(label("Raw", 15, TEXT, true));
+        rawRow.addView(label("Keeps every line as the car wrote it.", 12, MUTED, false));
+        TextView warn = label("Contains the car's VIN, where it has been and network names. Keep it to yourself; do not post or share.", 12, WARN, false);
+        warn.setPadding(dp(10), dp(8), dp(10), dp(8));
+        warn.setBackground(rounded(alpha(WARN, 25), alpha(WARN, 120), 10));
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(-1, -2);
+        wp.topMargin = dp(8);
+        rawRow.addView(warn, wp);
+        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-1, -2);
+        op.topMargin = dp(10);
+        box.addView(masked, op);
+        LinearLayout.LayoutParams op2 = new LinearLayout.LayoutParams(-1, -2);
+        op2.topMargin = dp(10);
+        box.addView(rawRow, op2);
+        TextView name = label("", 12, INK3, false);
+        name.setTypeface(Typeface.MONOSPACE);
+        name.setPadding(0, dp(12), 0, 0);
+        box.addView(name);
+        final String stamp = new SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(new Date());
+        Runnable paint = () -> {
+            view.setBackground(rounded(!whole[0] ? RAISED : PANEL, !whole[0] ? INK3 : LINE, 10));
+            all.setBackground(rounded(whole[0] ? RAISED : PANEL, whole[0] ? INK3 : LINE, 10));
+            all.setTextColor(recBytes > 0 ? TEXT : INK3);
+            masked.setBackground(rounded(!raw[0] ? alpha(ACCENT, 31) : PANEL, !raw[0] ? ACCENT : LINE, 12));
+            rawRow.setBackground(rounded(raw[0] ? alpha(ACCENT, 31) : PANEL, raw[0] ? ACCENT : LINE, 12));
+            name.setText("Saved to Files \u203a Logs \u203a logcat-" + stamp + "-" + (raw[0] ? "raw" : "masked") + ".txt");
+        };
+        view.setOnClickListener(v -> { whole[0] = false; paint.run(); });
+        all.setOnClickListener(v -> { if (recBytes > 0) { whole[0] = true; paint.run(); } });
+        masked.setOnClickListener(v -> { raw[0] = false; paint.run(); });
+        rawRow.setOnClickListener(v -> { raw[0] = true; paint.run(); });
+        paint.run();
+        LinearLayout buttons = row();
+        TextView cancel = button("Cancel", false);
+        cancel.setOnClickListener(v -> dismissAnimated(dialog));
+        TextView ok = button("Save", true);
+        ok.setOnClickListener(v -> {
+            dismissAnimated(dialog);
+            List<String> lines = new ArrayList<>(logShown.size());
+            for (Logcat.Line l : logShown) lines.add(l.raw);
+            saveLog(whole[0] ? null : lines, logs, !raw[0], "logcat-" + stamp + "-" + (raw[0] ? "raw" : "masked") + ".txt");
+        });
+        buttons.addView(cancel, new LinearLayout.LayoutParams(0, -2, 1f));
+        buttons.addView(ok, withMarginLeft(0, -2, 1f, 12));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+        bp.topMargin = dp(18);
+        box.addView(buttons, bp);
+        showDialog(dialog, box, 560);
+    }
+
+    /** viewLines null = the whole recording, oldest file first. Masked keeps each header and masks the rest of the line. */
+    private void saveLog(List<String> viewLines, File logs, boolean mask, String fileName) {
+        logNote = "saving\u2026";
+        paintLog();
+        statsExec.execute(() -> {
+            String err = null;
+            File out = new File(savedLogsDir(), fileName);
+            out.getParentFile().mkdirs();
+            try (java.io.Writer w = new java.io.BufferedWriter(new java.io.OutputStreamWriter(
+                    new java.io.FileOutputStream(out), java.nio.charset.StandardCharsets.UTF_8))) {
+                if (viewLines != null) {
+                    for (String s : viewLines) { w.write(mask ? Logcat.maskLine(s) : s); w.write('\n'); }
+                } else {
+                    for (File f : Logcat.recFiles(logs)) {
+                        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
+                                new java.io.FileInputStream(f), java.nio.charset.StandardCharsets.UTF_8))) {
+                            for (String s; (s = r.readLine()) != null; ) { w.write(mask ? Logcat.maskLine(s) : s); w.write('\n'); }
+                        }
+                    }
+                }
+            } catch (Exception e) { err = e.getMessage(); }
+            final String fe = err;
+            final long size = out.length();
+            runOnUiThread(() -> {
+                logNote = fe == null ? "saved " + fileName : "save failed: " + fe;
+                addHistory(fe == null ? "Log saved: " + fileName + String.format(Locale.US, " \u00b7 %.1f MB", size / 1048576.0)
+                        : "Log save failed: " + fe);
+                paintLog();
+            });
+        });
+    }
+
     // ---- pages, timer, persist ---------------------------------------------------------
 
     /** Page views in rail order (index = P_* constant). */
-    private View[] pageViews() { return new View[] {adbPage, statusPage, tasksPage, signalPage, filesPage, remotePage}; }
+    private View[] pageViews() { return new View[] {adbPage, statusPage, tasksPage, signalPage, filesPage, logPage, remotePage}; }
 
     private void showPage(int page) {
         int previous = currentPage;
@@ -648,6 +1182,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < navs.length; i++) styleNav(navs[i], i == page);
         if (page == P_SYS) sysOpen(); else sysClose();
         if (page == P_TASKS) tasksOpen(); else tasksClose();
+        if (page == P_LOG) logOpen(); else logClose();
         if (page == P_SIGNALS) updateSignalPage();
         if (page == P_SIGNALS && adaptMode) startAdapt(); else stopAdapt();
     }
@@ -685,7 +1220,9 @@ public class MainActivity extends Activity {
         setPin(pinVhal, vhalConnected ? 1 : 0);
         setPin(pinNet, remoteHost != null ? 1 : 0);
         RemoteGate.Session pc = remoteHost == null ? null : remoteHost.session();
-        String foot = footText(remoteHost != null, pc != null);
+        readLogRecState();
+        if (currentPage == P_LOG) paintLogRec();
+        String foot = footText(remoteHost != null, pc != null, logRecOn ? logRecBytes : -1);
         if (railFoot != null && !foot.contentEquals(railFoot.getText())) {
             railFoot.setText(foot);
             railFoot.setTextColor(pc != null ? OK : remoteHost != null ? ACCENT : INK3);
@@ -695,12 +1232,13 @@ public class MainActivity extends Activity {
 
     private TextView railFoot;
 
-    /** Rail footer: says plainly when the Remote tunnel is sending data out of the car. */
-    private static String footText(boolean remoteOn, boolean pcConnected) {
+    /** Rail footer: says plainly when the Remote tunnel is sending data out of the car, and when the log records. */
+    private static String footText(boolean remoteOn, boolean pcConnected, long recBytes) {
         String state = pcConnected ? "PC connected · Remote on"
                 : remoteOn ? "Remote on · tunnel to PC open"
                 : "Offline · sends no data out";
-        return state + "\nv0.1";
+        String rec = recBytes < 0 ? "" : String.format(Locale.US, "\u25cf Recording log · %.1f MB\n", recBytes / 1048576.0);
+        return rec + state + "\nv0.1";
     }
 
     // ---- Switch row helper (D5) ------------------------------------------------
@@ -1179,6 +1717,10 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { }
         fileRoots.put("inbox", inboxDir());
         rootLabels.put("inbox", "Received");
+        File saved = savedLogsDir();
+        saved.mkdirs();
+        fileRoots.put("logs", saved);
+        rootLabels.put("logs", "Logs");
     }
 
     private void buildFilesPage(LinearLayout main) {
@@ -2220,6 +2762,7 @@ public class MainActivity extends Activity {
         computeRoots();
         Map<String, File> roots = new java.util.LinkedHashMap<>(fileRoots);
         roots.remove("inbox");
+        roots.remove("logs");   // saved logs can be raw (VIN, places): never on the Wi-Fi share
         WebShare s = new WebShare(roots, inboxDir(), WebShare.newToken(), new WebShare.Listener() {
             @Override public void onEvent(String line) {
                 runOnUiThread(() -> {

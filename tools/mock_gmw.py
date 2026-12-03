@@ -24,6 +24,24 @@ def adb(*args):
 # test/SysStatsTest and test/TaskStatsTest fail the build when these drift from the Java builders.
 SYS_SCRIPT = r'''D={D};G=/sys/devices/platform/e5000000.gpu;(while [ $(($(date +%s)-$(cat $D/sys.hb 2>/dev/null||echo 0))) -le 5 ];do { grep '^cpu' /proc/stat;for c in /sys/devices/system/cpu/cpu[0-9]*;do echo "F ${c##*cpu} $(cat $c/cpufreq/scaling_cur_freq) $(cat $c/cpufreq/cpuinfo_max_freq)";done;cat $G/utilisation $G/gpuinfo;echo "GM $(cat /sys/class/devfreq/e5000000.gpu/max_freq)";for z in /sys/class/thermal/thermal_zone*;do echo "T $(cat $z/type) $(cat $z/temp)";done;} >$D/.sys.tmp 2>/dev/null;chmod 666 $D/.sys.tmp;mv $D/.sys.tmp $D/sys.txt;sleep 1;done) </dev/null >/dev/null 2>&1 &'''
 TASKS_SCRIPT = r'''D={D};(du -sk /data/user/*/* >$D/.du.tmp 2>/dev/null;chmod 666 $D/.du.tmp;mv $D/.du.tmp $D/tasks_du.txt) </dev/null >/dev/null 2>&1 &(I=0;echo $$>$D/.tpid;while [ $(($(date +%s)-$(cat $D/tasks.hb 2>/dev/null||echo 0))) -le 5 ]&&[ "$(cat $D/.tpid)" = $$ ];do head -1 /proc/stat>$D/.t$$;grep -H . /acct/uid_*/cpuacct.stat>>$D/.t$$;ls -d /acct/uid_*/pid_*>>$D/.t$$ 2>/dev/null;chmod 666 $D/.t$$;mv $D/.t$$ $D/tasks.txt;if [ $((I%5)) -eq 0 ];then (dumpsys activity processes|grep -F -e 'ProcessRecord{' -e lastPss=>$D/.d$I;chmod 666 $D/.d$I;mv $D/.d$I $D/tasks_ds.txt)& fi;I=$((I+1));sleep 1;done) </dev/null >/dev/null 2>&1 &'''
+# Exact Log page scripts (Logcat.liveCommand / recordCommand / stopCommand); {D} = the app's files dir.
+LOG_LIVE = 'L={D}/logs;(logcat -v threadtime -T 500 -f $L/live.txt -r 512 -n 1 & P=$!;echo $P>$L/.lpid;while [ $(($(date +%s)-$(cat {D}/log.hb 2>/dev/null||echo 0))) -le 5 ]&&[ "$(cat $L/.lpid)" = $P ];do chmod 666 $L/live.txt* 2>/dev/null;touch $L/.lalive;sleep 1;done;kill $P) </dev/null >/dev/null 2>&1 &'
+LOG_REC = 'L={D}/logs;(logcat -v threadtime -f $L/rec.txt -r 51200 -n 3 & P=$!;echo $P>$L/.rpid;chmod 666 $L/.rpid;while kill -0 $P 2>/dev/null&&[ -f $L/.rpid ];do chmod 666 $L/rec.txt* 2>/dev/null;sleep 2;done;kill $P 2>/dev/null) </dev/null >/dev/null 2>&1 &'
+LOG_STOP = 'rm -f {D}/logs/.rpid'
+LOG_DIR = re.compile(r"(?:L=|rm -f )(/data/media/\d+/Android/data/com\.ex5\.devtool/files)[/;]")
+
+
+def log_script(command):
+    """Name of the Log page script when the command is exactly one the app builds, else None."""
+    m = LOG_DIR.match(command)
+    if not m:
+        return None
+    for name, template in (("live", LOG_LIVE), ("record", LOG_REC), ("stop", LOG_STOP)):
+        if command == template.replace("{D}", m.group(1)):
+            return name
+    return None
+
+
 STATS_DIR = re.compile(r"D=(/data/media/\d+/Android/data/com\.ex5\.devtool/files);")
 
 
@@ -39,7 +57,10 @@ def stats_script(command):
 
 
 def apply(command):
-    if stats_script(command):
+    if log_script(command):
+        # logcat to a file in the app dir (read-only on the system), emulator only
+        print("mock: log", log_script(command), "->", adb("shell", command) or "started", flush=True)
+    elif stats_script(command):
         # read-only stats loop, backgrounded by the script itself; exits when the app stops its heartbeat
         print("mock: stats", stats_script(command), "->", adb("shell", command) or "started", flush=True)
     elif "setprop service.adb.tcp.port 5566" in command:
