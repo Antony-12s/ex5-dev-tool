@@ -94,6 +94,23 @@
 - Rejected: deriving the address from the ID (tailcat v0.8.0 key generation is random, `key.NewNode()`; a seeded key would make the ID a ~40-bit secret) and LAN-only pairing (cannot pair from outside the home network).
 - Mockup only: QR reading and the address are simulated. The real build needs a QR decoder (for example gozxing or a Go QR library) and a clipboard image read.
 
+## ex5remote window (Go + WebView2), 2026-12-02
+- The PC client gets a window (`ex5remote` with no arguments, or `ex5remote gui`). Go serves the bindings and the page (`remote/pc/ui.html`, embedded) runs in WebView2 (`github.com/jchv/go-webview2`, Edge runtime already on Windows 11).
+- QR reading is in Go (`github.com/makiuchi-d/gozxing`), fed by a dropped, chosen or pasted image as a data URL. No PowerShell clipboard reads. The address stays in Go memory and only its Device ID reaches the page.
+- Pairing by address only (see the LAN entry above, which is superseded). Device ID = `deviceID(address)`.
+- A gate session is started in the background so the window never blocks on the network. Progress comes back as `window.ex5Event({state, msg})`.
+- Removed the dead `BUSY` reply (the car never sends it).
+- Superseded by the Gio entry below: WebView2, `ui.html` and the data-URL bridge are gone.
+
+## ex5remote window: Gio replaces WebView2 (2026-12-02, supersedes the WebView2 entry above)
+- The window is now native Gio (`gioui.org` v0.10.3, pure Go on Windows, no cgo) instead of WebView2, so the same code can later build for Linux and macOS. `go-webview2`, `ui.html` and `dpi.go` are gone; Gio is per-monitor DPI aware by itself (checked: 120 DPI, scale 1.25, sharp text).
+- Toolkit-free logic lives in `remote/pc/controller.go` (cars, pending address, QR, pair with duplicate check, connect/disconnect events, rename, delete refused while connected) and is unit-tested without a window. The UI (`gui_*.go`) keeps the approved design (`design/ui/remote-pc/ex5remote-gui-v1.html`): same colours, rail with gear menu, Device ID boxes, code boxes, Pair/Rename/Delete dialogs (Cancel is the default in Delete), small motion (digit pop, wave, shake, modal fade/scale, row slide-in).
+- The address stays in Go memory: the paste field is masked and Ctrl+C/Ctrl+X are swallowed in the Pair dialog.
+- File drop and clipboard pictures are per OS behind the `native` interface:
+  - Windows (built and tested): the Gio window procedure is subclassed for `WM_DROPFILES` (DragAcceptFiles); Ctrl+V reads a `PNG` clipboard entry, then `CF_DIB`/`CF_DIBV5` (own 24/32-bit decoder, alpha ignored; other depths through x/image/bmp), then files copied in Explorer (`CF_HDROP`), else pastes text. Checked live: drag from Explorer, Ctrl+V of a picture and of text, choose file.
+  - Linux: Ctrl+V picture through `wl-paste` or `xclip`. File drop is NOT supported yet (Gio exposes no drag-and-drop hook on Wayland/X11; needs a change in gioui.org/app). Not compiled here (Gio needs cgo on Linux; no C compiler on this PC); the file was only type-checked against stubs.
+  - macOS: Objective-C (`native_darwin.m`) for NSPasteboard PNG/TIFF and file-URL drops on Gio's NSView. UNTESTED, never compiled (no macOS SDK).
+
 ## Remote: three permission levels replace the Shell/Files/Install switches (2026-12-03, mockup)
 - Levels: Test connection (default, no PIN: link check only), Read only (PIN: pull, list, screenshot, logcat, system info; no push, delete, install or free shell), Allow all (PIN: everything).
 - Why: a free shell on the car (uid 2000) can read files, run pm and reach the GMW root bridge, so per-service switches next to Shell ON protected nothing and confused the owner.
@@ -115,3 +132,10 @@
 
 ## README screenshots from the car (2026-12-03)
 - The owner asked for car screenshots on the repo front page, which overrides the earlier rule to keep car captures out of git. Conditions: crop out the car's own top and bottom bars (profile photo, clock), hide the IP address and the QR code on the ADB page, filter the Log page to a tag checked for private data, check every image by eye, keep raw captures out of git. Images live in docs/screenshots/.
+
+## ex5remote window: Open Terminal, Car viewer, adb port, icon (2026-12-03)
+- While adb is attached the window offers Open Terminal (Windows Terminal or cmd running `adb -s <target> shell`), Car viewer (the installed scrcpy in its own window, no audio, 30 fps, 4 Mbit/s, never turns the car screen off; killed when the session ends) and the adb command with a Copy button.
+- The local adb port is a per-machine setting (`%APPDATA%\ex5remote\settings.json`, default 17555, 1024-65535, gear menu > Local ADB port). The app test-listens before connecting and names a busy port instead of failing. The CLI keeps `--port`.
+- Car viewer works only when the car's RemoteFilter lets scrcpy's socket through (added in PR #1); not yet tried on the car.
+- Icon: circular exchange arrows, orange on dark (`design/logo/`), embedded as Windows resource 1 so the exe and the Gio window both show it.
+- CLI `pair` from a QR file or the clipboard (`qr.go`, from main) shares the GUI's `decodeQR`/`decodeImage`, so both get the same size caps.

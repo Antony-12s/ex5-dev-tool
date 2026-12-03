@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>EX5 Remote: connected + Car viewer (mockup v1)</title>
+<style>
+:root{--mica:#202020;--layer:#2b2b2b;--layer2:#323232;--stroke:#3d3d3d;--stroke2:#4a4a4a;--text:#fff;--text2:#c5c5c5;--text3:#8a8a8a;--accent:#ff8a3d;--ok:#6ccb5f;--bad:#ff99a4;--ease:cubic-bezier(.23,1,.32,1)}
+*{box-sizing:border-box}
+body{margin:0;background:#111;font:14px/20px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color:var(--text);padding:16px}
+.note{color:#777;font-size:11px;margin-top:10px}
+.win{position:relative;width:820px;height:540px;background:var(--mica);border:1px solid #3a3a3a;border-radius:8px;overflow:hidden;display:flex;box-shadow:0 16px 48px rgba(0,0,0,.5)}
+.rail{width:220px;flex:none;padding:14px 12px;display:flex;flex-direction:column;gap:6px}
+.rail h3{margin:4px 4px 6px;font:600 12px/16px "Segoe UI";color:var(--text3)}
+.car{display:flex;align-items:center;gap:10px;padding:10px;border-radius:4px;cursor:pointer;position:relative}
+.car:hover{background:#2d2d2d}
+.car.sel{background:var(--layer2)}
+.car.sel::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:2px;background:var(--accent)}
+.car .ic{width:32px;height:32px;border-radius:4px;background:#3a3a3a;display:grid;place-items:center;flex:none}
+.car .nm{font-weight:600}
+.idrow{display:flex;gap:2px;margin-top:3px;align-items:center}
+.idrow span{width:14px;height:18px;display:grid;place-items:center;font:600 11px/1 "Cascadia Mono",Consolas,monospace;color:var(--text2);background:#1f1f1f;border:1px solid var(--stroke2);border-bottom:2px solid #5a5a5a;border-radius:3px}
+.idrow .dash{width:8px;background:none;border:none;color:var(--text3)}
+.car.sel .idrow span{border-bottom-color:var(--accent)}
+.spacer{flex:1}
+.card{flex:1;min-width:0;margin:12px 12px 12px 0;background:var(--layer);border:1px solid var(--stroke);border-radius:8px;padding:18px 22px;display:flex;flex-direction:column;position:relative}
+.hdr{display:flex;align-items:center;gap:12px}
+.hdr h1{margin:0;font:600 20px/28px "Segoe UI Variable Display","Segoe UI"}
+.idboxes{display:flex;gap:5px;align-items:center}
+.idboxes span{width:24px;height:32px;display:grid;place-items:center;font:600 15px "Cascadia Mono",Consolas,monospace;background:#1f1f1f;border:1px solid var(--stroke2);border-bottom:2px solid #6a6a6a;border-radius:4px}
+.idboxes .dash{width:auto;background:none;border:none;color:var(--text3);padding:0 2px}
+.sub{color:var(--text2);margin-top:6px}
+.flow{display:flex;align-items:center;margin:16px 0 2px}
+.node{display:flex;flex-direction:column;align-items:center;gap:6px;width:72px}
+.node .b{width:34px;height:34px;border-radius:50%;border:2px solid var(--accent);color:var(--accent);background:rgba(255,138,61,.12);display:grid;place-items:center}
+.node span{font-size:12px;color:var(--text)}
+.link{flex:1;height:2px;background:var(--accent)}
+.label{font:600 14px "Segoe UI";margin:16px 0 8px}
+.codebox{display:flex;gap:8px}
+.cell{width:38px;height:46px;display:grid;place-items:center;font:600 21px "Cascadia Mono",Consolas,monospace;background:#262320;border:1px solid #5a4a3e;border-bottom:2px solid var(--accent);border-radius:4px}
+.cell.gap{width:6px;background:none;border:none}
+.hint{font-size:12px;color:var(--text3);margin-top:8px}
+.info{margin-top:14px;padding:10px 12px;border-radius:4px;background:#2a3340;border:1px solid #3c4d63;color:#d6e6ff;font-size:13px;display:flex;gap:10px}
+.bar{margin-top:auto;display:flex;gap:8px;justify-content:flex-end;align-items:center}
+.btn{height:32px;padding:0 14px;border-radius:4px;border:1px solid var(--stroke2);background:#2d2d2d;color:var(--text);font:14px "Segoe UI";cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:transform .12s var(--ease),background .15s}
+.btn:hover{background:#353535}
+.btn:active{transform:scale(.97)}
+.btn.danger{border-color:#6b3a3f;color:var(--bad)}
+.btn.accent{background:var(--accent);border-color:var(--accent);color:#1a1a1a;font-weight:600}
+.btn.accent:hover{background:#ff9b57}
+.toast{position:absolute;left:50%;bottom:64px;transform:translateX(-50%) translateY(6px);background:#3a3a3a;border:1px solid #555;border-radius:4px;padding:8px 14px;font-size:12px;opacity:0;transition:opacity .2s,transform .2s var(--ease);pointer-events:none;z-index:20;white-space:nowrap}
+.toast.show{opacity:1;transform:translateX(-50%)}
+
+/* viewer panel (covers the card) */
+.viewer{position:absolute;inset:0;background:var(--layer);border-radius:8px;display:none;flex-direction:column;padding:16px 20px;z-index:10}
+.viewer.show{display:flex;animation:fadeUp .22s var(--ease)}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}}
+.vhdr{display:flex;align-items:center;gap:10px}
+.vhdr h2{margin:0;font:600 18px/26px "Segoe UI"}
+.seg{display:flex;background:#1f1f1f;border:1px solid var(--stroke2);border-radius:6px;padding:3px;gap:2px;margin-top:12px;align-self:flex-start}
+.seg button{height:28px;padding:0 12px;border:0;border-radius:4px;background:transparent;color:var(--text2);font:13px "Segoe UI";cursor:pointer;transition:background .15s,color .15s}
+.seg button:hover{color:var(--text)}
+.seg button.on{background:#3a3a3a;color:var(--text)}
+.tab{display:none;flex:1;flex-direction:column;min-height:0;margin-top:12px}
+.tab.on{display:flex;animation:fadeUp .2s var(--ease)}
+.stage{flex:1;min-height:0;background:#0d0d0d;border:1px solid #333;border-radius:6px;display:grid;place-items:center;position:relative;overflow:hidden}
+.stage .frame{background:repeating-linear-gradient(45deg,#1a1a1a 0 14px,#161616 14px 28px);border:1px dashed #3a3a3a;display:grid;place-items:center;color:var(--text3);font:12px "Cascadia Mono",Consolas,monospace;text-align:center;padding:8px}
+.live{position:absolute;top:8px;left:8px;font:600 11px "Segoe UI";background:rgba(0,0,0,.6);border:1px solid #444;border-radius:4px;padding:2px 7px;color:var(--ok)}
+.tools{display:flex;gap:8px;margin-top:10px;align-items:center}
+.tools .spacer{flex:1}
+.metric{display:grid;grid-template-columns:90px 1fr 60px;gap:10px;align-items:center;margin:10px 0}
+.metric .t{height:8px;background:#1f1f1f;border-radius:4px;overflow:hidden;border:1px solid #333}
+.metric .t i{display:block;height:100%;background:var(--accent);border-radius:4px;transition:width .6s var(--ease)}
+.metric b{font:600 13px "Cascadia Mono",Consolas,monospace;text-align:right}
+.drop{flex:1;border:1.5px dashed #4a4a4a;border-radius:6px;background:#222;display:grid;place-items:center;text-align:center;color:var(--text2);min-height:150px}
+.term{flex:1;background:#0d0d0d;border:1px solid #333;border-radius:6px;padding:12px;font:12px/18px "Cascadia Mono",Consolas,monospace;color:#cfcfcf;white-space:pre-wrap;overflow:hidden}
+.term .p{color:var(--accent)}
+</style></head><body>
+
+<div class="win" id="win">
+  <aside class="rail">
+    <h3>Paired cars</h3>
+    <div class="car sel"><div class="ic">🚗</div><div><div class="nm">EX5 1</div><div class="idrow" id="rid"></div></div></div>
+    <div class="spacer"></div>
+    <button class="btn" style="justify-content:center">＋ Pair a car</button>
+  </aside>
+
+  <section class="card">
+    <div class="hdr"><h1>EX5 1</h1><div class="idboxes" id="hid"></div></div>
+    <div class="sub">Connected. Use adb, scrcpy or Android Studio on 127.0.0.1:17555.</div>
+
+    <div class="flow">
+      <div class="node"><div class="b">💻</div><span>This PC</span></div><div class="link"></div>
+      <div class="node"><div class="b">⇄</div><span>Tunnel</span></div><div class="link"></div>
+      <div class="node"><div class="b">🔒</div><span>Code gate</span></div><div class="link"></div>
+      <div class="node"><div class="b">🚗</div><span>Car ADB</span></div>
+    </div>
+
+    <div class="label">Code from the car</div>
+    <div class="codebox"><div class="cell">8</div><div class="cell">1</div><div class="cell">8</div><div class="cell gap"></div><div class="cell">4</div><div class="cell">0</div><div class="cell">0</div></div>
+    <div class="hint">The code changes every 45 seconds and works once. Paste works too.</div>
+
+    <div class="info">ⓘ <span>connected to 127.0.0.1:17555</span></div>
+
+    <div class="bar">
+      <button class="btn" id="bTerm">▸ Open Terminal</button>
+      <button class="btn accent" id="bViewer">▣ Car viewer</button>
+      <button class="btn danger" id="bDisc">Disconnect</button>
+    </div>
+  </section>
+
+  <!-- Car viewer panel -->
+  <div class="viewer" id="viewer">
+    <div class="vhdr"><h2>Car viewer</h2><span class="sub" style="margin:0">EX5 1 · 127.0.0.1:17555</span><span class="spacer" style="flex:1"></span><button class="btn" id="vClose">Close</button></div>
+    <div class="seg" id="seg">
+      <button data-t="main" class="on">Main</button>
+      <button data-t="hud">HUD</button>
+      <button data-t="cluster">Cluster</button>
+      <button data-t="data">Car data</button>
+      <button data-t="apk">Install APK</button>
+    </div>
+
+    <div class="tab on" id="t-main">
+      <div class="stage"><span class="live">● LIVE · 30 fps</span><div class="frame" style="width:70%;aspect-ratio:16/10">Main · 2560×1600<br>picture placeholder</div></div>
+      <div class="tools"><button class="btn" data-todo="Screenshot saved (mockup)">Screenshot</button><button class="btn" data-todo="Pop out window (mockup)">Pop out</button><span class="spacer"></span><span class="hint" style="margin:0">Stream starts when this tab is open.</span></div>
+    </div>
+
+    <div class="tab" id="t-hud">
+      <div class="stage"><span class="live">● LIVE · 30 fps</span><div class="frame" style="width:62%;aspect-ratio:800/480">HUD · 800×480<br>picture placeholder</div></div>
+      <div class="tools"><button class="btn" data-todo="Screenshot saved (mockup)">Screenshot</button><button class="btn" data-todo="Pop out window (mockup)">Pop out</button></div>
+    </div>
+
+    <div class="tab" id="t-cluster">
+      <div class="stage"><span class="live">● LIVE · 4 fps</span><div class="frame" style="width:90%;aspect-ratio:1920/532">Cluster · 1920×532<br>picture placeholder</div></div>
+      <div class="tools"><button class="btn" data-todo="Screenshot saved (mockup)">Screenshot</button><button class="btn" data-todo="Pop out window (mockup)">Pop out</button></div>
+    </div>
+
+    <div class="tab" id="t-data">
+      <div class="metric"><span>CPU</span><div class="t"><i style="width:41%"></i></div><b>41%</b></div>
+      <div class="metric"><span>GPU</span><div class="t"><i style="width:28%"></i></div><b>28%</b></div>
+      <div class="metric"><span>RAM</span><div class="t"><i style="width:68%"></i></div><b>68%</b></div>
+      <div class="metric"><span>Storage</span><div class="t"><i style="width:52%"></i></div><b>52%</b></div>
+      <div class="hint">Sample values. Shown only while this tab is open.</div>
+    </div>
+
+    <div class="tab" id="t-apk">
+      <div class="drop" id="apkDrop">Drop an APK here<br><span class="hint">or press Choose file</span></div>
+      <div class="tools"><button class="btn" data-todo="File picker opens (mockup)">Choose file</button><span class="spacer"></span><button class="btn accent" data-todo="Install queued (mockup)">Install</button></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+<div class="note">Mockup v1 of the connected screen with Car viewer. Sample data only. Every control shows a toast; the viewer tabs switch for real. The stream and install are not built yet.</div>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),1800)}
+// car ID boxes
+function ids(el,id){el.innerHTML=id.split('').map(c=>c==='-'?'<span class="dash">–</span>':'<span>'+c+'</span>').join('')}
+ids($('#hid'),'T7GA-PF4R'); ids($('#rid'),'T7GA-PF4R');
+// viewer open/close
+function showTab(t){$$('#seg button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$$('.tab').forEach(x=>x.classList.toggle('on',x.id==='t-'+t))}
+$$('#seg button').forEach(b=>b.onclick=()=>showTab(b.dataset.t));
+$('#bViewer').onclick=()=>{$('#viewer').classList.add('show')};
+$('#vClose').onclick=()=>{$('#viewer').classList.remove('show')};
+$('#bTerm').onclick=()=>toast('Opens a terminal running adb shell (mockup)');
+$('#bDisc').onclick=()=>toast('Disconnect (mockup: not wired)');
+$$('[data-todo]').forEach(b=>b.onclick=()=>toast(b.dataset.todo));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#viewer').classList.remove('show')});
+</script>
+</body></html>

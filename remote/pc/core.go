@@ -11,11 +11,15 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
 
 const gatePort = 47001
+
+// addressRE matches a tailcat address: "tc" + base64url (RawURLEncoding), no padding.
+var addressRE = regexp.MustCompile(`^tc[A-Za-z0-9_-]{8,}$`)
 
 type dialer interface {
 	DialTCPPort(ctx context.Context, port uint16) (net.Conn, error)
@@ -23,8 +27,12 @@ type dialer interface {
 
 type device struct {
 	Address string `json:"address"`
+	Name    string `json:"name,omitempty"`
 }
 
+func validAddress(s string) bool { return addressRE.MatchString(s) }
+
+// deviceID is the public, non-secret handle of a car: base32(SHA-256(address))[:8] with a dash after 4.
 func deviceID(addr string) string {
 	h := sha256.Sum256([]byte(addr))
 	s := base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(h[:])[:8]
@@ -73,6 +81,38 @@ func saveDevices(path string, m map[string]device) error {
 	return os.WriteFile(path, b, 0o600)
 }
 
+// addDevice saves addr under its ID. dup is true when that ID is already saved (nothing is written then).
+func addDevice(path, addr, name string) (id string, dup bool, err error) {
+	label := deviceID(addr)
+	key := strings.ReplaceAll(label, "-", "")
+	m, err := loadDevices(path)
+	if err != nil {
+		return "", false, err
+	}
+	if _, ok := m[key]; ok {
+		return label, true, nil
+	}
+	m[key] = device{Address: addr, Name: name}
+	return label, false, saveDevices(path, m)
+}
+
+// lookupDevice finds a saved car by its normalized ID (8 characters, no dash).
+func lookupDevice(id string) (device, error) {
+	path, err := configPath()
+	if err != nil {
+		return device{}, err
+	}
+	m, err := loadDevices(path)
+	if err != nil {
+		return device{}, err
+	}
+	dev, ok := m[id]
+	if !ok {
+		return device{}, errors.New("Unknown ID; pair the car first")
+	}
+	return dev, nil
+}
+
 // readLine reads one line byte by byte so nothing after the newline is consumed.
 func readLine(r io.Reader) (string, error) {
 	var sb strings.Builder
@@ -92,7 +132,8 @@ func readLine(r io.Reader) (string, error) {
 var replyMsg = map[string]string{
 	"NO":     "Wrong code",
 	"LOCKED": "Too many wrong codes, wait 10 minutes",
-	"OFF":    "Car ADB is off; turn it on in the app",
+
+	"OFF": "Car ADB is off; turn it on in the app",
 }
 
 // openGate sends the code; on OK it returns the live connection (raw adb bytes follow).

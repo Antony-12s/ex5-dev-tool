@@ -6,43 +6,21 @@ package main
 import (
 	"errors"
 	"fmt"
-	"image"
-	_ "image/gif"
-	_ "image/jpeg"
-	_ "image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-
-	"github.com/makiuchi-d/gozxing"
-	"github.com/makiuchi-d/gozxing/qrcode"
 )
 
-// decodeQR returns the text payload of the first QR code found in img.
-// Returns an error when no QR code is detected.
-func decodeQR(img image.Image) (string, error) {
-	bmp, err := gozxing.NewBinaryBitmapFromImage(img)
-	if err != nil {
-		return "", fmt.Errorf("QR decode: %w", err)
-	}
-	result, err := qrcode.NewQRCodeReader().Decode(bmp, nil)
-	if err != nil {
-		return "", errors.New("no QR code found in image")
-	}
-	return result.GetText(), nil
-}
-
-// readQRFile opens a PNG/JPG/JPEG/GIF file and returns the QR payload it contains.
+// readQRFile reads an image file (PNG, JPEG, GIF, BMP, WebP) and returns the QR payload it contains.
 func readQRFile(path string) (string, error) {
-	f, err := os.Open(path)
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		return "", fmt.Errorf("cannot open image: %w", err)
 	}
-	defer f.Close()
-	img, _, err := image.Decode(f)
+	img, err := decodeImage(raw)
 	if err != nil {
-		return "", fmt.Errorf("cannot decode image file: %w", err)
+		return "", err
 	}
 	return decodeQR(img)
 }

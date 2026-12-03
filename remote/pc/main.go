@@ -5,19 +5,16 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"io"
-	"net"
 	"os"
-	"os/exec"
 	"os/signal"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/tailscale/tailcat"
 )
 
 const usage = `usage:
+  ex5remote                          open the window (same as: ex5remote gui)
   ex5remote pair <tailcat-address>
   ex5remote pair <image.png|.jpg|.jpeg|.gif>
   ex5remote pair --clip
@@ -31,9 +28,8 @@ pair modes:
 func main() { os.Exit(run(os.Args[1:])) }
 
 func run(args []string) int {
-	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, usage)
-		return 2
+	if len(args) == 0 || args[0] == "gui" {
+		return runGUI()
 	}
 	switch args[0] {
 	case "pair":
@@ -71,24 +67,26 @@ func run(args []string) int {
 
 func pair(addr string) int {
 	addr = strings.TrimSpace(addr)
-	if !strings.HasPrefix(addr, "tc") || len(addr) <= 10 {
+	if !validAddress(addr) {
 		fmt.Fprintln(os.Stderr, "Invalid tailcat address")
 		return 2
 	}
 	path, err := configPath()
-	if err == nil {
-		var m map[string]device
-		if m, err = loadDevices(path); err == nil {
-			id := deviceID(addr)
-			m[strings.ReplaceAll(id, "-", "")] = device{Address: addr}
-			if err = saveDevices(path, m); err == nil {
-				fmt.Println("Paired. Device ID:", id)
-				return 0
-			}
-		}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Error:", err)
+		return 1
 	}
-	fmt.Fprintln(os.Stderr, "Error:", err)
-	return 1
+	id, dup, err := addDevice(path, addr, "EX5")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Error:", err)
+		return 1
+	}
+	if dup {
+		fmt.Println("Already paired. Device ID:", id)
+	} else {
+		fmt.Println("Paired. Device ID:", id)
+	}
+	return 0
 }
 
 func askCode(in *bufio.Reader) (string, error) {
@@ -112,18 +110,9 @@ func connect(rawID string, port int) int {
 		fmt.Fprintln(os.Stderr, "Invalid ID (expected 8 characters A-Z, 2-7)")
 		return 2
 	}
-	path, err := configPath()
-	var m map[string]device
-	if err == nil {
-		m, err = loadDevices(path)
-	}
+	dev, err := lookupDevice(id)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
-		return 1
-	}
-	dev, ok := m[id]
-	if !ok {
-		fmt.Fprintln(os.Stderr, "Unknown ID; run pair first")
 		return 2
 	}
 	code, err := askCode(bufio.NewReader(os.Stdin))
@@ -131,56 +120,25 @@ func connect(rawID string, port int) int {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		return 1
 	}
-	// Listen first: a busy local port must fail before the car gate session is opened.
-	target := "127.0.0.1:" + strconv.Itoa(port)
-	ln, err := net.Listen("tcp", target)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "Error: cannot listen on", target, "-", err, "(try --port)")
-		return 1
-	}
-	defer ln.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	conn, err := openGate(ctx, tailcat.NewClient(tailcat.Addr(dev.Address)), code)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	s, err := startSession(ctx, tailcat.NewClient(tailcat.Addr(dev.Address)), code, "127.0.0.1:"+strconv.Itoa(port))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	defer conn.Close()
-	fmt.Println("Connected. In another terminal run: adb connect " + target)
-	if p, err := exec.LookPath("adb"); err == nil {
-		go func() {
-			out, _ := exec.Command(p, "connect", target).CombinedOutput()
-			fmt.Print(string(out))
-		}()
-	}
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, os.Interrupt)
-	go func() { <-sig; conn.Close(); ln.Close() }()
-	// Do not keep the car session open forever if no local adb client shows up.
-	if tl, ok := ln.(*net.TCPListener); ok {
-		tl.SetDeadline(time.Now().Add(60 * time.Second))
-	}
-	local, err := ln.Accept()
-	if err != nil {
+	fmt.Println("Connected. In another terminal run: adb connect " + s.Target)
+	err = s.serve(ctx, func(state, msg string) {
+		if state == "adb" && msg != "" {
+			fmt.Println(msg)
+		}
+	})
+	if err != nil && ctx.Err() == nil {
+		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	ln.Close()
-	bridge(local, conn)
 	fmt.Println("Session ended")
 	return 0
-}
-
-// bridge copies both ways until either side ends.
-func bridge(a, b net.Conn) {
-	done := make(chan struct{}, 2)
-	cp := func(dst, src net.Conn) { io.Copy(dst, src); done <- struct{}{} }
-	go cp(a, b)
-	go cp(b, a)
-	<-done
-	a.Close()
-	b.Close()
-	<-done
 }
 
 // resolveAddr turns a pair argument into a tailcat address string.
