@@ -93,3 +93,12 @@
 - Pair dialog: drop a screenshot of the car's QR code (or Ctrl+V / choose file), or paste the address into a masked field. The address is never shown on screen. The Device ID is computed on the PC from the address (base32(SHA-256)[:8], same rule as `deviceID`) and shown in 8 boxes before Pair is enabled.
 - Rejected: deriving the address from the ID (tailcat v0.8.0 key generation is random, `key.NewNode()`; a seeded key would make the ID a ~40-bit secret) and LAN-only pairing (cannot pair from outside the home network).
 - Mockup only: QR reading and the address are simulated. The real build needs a QR decoder (for example gozxing or a Go QR library) and a clipboard image read.
+
+## Remote: three permission levels replace the Shell/Files/Install switches (2026-12-03, mockup)
+- Levels: Test connection (default, no PIN: link check only), Read only (PIN: pull, list, screenshot, logcat, system info; no push, delete, install or free shell), Allow all (PIN: everything).
+- Why: a free shell on the car (uid 2000) can read files, run pm and reach the GMW root bridge, so per-service switches next to Shell ON protected nothing and confused the owner.
+- A refused request is answered with "Permission denied" and the session stays up; only a broken ADB stream cuts it.
+- Lowering the level takes effect at once, also for the live session. Raising asks for the PIN and applies to the next connection.
+- Ring: orange 45 s code while waiting; green session time left once a PC is connected; full green with an orbiting dot when the limit is Off. Last 5 min: orange text and a +30 min button (PIN when the session is Allow all), capped at 4 h in total.
+- Stop asks for confirmation only while a PC is connected. Problem states shown on the ring: Locked (5 wrong codes), Car ADB off, another PC took over.
+- Mockup: design/ui/remote/remote-ring-motion.html. The lockout length (60 s) in the mockup is a placeholder; the build uses RemoteGate's real value.

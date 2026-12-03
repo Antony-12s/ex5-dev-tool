@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Remote ring: session time left (motion)</title><style>*{box-sizing:border-box;margin:0;padding:0}
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Remote: levels, session ring, problems (motion)</title><style>*{box-sizing:border-box;margin:0;padding:0}
 html,body{width:1280px;height:800px;overflow:hidden;background:#131312;color:#ecebe5;font-family:"Segoe UI",system-ui,sans-serif}
 .app{display:flex;height:800px;position:relative}
 .main{flex:1;padding:22px 24px;display:flex;flex-direction:column;gap:14px;min-width:0}
@@ -70,89 +70,201 @@ html,body{width:1280px;height:800px;overflow:hidden;background:#131312;color:#ec
 .db{font-size:13px;padding:7px 12px;border-radius:9px;border:1px solid #2c2c28;background:#262622;color:#ecebe5;cursor:pointer;user-select:none}
 .db.on{border-color:#ff7a1a;color:#ff7a1a}
 @media (prefers-reduced-motion: reduce){.pulse.go{animation:none}.txt{transition:none}}
+
+html,body{height:auto;overflow:auto;width:1280px}
+.app{height:800px;overflow:hidden}
+.node.bad .pt{background:#ff5a4a}
+.node.bad:not(:first-child)::before{background:#ff5a4a}
+.node.bad .nm{color:#ff5a4a}
+.btn.dim{opacity:.4}
+.banner{height:44px;margin-top:14px;display:flex;align-items:center}
+.bn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;border-radius:12px;font-size:13px;border:1px solid #2c2c28;background:#201f1c;animation:bin .3s ease-out}
+.bn.late{border-color:#5a3a1a;color:#ff9a4a;background:#221911}
+.bn.info{border-color:#24503b;color:#7fdcae;background:#14201a}
+.bn.warn{border-color:#5a2420;color:#ff8a7e;background:#221413}
+@keyframes bin{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.mini{font-size:13px;padding:6px 12px;border-radius:9px;border:1px solid #ff7a1a;background:#ff7a1a;color:#131312;font-weight:600;cursor:pointer;white-space:nowrap}
+.lvl{cursor:pointer}
+.lvl .nx{font-size:11px;color:#ff7a1a;margin-left:auto}
+.rr{margin-top:16px;border-top:1px solid #2c2c28;padding-top:12px}
+.rr ul{list-style:none;margin-top:8px}
+.rr li{display:flex;gap:12px;font-size:13px;padding:5px 0;border-bottom:1px solid #22221f}
+.rr li .tm{color:#77746b;font-family:Consolas,monospace;width:44px}
+.rr li .sv{flex:1}
+.rr li .ok2{color:#7fdcae}.rr li .dn{color:#ff9a4a}
+.rr li.new{animation:bin .35s ease-out}
+.rr .empty{font-size:13px;color:#77746b;padding:6px 0}
+.demo{position:static;margin:14px 24px 24px;width:auto}
+.demo .grp{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
+.demo .lb{font-size:11px;color:#77746b;width:64px}
+.veil{display:none}.veil.open{display:flex}
+.dlg{animation:dlg .22s ease-out}
+@keyframes dlg{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+.track{margin:14px calc(100% / 14) 4px}
+@media (prefers-reduced-motion: reduce){.bn,.rr li.new,.dlg{animation:none}}
 </style></head><body><div class="app"><main class="main"><div class="cols"><section class="card" style="display:flex;flex-direction:column">
  <div class="row"><div class="cap">Remote access</div><div class="muted" style="font-size:13px"><span class="dot" id="hdot"></span><span id="htxt"></span></div></div>
  <div class="ringwrap"><svg viewBox="0 0 250 250"><circle cx="125" cy="125" r="108" fill="none" stroke="#2c2c28" stroke-width="12"/>
   <circle id="arc" cx="125" cy="125" r="108" fill="none" stroke="#ff7a1a" stroke-width="12" stroke-linecap="round"/>
   <circle id="head" r="6" fill="#ecebe5" opacity="0"/></svg>
   <div class="pulse" id="pulse"></div>
-  <div class="ringtxt" style="display:block">
-   <div class="txt" id="tw"><div class="cap">Code &middot; 45 s</div><div class="mono" id="code" style="font-size:38px;font-weight:600;letter-spacing:.04em;margin-top:6px">482 915</div><div class="muted" style="font-size:13px;margin-top:6px"><span id="cleft">45</span> s left</div></div>
-   <div class="txt hide" id="tc"><div class="cap" id="pcn">Office-PC</div><div id="big" style="font-size:34px;font-weight:600;margin-top:6px;color:#4cc38a">Connected</div><div class="muted" style="font-size:13px;margin-top:6px" id="sleft"></div></div>
-  </div></div>
+  <div class="ringtxt" style="display:block"><div class="txt" id="ca"></div><div class="txt hide" id="cb"></div></div></div>
  <div class="mono muted" style="text-align:center;font-size:20px;margin-top:16px">ID ABCD-2345</div>
  <div class="muted" style="text-align:center;font-size:12px;margin-top:6px" id="note"></div>
- <div class="path"><div class="node" id="n1"><div class="pt"></div><div class="nm">Car ADB</div><div class="st" id="s1"></div></div><div class="node" id="n2"><div class="pt"></div><div class="nm">Code gate</div><div class="st" id="s2"></div></div><div class="node" id="n3"><div class="pt"></div><div class="nm">Tunnel</div><div class="st" id="s3"></div></div><div class="node" id="n4"><div class="pt"></div><div class="nm">PC</div><div class="st" id="s4"></div></div></div>
- <div class="sum"><div><div class="k">This session</div><div class="v">Read only</div></div><div><div class="k">Connected since</div><div class="v" id="vsince"></div></div>
+ <div class="banner" id="banner"></div>
+ <div class="path" style="margin-top:10px"><div class="node" id="n1"><div class="pt"></div><div class="nm">Car ADB</div><div class="st" id="s1"></div></div><div class="node" id="n2"><div class="pt"></div><div class="nm">Code gate</div><div class="st" id="s2"></div></div><div class="node" id="n3"><div class="pt"></div><div class="nm">Tunnel</div><div class="st" id="s3"></div></div><div class="node" id="n4"><div class="pt"></div><div class="nm">PC</div><div class="st" id="s4"></div></div></div>
+ <div class="sum"><div><div class="k">This session</div><div class="v" id="vlev"></div></div><div><div class="k">Connected since</div><div class="v" id="vsince"></div></div>
  <div><div class="k">Data</div><div class="v" id="vdata"></div></div><div><div class="k">Requests</div><div class="v" id="vreq"></div></div></div>
- <div style="margin-top:auto;display:flex;gap:12px"><span class="btn acc" style="flex:1">Stop</span><span class="btn" style="flex:1">Pair PC</span></div></section><section class="card"><div class="cap">Session permissions</div><div class="lvl"><div class="rad"></div><div><div class="ln">Test connection<span class="tag def">Default</span></div><div class="ld">Checks that the link to the car works. Nothing else runs: every other request gets <b>Permission denied</b> and the connection stays up.</div></div></div><div class="lvl sel"><div class="rad"></div><div><div class="ln">Read only<span class="tag pin">PIN</span></div><div class="ld">Pull files, list folders, screenshot, logcat, system info.<br><span class='no'>Cannot</span> push, delete, install, or open a free shell.</div></div></div><div class="lvl"><div class="rad"></div><div><div class="ln">Allow all<span class="tag pin">PIN</span></div><div class="ld">Terminal, screen mirror, files and APK install: everything a shell on the car can do.</div></div></div>
- <div class="sl"><div class="row"><div style="font-size:15px;font-weight:600">Session limit</div><div style="font-size:15px;font-weight:600;color:#ff7a1a">1 h</div></div>
- <div class="track"><div class="fill" style="width:50%"></div><div class="knob" style="left:50%"></div></div>
- <div class="ticks"><span>15 min</span><span>30 min</span><span>45 min</span><span class="on">1 h</span><span>1 h 30</span><span>2 h</span><span>Off</span></div></div>
- <div class="note">Applies to the next connection. Read only and Allow all ask for the PIN.</div></section></div></main><aside class="rail"><div class="brand">EX5 Dev Tool</div>
+ <div style="margin-top:auto;display:flex;gap:12px"><span class="btn acc" style="flex:1;cursor:pointer" id="bMain">Stop</span><span class="btn" style="flex:1" id="bPair">Pair PC</span></div></section><section class="card" style="display:flex;flex-direction:column"><div class="cap">Session permissions</div>
+ <div class="lvl" data-l="0"><div class="rad"></div><div style="flex:1"><div class="ln">Test connection<span class="tag def">Default</span><span class="nx"></span></div><div class="ld">Checks that the link works. Every other request gets <b>Permission denied</b>; the connection stays up.</div></div></div>
+ <div class="lvl" data-l="1"><div class="rad"></div><div style="flex:1"><div class="ln">Read only<span class="tag pin">PIN</span><span class="nx"></span></div><div class="ld">Pull files, list folders, screenshot, logcat, system info. <span class="no">Cannot</span> push, delete, install or open a free shell.</div></div></div>
+ <div class="lvl" data-l="2"><div class="rad"></div><div style="flex:1"><div class="ln">Allow all<span class="tag pin">PIN</span><span class="nx"></span></div><div class="ld">Terminal, screen mirror, files and APK install.</div></div></div>
+ <div class="sl"><div class="row"><div style="font-size:15px;font-weight:600">Session limit</div><div style="font-size:15px;font-weight:600;color:#ff7a1a" id="slv">1 h</div></div>
+ <div class="track"><div class="fill" id="sfill"></div><div class="knob" id="sknob"></div></div>
+ <div class="ticks" id="sticks"><span>15 min</span><span>30 min</span><span>45 min</span><span>1 h</span><span>1 h 30</span><span>2 h</span><span>Off</span></div></div>
+ <div class="note">Lowering takes effect at once. Raising asks for the PIN and applies to the next connection.</div>
+ <div class="rr"><div class="row"><div class="cap">Recent requests</div><div class="muted" style="font-size:12px">All in History</div></div><ul id="rlist"></ul></div></section></div></main><aside class="rail"><div class="brand">EX5 Dev Tool</div>
 <div class="nav">ADB</div><div class="nav">System</div><div class="nav">Tasks</div><div class="nav">Signals</div><div class="nav">Files</div><div class="nav on">Remote</div>
-<div class="foot">Offline · sends no data out<br>v0.1</div></aside><div class="demo"><div class="cap">Mock controls &middot; not in the app</div><div class="bs">
- <span class="db" id="bConn">PC connects</span><span class="db" id="bLeave">PC leaves</span><span class="db" id="bLate">Jump to last 5 min</span>
- <span class="db" data-sp="1">1 min/s</span><span class="db on" data-sp="6">6 min/s</span><span class="db" data-sp="20">20 min/s</span>
- <span class="db on" id="bAuto">Auto loop: on</span></div></div></div><script>
+<div class="foot">Offline · sends no data out<br>v0.1</div></aside><div class="veil" id="veil"><div class="dlg"><div style="font-size:19px;font-weight:600" id="dT"></div>
+<div class="muted" style="font-size:13px;margin-top:6px;line-height:1.45" id="dX"></div>
+<div class="pins" id="dP"><span class="f">&#9679;</span><span class="f">&#9679;</span><span class="f">&#9679;</span><span class="f">&#9679;</span></div>
+<div style="display:flex;gap:12px;margin-top:18px"><span class="btn" style="flex:1;cursor:pointer" id="dC">Cancel</span><span class="btn acc" style="flex:1;cursor:pointer" id="dO">Allow</span></div></div></div></div><div class="demo"><div class="cap">Mock controls &middot; not in the app</div>
+ <div class="grp"><span class="lb">Session</span><span class="db" id="xConn">PC connects</span><span class="db" id="xTake">Another PC takes over</span><span class="db" id="xLeave">PC leaves</span><span class="db" id="xLate">Jump to last 5 min</span></div>
+ <div class="grp"><span class="lb">Problems</span><span class="db" id="xWrong">5 wrong codes</span><span class="db" id="xAdb">Car ADB off</span></div>
+ <div class="grp"><span class="lb">Limit</span><span class="db on" data-lim="1">1 h</span><span class="db" data-lim="0">Off</span>
+   <span class="lb" style="margin-left:18px">Speed</span><span class="db" data-sp="1">1 min/s</span><span class="db on" data-sp="6">6 min/s</span><span class="db" data-sp="20">20 min/s</span>
+   <span class="db on" id="xAuto" style="margin-left:18px">Auto loop: on</span></div>
+ <div class="muted" style="font-size:12px;margin-top:8px">Tap the levels on the right to try lowering (instant) and raising (PIN). Tap Stop while connected to see the confirmation.</div></div><script>
+window.__errs=[];window.onerror=function(m){window.__errs.push(String(m))};
 (function(){
-var C=2*Math.PI*108, LIMIT=60;
-var ORANGE=[255,122,26], GREEN=[76,195,138];
+var C=2*Math.PI*108, ORANGE=[255,122,26], GREEN=[76,195,138], RED=[255,90,74], GREY=[70,70,64];
 var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
-var $=function(i){return document.getElementById(i)};
-var arc=$('arc'),head=$('head'),tw=$('tw'),tc=$('tc');
-var state='wait',codeLeft=45,sess=LIMIT,speed=6,auto=true,frac=1,target=1,col=ORANGE.slice(),colT=ORANGE.slice(),endAt=0,connAt=0;
-var hash=location.hash.replace('#','');
-arc.setAttribute('stroke-dasharray',C);
+function $(i){return document.getElementById(i)}
+var LV=['Test connection','Read only','Allow all'];
+var S={state:'wait',adb:true,limitOn:true,total:60,sess:60,codeLeft:45,code:'482 915',lockLeft:0,level:1,cfg:1,pc:'Office-PC',since:'',down:0,up:0,ok:0,den:0,reqT:0,speed:6,auto:true,endAt:0,autoAt:0,banner:null,bannerUntil:0,dlg:null,orbit:0};
+var frac=0,target=0,col=ORANGE.slice(),colT=ORANGE.slice(),hash=location.hash.replace('#','');
+$('arc').setAttribute('stroke-dasharray',C);
 function rgb(c){return 'rgb('+Math.round(c[0])+','+Math.round(c[1])+','+Math.round(c[2])+')'}
-function pad(n){return (n<10?'0':'')+n}
-function fmt(m){if(m>=60)return Math.floor(m/60)+' h '+pad(Math.floor(m%60))+' min';if(m>=1)return Math.ceil(m)+' min';return 'under 1 min'}
-function setNodes(cls,st){for(var i=1;i<=4;i++){$('n'+i).className='node '+cls[i-1];$('s'+i).textContent=st[i-1]}}
-function view(){
-  var w=state==='wait', c=state==='conn', e=state==='end';
-  tw.className='txt'+(w?'':' hide'); tc.className='txt'+(w?' hide':'');
-  $('hdot').style.background=c?'#4cc38a':'#ff7a1a';
-  $('htxt').textContent=c?'Connected \u00b7 Office-PC':(e?'Session ended':'On \u00b7 1 h');
-  if(w){setNodes(['','','','wait'],['on','waiting for code','open','not connected']);$('vsince').textContent='\u2014';$('vdata').textContent='\u2014';$('vreq').innerHTML='\u2014';$('note').textContent='A new code appears after expiry or first use';colT=ORANGE.slice()}
-  if(c){setNodes(['grn','grn','grn','grn'],['on','passed','open','Office-PC']);stats();$('note').textContent='Session ends after the limit or when you press Stop';colT=GREEN.slice();$('big').textContent='Connected';$('big').style.color='#4cc38a';$('pcn').textContent='Office-PC'}
-  if(e){setNodes(['','','','wait'],['on','waiting for code','open','not connected']);stats();$('note').textContent='Start a new session to get a new code';colT=GREEN.slice();$('big').textContent='Ended';$('big').style.color='#aeaba1';$('pcn').textContent='Session'; $('sleft').textContent='Time is up';$('sleft').className='muted'}
-}
-var down=0,up=0,okN=0,denN=0,since='',reqT=0;
+function p2(n){return (n<10?'0':'')+n}
+function clock(addMin){var d=new Date(Date.now()+(addMin||0)*60000);return p2(d.getHours())+':'+p2(d.getMinutes())}
+function fmt(m){if(m>=60)return Math.floor(m/60)+' h '+p2(Math.floor(m%60))+' min';if(m>=1)return Math.ceil(m)+' min';return 'under 1 min'}
 function mb(x){return x<1?Math.round(x*1000)+' KB':(x<10?x.toFixed(1):Math.round(x))+' MB'}
-function stats(){$('vsince').textContent=since;$('vdata').textContent='\u2193 '+mb(down)+'  \u2191 '+mb(up);
-  $('vreq').innerHTML=okN+' ok'+(denN?' \u00b7 <span class="late">'+denN+' denied</span>':' \u00b7 0 denied')}
-function connect(){ if(state==='conn')return; state='conn'; sess=LIMIT; connAt=performance.now();
-  var d=new Date(); since=(d.getHours()<10?'0':'')+d.getHours()+':'+(d.getMinutes()<10?'0':'')+d.getMinutes(); down=0;up=0;okN=1;denN=0;reqT=0; view(); var p=$('pulse'); p.classList.remove('go'); void p.offsetWidth; if(!reduce)p.classList.add('go'); }
-function leave(){ if(state==='wait')return; state='wait'; codeLeft=45; view(); }
-function end(){ state='end'; sess=0; endAt=performance.now(); view(); }
-function sessText(){var late=sess<=5; $('sleft').textContent=fmt(sess)+' left'+(late?' \u00b7 ending soon':''); $('sleft').className='muted'+(late?' late':''); }
+function newCode(){var n=100000+Math.floor(Math.random()*900000);S.code=String(n).slice(0,3)+' '+String(n).slice(3)}
+var cur='ca',curKey='';
+function center(key,html){var a=$(cur);if(key===curKey){if(a.innerHTML!==html)a.innerHTML=html;return}
+  var o=cur==='ca'?'cb':'ca',b=$(o);b.innerHTML=html;b.className='txt';a.className='txt hide';cur=o;curKey=key}
+function setNodes(a){for(var i=0;i<4;i++){$('n'+(i+1)).className='node '+a[i][0];$('s'+(i+1)).textContent=a[i][1]}}
+function pulse(){var p=$('pulse');p.classList.remove('go');void p.offsetWidth;if(!reduce)p.classList.add('go')}
+function banner(kind,html,ms){S.banner={kind:kind,html:html};S.bannerUntil=performance.now()+(ms||3500)}
+var lastBanner='';
+function drawBanner(now){var show=null;
+  if(S.banner&&now<S.bannerUntil)show=S.banner;
+  if(!show&&S.state==='conn'&&S.limitOn&&S.sess<=5){var can=S.total+30<=240;
+    show={kind:'late',html:'<span>Ending in '+fmt(S.sess)+(can?'':' &middot; 4 h maximum reached')+'</span>'+(can?'<span class="mini" id="bExt">+30 min'+(S.level===2?' &middot; PIN':'')+'</span>':'')}}
+  var html=show?'<div class="bn '+show.kind+'">'+show.html+'</div>':'';
+  if(html!==lastBanner){$('banner').innerHTML=html;lastBanner=html}}
+function stats(){var c=S.state==='conn';
+  $('vlev').textContent=LV[c?S.level:S.cfg];
+  $('vsince').textContent=c?S.since:'\u2014';
+  $('vdata').textContent=c?'\u2193 '+mb(S.down)+'  \u2191 '+mb(S.up):'\u2014';
+  $('vreq').innerHTML=c?(S.ok+' ok \u00b7 '+(S.den?'<span class="late">'+S.den+' denied</span>':'0 denied')):'\u2014'}
+function view(){var st=S.state;
+  var hd={off:'Off',wait:'On \u00b7 '+(S.limitOn?'1 h':'no limit'),conn:'Connected \u00b7 '+S.pc,end:'Session ended',adboff:'Car ADB is off',locked:'Locked \u00b7 wrong codes'}[st];
+  $('htxt').textContent=hd;$('hdot').style.background=st==='conn'?'#4cc38a':(st==='adboff'||st==='locked'?'#ff5a4a':(st==='off'||st==='end'?'#77746b':'#ff7a1a'));
+  $('note').textContent={off:'Start Remote to get a one-time code',wait:'A new code appears after expiry or first use',conn:S.limitOn?'Session ends after the limit or when you press Stop':'No time limit: the PC stays until you press Stop',end:'Start again for a new code',adboff:'Remote needs car ADB. Turn it on in the ADB page',locked:'Too many wrong codes. A new code comes after the wait'}[st];
+  var W=['wait','\u2014'];
+  setNodes({off:[['','on'],['wait','off'],['wait','closed'],W],
+    wait:[['','on'],['','waiting for code'],['','open'],['wait','not connected']],
+    conn:[['grn','on'],['grn','passed'],['grn','open'],['grn',S.pc]],
+    end:[['','on'],['wait','off'],['wait','closed'],W],
+    adboff:[['bad','off'],['wait','\u2014'],['wait','closed'],W],
+    locked:[['','on'],['bad','locked'],['','open'],['wait','not connected']]}[st]);
+  colT={off:GREY,wait:ORANGE,conn:GREEN,end:GREEN,adboff:RED,locked:RED}[st].slice();
+  var running=st==='wait'||st==='conn'||st==='locked';
+  $('bMain').textContent=running?'Stop':'Start';$('bMain').className='btn acc'+(st==='adboff'?' dim':'');
+  $('bPair').className='btn'+(running?'':' dim');
+  stats();renderLevels()}
+function renderLevels(){Array.prototype.forEach.call(document.querySelectorAll('.lvl'),function(r){var l=+r.getAttribute('data-l');
+  r.className='lvl'+(l===S.cfg?' sel':'');
+  r.querySelector('.nx').textContent=(S.state==='conn'&&l===S.cfg&&S.cfg!==S.level)?'next connection':''})}
+function toWait(){S.banner=null;S.state='wait';S.codeLeft=45;newCode();S.autoAt=performance.now();view()}
+function off(){S.banner=null;S.state='off';view()}
+function start(){if(!S.adb){S.state='adboff';view();return}toWait()}
+var list=[];
+function addReq(name,ok){var li=document.createElement('li');li.className='new';
+  li.innerHTML='<span class="tm">'+clock()+'</span><span class="sv">'+name+'</span><span class="'+(ok?'ok2':'dn')+'">'+(ok?'allowed':'Permission denied')+'</span>';
+  var ul=$('rlist');var e=ul.querySelector('.empty');if(e)ul.removeChild(e);ul.insertBefore(li,ul.firstChild);while(ul.children.length>6)ul.removeChild(ul.lastChild)}
+function clearReq(){$('rlist').innerHTML='<li class="empty">No requests yet</li>'}
+function newSession(name){S.pc=name;S.since=clock();S.down=0;S.up=0;S.ok=0;S.den=0;S.reqT=0;S.total=60;S.sess=60;S.level=S.cfg;clearReq()}
+function connect(){if(S.state!=='wait')return;S.state='conn';newSession('Office-PC');addReq('check link',true);S.ok=1;pulse();view()}
+function takeover(){if(S.state!=='conn')return;var old=S.pc;newSession(old==='Office-PC'?'Laptop-02':'Office-PC');addReq('check link',true);S.ok=1;
+  banner('warn',S.pc+' took over from '+old,5000);pulse();view()}
+function leave(){if(S.state!=='conn')return;toWait();banner('info',S.pc+' disconnected',3000)}
+function endS(){S.banner=null;S.state='end';S.sess=0;S.endAt=performance.now();view()}
+var POOL=[['check link',0],['pull',1],['screencap',1],['logcat',1],['getprop',1],['list folder',1],['shell',2],['push',2],['install',2],['scrcpy',2]];
+function fakeReq(){var r=POOL[Math.floor(Math.random()*POOL.length)];var ok=r[1]<=S.level;if(ok)S.ok++;else S.den++;addReq(r[0],ok)}
+function dlg(o){S.dlg=o;$('dT').textContent=o.title;$('dX').textContent=o.text;$('dP').style.display=o.pin?'flex':'none';$('dO').textContent=o.ok;$('veil').className='veil open'}
+function closeDlg(){S.dlg=null;$('veil').className='veil'}
+$('dC').onclick=closeDlg;$('dO').onclick=function(){var f=S.dlg&&S.dlg.onOk;closeDlg();if(f)f()};
+function doExtend(){S.total+=30;S.sess+=30;banner('info','+30 min \u00b7 now ends at '+clock(S.sess),3500)}
+$('banner').onclick=function(e){if(e.target&&e.target.id==='bExt'){if(S.level===2)dlg({title:'Extend Allow all by 30 min',text:'The PC keeps full access for 30 more minutes. Enter the PIN.',pin:true,ok:'Extend',onOk:doExtend});else doExtend()}};
+$('bMain').onclick=function(){var st=S.state;
+  if(st==='conn')dlg({title:'Stop Remote?',text:S.pc+' will be disconnected right away.',pin:false,ok:'Stop',onOk:off});
+  else if(st==='wait'||st==='locked')off(); else if(st!=='adboff')start()};
+Array.prototype.forEach.call(document.querySelectorAll('.lvl'),function(r){r.onclick=function(){var l=+r.getAttribute('data-l');if(l===S.cfg)return;
+  if(l<S.cfg){S.cfg=l;if(S.state==='conn'&&l<S.level){S.level=l;banner('info','Now '+LV[l]+' \u00b7 applied to this session',3500)}view()}
+  else dlg({title:'Switch to '+LV[l],text:(l===2?'The PC will get full access.':'The PC will be able to pull files and read logs.')+' Enter the PIN. It applies to the next connection.',pin:true,ok:'Allow',
+    onOk:function(){S.cfg=l;if(S.state==='conn')banner('info',LV[l]+' from the next connection',3500);view()}})}});
+function setLimit(on){S.limitOn=on;var i=on?3:6;$('slv').textContent=on?'1 h':'No limit';$('sknob').style.left=(i/6*100)+'%';$('sfill').style.width=(i/6*100)+'%';
+  Array.prototype.forEach.call($('sticks').children,function(s,k){s.className=k===i?'on':''});
+  Array.prototype.forEach.call(document.querySelectorAll('[data-lim]'),function(b){b.className='db'+((+b.getAttribute('data-lim'))===(on?1:0)?' on':'')});
+  if(S.state==='conn'&&on){S.total=60;S.sess=60}view()}
+$('xConn').onclick=function(){if(!S.adb)return;if(S.state!=='wait')toWait();connect()};$('xTake').onclick=takeover;$('xLeave').onclick=leave;
+$('xLate').onclick=function(){if(!S.limitOn)setLimit(true);if(!S.adb)return;if(S.state!=='conn'){toWait();connect()}S.banner=null;S.sess=5;S.total=60};
+$('xWrong').onclick=function(){if(!S.adb)return;if(S.state!=='wait')toWait();S.state='locked';S.lockLeft=60;view()};
+$('xAdb').onclick=function(){S.adb=!S.adb;this.textContent=S.adb?'Car ADB off':'Car ADB on';
+  if(!S.adb){var was=S.state==='conn';if(S.state!=='off'&&S.state!=='end'){S.state='adboff';view();if(was)banner('warn','Car ADB turned off \u00b7 PC disconnected',5000)}}
+  else if(S.state==='adboff')toWait()};
+Array.prototype.forEach.call(document.querySelectorAll('[data-sp]'),function(b){b.onclick=function(){S.speed=+b.getAttribute('data-sp');Array.prototype.forEach.call(document.querySelectorAll('[data-sp]'),function(x){x.className='db'});b.className='db on'}});
+Array.prototype.forEach.call(document.querySelectorAll('[data-lim]'),function(b){b.onclick=function(){setLimit(b.getAttribute('data-lim')==='1')}});
+$('xAuto').onclick=function(){S.auto=!S.auto;this.className='db'+(S.auto?' on':'');this.textContent='Auto loop: '+(S.auto?'on':'off');S.autoAt=performance.now()};
 var last=performance.now();
-function frame(t){
-  var dt=Math.min((t-last)/1000,0.1); last=t;
-  if(state==='wait'){ codeLeft-=dt; if(codeLeft<=0)codeLeft=45; target=codeLeft/45; $('cleft').textContent=Math.ceil(codeLeft);
-    var n=Math.floor(Math.abs(Math.sin(Math.floor(codeLeft)*12.9898)*43758.5453)*900000)%900000+100000; $('code').textContent=String(n).slice(0,3)+' '+String(n).slice(3);
-    if(auto&&!hash&&t-endAt>3200&&t-connAt>0&&!window.__w){window.__w=t}
-    if(auto&&!hash&&window.__w&&t-window.__w>3200){window.__w=0;connect()} }
-  if(state==='conn'){ sess-=dt*speed; target=Math.max(sess,0)/LIMIT; var vm=dt*speed; down+=vm*0.9; up+=vm*0.04; reqT+=vm;
-    while(reqT>1.5){reqT-=1.5; okN++; if(okN%9===0)denN++;} if(sess<=0){end()} else {sessText(); stats();} }
-  if(state==='end'){ target=0; if(auto&&!hash&&t-endAt>2600){state='wait';codeLeft=45;view();window.__w=t} }
-  var k=reduce?1:1-Math.exp(-dt/0.16), kc=reduce?1:1-Math.exp(-dt/0.22);
-  frac+=(target-frac)*k; for(var i=0;i<3;i++)col[i]+=(colT[i]-col[i])*kc;
-  arc.setAttribute('stroke-dashoffset',C*(1-Math.max(0,Math.min(frac,1))));
-  arc.setAttribute('stroke',rgb(col));
-  arc.setAttribute('opacity',frac<0.004?0:1);
-  var th=Math.max(0,Math.min(frac,1))*2*Math.PI;
-  head.setAttribute('cx',125+108*Math.cos(th)); head.setAttribute('cy',125+108*Math.sin(th));
-  head.setAttribute('opacity',(frac>0.01&&frac<0.995)?0.9:0);
-  requestAnimationFrame(frame);
-}
-$('bConn').onclick=function(){connect()}; $('bLeave').onclick=function(){leave()};
-$('bLate').onclick=function(){connect(); sess=5.2};
-Array.prototype.forEach.call(document.querySelectorAll('[data-sp]'),function(b){b.onclick=function(){speed=+b.getAttribute('data-sp');Array.prototype.forEach.call(document.querySelectorAll('[data-sp]'),function(x){x.className='db'});b.className='db on'}});
-$('bAuto').onclick=function(){auto=!auto;this.className='db'+(auto?' on':'');this.textContent='Auto loop: '+(auto?'on':'off');window.__w=0;if(auto&&state==='wait')window.__w=performance.now()};
-// start state (hash is for screenshots)
-view(); if(hash==='conn'){since='14:02';down=17.1;up=0.8;okN=13;denN=1;state='conn';sess=41;view();frac=target=41/LIMIT;col=GREEN.slice()} else if(hash==='late'){since='14:02';down=50.4;up=2.2;okN=37;denN=4;state='conn';sess=4;view();frac=target=4/LIMIT;col=GREEN.slice()} else if(hash==='end'){end();frac=target=0} else {window.__w=performance.now()}
-if(hash==='conn'||hash==='late'){speed=0}
+function frame(t){var dt=Math.min((t-last)/1000,0.1);last=t;var run=S.dlg?0:dt;var st=S.state;
+  if(st==='wait'){S.codeLeft-=run;if(S.codeLeft<=0){S.codeLeft=45;newCode()}target=S.codeLeft/45;
+    center('wait','<div class="cap">Code &middot; 45 s</div><div class="mono" style="font-size:38px;font-weight:600;letter-spacing:.04em;margin-top:6px">'+S.code+'</div><div class="muted" style="font-size:13px;margin-top:6px">'+Math.ceil(S.codeLeft)+' s left</div>');
+    if(S.auto&&!hash&&!S.dlg&&t-S.autoAt>3200)connect()}
+  else if(st==='conn'){var vm=run*((S.limitOn&&S.sess<=5)?Math.min(S.speed,0.5):S.speed);S.down+=vm*0.9;S.up+=vm*0.04;S.reqT+=vm;while(S.reqT>1.5){S.reqT-=1.5;fakeReq()}
+    if(S.limitOn){S.sess-=vm;target=Math.max(S.sess,0)/S.total;if(S.sess<=0)endS()}else{target=1;S.orbit+=run*0.9}
+    var late=S.limitOn&&S.sess<=5;
+    center('conn-'+S.pc,'<div class="cap">'+S.pc+'</div><div style="font-size:34px;font-weight:600;margin-top:6px;color:#4cc38a">Connected</div><div class="muted'+(late?' late':'')+'" style="font-size:13px;margin-top:6px">'+(S.limitOn?fmt(Math.max(S.sess,0))+' left'+(late?' \u00b7 ending soon':''):'No time limit')+'</div>');
+    stats()}
+  else if(st==='end'){target=0;center('end','<div class="cap">Session</div><div style="font-size:34px;font-weight:600;margin-top:6px;color:#aeaba1">Ended</div><div class="muted" style="font-size:13px;margin-top:6px">Time is up</div>');
+    if(S.auto&&!hash&&t-S.endAt>2600)toWait()}
+  else if(st==='off'){target=0;center('off','<div class="cap">Remote</div><div style="font-size:34px;font-weight:600;margin-top:6px;color:#aeaba1">Off</div><div class="muted" style="font-size:13px;margin-top:6px">Press Start</div>')}
+  else if(st==='adboff'){target=0;center('adboff','<div class="cap">Car ADB</div><div style="font-size:34px;font-weight:600;margin-top:6px;color:#ff5a4a">Off</div><div class="muted" style="font-size:13px;margin-top:6px">Turn it on in the ADB page</div>')}
+  else if(st==='locked'){S.lockLeft-=run;if(S.lockLeft<=0){toWait()}else{target=S.lockLeft/60;
+    center('locked','<div class="cap">5 wrong codes</div><div style="font-size:34px;font-weight:600;margin-top:6px;color:#ff5a4a">Locked</div><div class="muted" style="font-size:13px;margin-top:6px">New code in '+Math.ceil(S.lockLeft)+' s</div>')}}
+  var k=reduce?1:1-Math.exp(-dt/0.16),kc=reduce?1:1-Math.exp(-dt/0.22);
+  frac+=(target-frac)*k;for(var i=0;i<3;i++)col[i]+=(colT[i]-col[i])*kc;
+  var f=Math.max(0,Math.min(frac,1)),arc=$('arc'),hd=$('head');
+  arc.setAttribute('stroke-dashoffset',C*(1-f));arc.setAttribute('stroke',rgb(col));arc.setAttribute('opacity',f<0.004?0:1);
+  var orbiting=S.state==='conn'&&!S.limitOn&&!reduce,th=orbiting?S.orbit:f*2*Math.PI;
+  hd.setAttribute('cx',125+108*Math.cos(th));hd.setAttribute('cy',125+108*Math.sin(th));
+  hd.setAttribute('opacity',orbiting?0.95:((f>0.01&&f<0.995)?0.9:0));
+  drawBanner(t);requestAnimationFrame(frame)}
+// first state; the hash only picks a still for screenshots
+clearReq();setLimit(true);newCode();toWait();
+function seed(lv,mins){S.cfg=lv;S.state='conn';newSession('Office-PC');S.since='14:02';S.down=17.1;S.up=0.8;S.ok=13;S.den=2;S.sess=mins;
+  [['pull',1],['screencap',1],['shell',0],['logcat',1],['push',0],['getprop',1]].reverse().forEach(function(r){addReq(r[0],!!r[1])});S.speed=0;S.auto=false;view();frac=target=mins/60;col=GREEN.slice()}
+if(hash==='conn')seed(1,41);
+if(hash==='late')seed(2,4);
+if(hash==='nolimit'){setLimit(false);seed(1,60);frac=target=1;S.orbit=1.2}
+if(hash==='locked'){S.auto=false;S.state='locked';S.lockLeft=42;view();frac=target=0.7;col=RED.slice()}
+if(hash==='adboff'){S.auto=false;S.adb=false;S.state='adboff';view();frac=target=0;col=RED.slice()}
+if(hash==='stopdlg'){seed(1,41);$('bMain').onclick()}
+if(hash==='extpin'){seed(2,4);dlg({title:'Extend Allow all by 30 min',text:'The PC keeps full access for 30 more minutes. Enter the PIN.',pin:true,ok:'Extend'})}
+if(hash==='down'){seed(2,41);S.cfg=2;view();document.querySelector('.lvl[data-l="1"]').onclick()}
+if(hash==='take'){seed(1,41);S.speed=0;takeover();S.since='14:02';stats()}
 requestAnimationFrame(frame);
 })();
 </script></body></html>
