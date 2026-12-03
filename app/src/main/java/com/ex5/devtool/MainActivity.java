@@ -716,6 +716,7 @@ public class MainActivity extends Activity {
         }
         logTagsBtn = smallButton("Tags \u25be", false);
         logTagsBtn.setOnClickListener(this::showLogTags);
+        logTagsBtn.setMinWidth(dp(118));   // "Tags · 3" must not push the level chips around
         tb.addView(logTagsBtn, marginLeft(12));
         c.addView(tb);
 
@@ -848,7 +849,6 @@ public class MainActivity extends Activity {
         if (logRecSwitch == null) return;
         if (logRecSwitch.isChecked() != logRecOn) logRecSwitch.setChecked(logRecOn);
         logRecTitle.setText(logRecOn ? "\u25cf Recording in the background" : "Record in the background");
-        logRecTitle.setTextColor(logRecOn ? TEXT : TEXT);
         String size = String.format(Locale.US, "%.1f MB of %d MB", logRecBytes / 1048576.0, Logcat.REC_CAP_BYTES / 1048576);
         logRecInfo.setText(logRecOn ? "since " + new SimpleDateFormat("HH:mm", Locale.US).format(new Date(logRecSince)) + " \u00b7 " + size
                 : logRecBytes > 0 ? "Off \u00b7 last recording " + String.format(Locale.US, "%.1f MB", logRecBytes / 1048576.0) : "Off");
@@ -858,7 +858,9 @@ public class MainActivity extends Activity {
     /** Recording state from the files (cheap stat calls); runs on every tick so the rail footer can show it. */
     private void readLogRecState() {
         File d = logsDir();
+        boolean was = logRecOn;
         logRecOn = Logcat.recording(d, System.currentTimeMillis());
+        if (was != logRecOn) logNote = null;   // "recording starts/stops" is done once the files agree
         logRecBytes = Logcat.recBytes(d);
         File pid = new File(d, Logcat.REC_PID);
         logRecSince = pid.isFile() ? pid.lastModified() : 0;

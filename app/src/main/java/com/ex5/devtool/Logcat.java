@@ -109,8 +109,8 @@ public final class Logcat {
 
     private static final Pattern GPS_PAIR = Pattern.compile("-?\\d{1,3}\\.\\d{4,}\\s*,\\s*-?\\d{1,3}\\.\\d{4,}");
     private static final Pattern GPS_KEY = Pattern.compile("(?i)\\b(lat(?:itude)?|lon(?:gitude)?|lng)(\\s*[=:]\\s*)-?\\d+\\.\\d+");
-    private static final Pattern SSID = Pattern.compile("(?i)(\"ssid\"\\s*:\\s*|\\bSSID\\s*[:=]\\s*)(\"[^\"]*\"|[^\\s,;}\\]]+)");
-    private static final Pattern MAC = Pattern.compile("(?i)(?<![0-9a-f:])(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}(?![0-9a-f:])");
+    private static final Pattern SSID = Pattern.compile("(?i)(\"ssid\"\\s*:\\s*|\\bSSID\\s*[=:]\\s*)(\"[^\"]*\"|[^\\s,;}\\]]+)");
+    private static final Pattern MAC = Pattern.compile("(?i)(?<![0-9a-f:])(?:[0-9a-f]{2}[-:]){5}[0-9a-f]{2}(?![0-9a-f:])");
     private static final Pattern IPV6_FULL = Pattern.compile("(?i)(?<![0-9a-f:])(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}(?![0-9a-f:])");
     private static final Pattern IPV6_SHORT = Pattern.compile(
             "(?i)(?<![0-9a-f:])(?:[0-9a-f]{1,4}:){1,6}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,5})?(?![0-9a-f:])");

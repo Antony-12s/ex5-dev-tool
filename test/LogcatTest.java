@@ -33,6 +33,10 @@ public final class LogcatTest {
         check("parse: separator keeps level ? and no tag", sep.level == '?' && sep.tag.isEmpty() && sep.headerEnd == 0);
         check("parse: F counts as E", Logcat.parse("12-03 10:42:07.118  1  2 F libc: abort").chip() == 'E');
 
+        // Android's ICU regex reads "[:" as the start of a Unicode property and throws at class load
+        String src = new String(Files.readAllBytes(new File("app/src/main/java/com/ex5/devtool/Logcat.java").toPath()), StandardCharsets.UTF_8);
+        check("no character class starts with [: (ICU)", !src.contains("[:"));
+
         // ---- filter
         Logcat.Line d = Logcat.parse("12-03 10:42:08.000  2541  2541 D DevTool: Remote: code renewed");
         Logcat.Line v = Logcat.parse("12-03 10:42:08.100  1203  1203 V ActivityTaskManager: Displayed x");
