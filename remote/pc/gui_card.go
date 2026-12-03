@@ -96,10 +96,10 @@ func (u *ui) layoutRow(gtx layout.Context, c carView) layout.Dimensions {
 	drawIcon(gtx, icCar, 18, cText2)
 	o.Pop()
 
-	// Gear button, visible on hover, on the selected row and while its menu is open.
+	// Gear button in the row's top-right corner, visible on hover, on the selected row and while its menu is open.
 	gs := gtx.Dp(28)
 	gx := w - pad - gs
-	o = op.Offset(image.Pt(gx, (h-gs)/2)).Push(gtx.Ops)
+	o = op.Offset(image.Pt(gx, gtx.Dp(6))).Push(gtx.Ops)
 	ggtx := gtx
 	ggtx.Constraints = layout.Exact(image.Pt(gs, gs))
 	r.gear.Layout(ggtx, func(gtx layout.Context) layout.Dimensions {
