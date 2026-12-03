@@ -1599,7 +1599,15 @@ public class MainActivity extends Activity {
     private boolean adbListening;
     private View remoteDot;
     private RingView remoteRing;
-    private SwitchView permShell, permFiles, permInstall;
+    private final LinearLayout[] levelRows = new LinearLayout[3];
+    private final View[] levelRadios = new View[3];
+    private TextView levelNote, bannerText, bannerExtend, summaryLevelV, summarySinceV, summaryDataV, summaryReqV;
+    private LinearLayout recentBox, bannerBox;
+    private long remoteTotalMs;     // session length chosen at Start, ms; 0 = no limit
+    private long bannerUntil, sinceShown = -1;
+    private String bannerMsg = "";
+    private int recentOk, recentDenied;
+    private static final long EXTEND_MS = 30 * 60_000L, MAX_SESSION_MS = 4 * 60 * 60_000L;
     private Dialog pairDialog;
     private final Runnable pairClose = this::dismissPair;
     private String codeTarget = "";
@@ -1621,44 +1629,205 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private LinearLayout permRow(String title, String hint, SwitchView sw, String key, boolean risky) {
+    private static final String[] LEVEL_HINT = {
+            "Checks that the link to the car works. Anything else gets Permission denied; the connection stays up.",
+            "Pull files, list folders, screenshot, logcat, system info. Cannot push, delete, install or open a free shell.",
+            "Terminal, screen mirror, file push and pull, APK install. The same reach as a shell on the car."};
+
+    private LinearLayout levelRow(RemoteFilter.Level l) {
         LinearLayout line = row();
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(0, dp(18), 0, dp(18));
+        line.setGravity(Gravity.TOP);
+        line.setPadding(dp(14), dp(12), dp(14), dp(12));
+        View radio = new View(this);
+        levelRadios[l.ordinal()] = radio;
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(dp(20), dp(20));
+        rp.topMargin = dp(3);
+        line.addView(radio, rp);
         LinearLayout text = column();
-        text.addView(label(title, 17, TEXT, true));
-        TextView d = label(hint, 13, MUTED, false);
+        LinearLayout title = row();
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        title.addView(label(l.label, 16, TEXT, true));
+        boolean def = l == RemoteFilter.Level.TEST;
+        TextView tag = label(def ? "Default" : "PIN", 11, def ? MUTED : ACCENT, false);
+        tag.setPadding(dp(8), dp(2), dp(8), dp(2));
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-2, -2);
+        tp.leftMargin = dp(10);
+        title.addView(tag, tp);
+        text.addView(title);
+        TextView d = label(LEVEL_HINT[l.ordinal()], 12, MUTED, false);
         d.setPadding(0, dp(4), 0, 0);
         text.addView(d);
-        line.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
-        sw.setChecked(remotePerms().getBoolean(key, key.equals("shell")));
-        sw.setOnClickListener(v -> {
-            final boolean want = !sw.isChecked();
-            if (want && risky) {
-                confirm("Allow " + title + " for remote sessions?", hint + "\nApplies to the next connection.",
-                        () -> requirePin(() -> setRemotePerm(sw, key, true), remoteSink));
-            } else setRemotePerm(sw, key, want);
-        });
-        line.addView(sw, new LinearLayout.LayoutParams(dp(46), dp(26)));
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1f);
+        tl.leftMargin = dp(12);
+        line.addView(text, tl);
+        line.setOnClickListener(v -> chooseLevel(l));
         return line;
     }
 
+    /** Paints the three level rows and the note under them. Cheap enough to run on each tick. */
+    private void paintLevels() {
+        if (levelRows[0] == null) return;
+        RemoteFilter.Level cfg = configuredLevel();
+        for (RemoteFilter.Level l : RemoteFilter.Level.values()) {
+            boolean sel = l == cfg;
+            levelRows[l.ordinal()].setBackground(rounded(sel ? alpha(ACCENT, 31) : PANEL, sel ? ACCENT : LINE, 14));
+            levelRadios[l.ordinal()].setBackground(rounded(sel ? ACCENT : 0x00000000, sel ? ACCENT : INK3, 10));
+        }
+        RemoteHost h = remoteHost;
+        RemoteFilter.Level live = h == null ? null : h.sessionLevel();
+        if (live == null) levelNote.setText("Lowering takes effect at once. Raising asks for the PIN and applies to the next connection.");
+        else if (live == cfg) levelNote.setText("Live session: " + live.label);
+        else levelNote.setText("Live session: " + live.label + " \u00b7 " + cfg.label + " from the next connection");
+    }
     private android.content.SharedPreferences remotePerms() {
         return getSharedPreferences("remote", MODE_PRIVATE);
     }
 
     private final java.util.function.Consumer<String> remoteSink = msg -> { remoteMsg.setText(msg); remoteMsg.setTextColor(BAD); };
 
-    private void setRemotePerm(SwitchView sw, String key, boolean on) {
-        remotePerms().edit().putBoolean(key, on).apply();
-        sw.setChecked(on);
+    /** Level chosen in the car screen. A live session is only lowered from it; raising waits for the next connection. */
+    private RemoteFilter.Level configuredLevel() { return RemoteFilter.Level.of(remotePerms().getInt("level", 0)); }
+
+    /** Lowering needs no PIN; raising asks for it and applies to the next connection. */
+    private void chooseLevel(RemoteFilter.Level l) {
+        RemoteFilter.Level cfg = configuredLevel();
+        if (l == cfg) return;
+        if (l.ordinal() < cfg.ordinal()) applyLevel(l);
+        else requirePin(() -> applyLevel(l), remoteSink);
     }
 
-    private RemoteFilter.Permissions currentPerms() {
-        android.content.SharedPreferences sp = remotePerms();
-        return new RemoteFilter.Permissions(sp.getBoolean("shell", true), sp.getBoolean("files", false), sp.getBoolean("install", false));
+    private void applyLevel(RemoteFilter.Level l) {
+        remotePerms().edit().putInt("level", l.ordinal()).apply();
+        RemoteHost h = remoteHost;
+        RemoteFilter.Level live = h == null ? null : h.sessionLevel();
+        if (live != null && l.ordinal() < live.ordinal()) {
+            new Thread(() -> {
+                String err = null;
+                try { h.lowerTo(l); } catch (Exception e) { err = e.getMessage(); }
+                String fe = err;
+                runOnUiThread(() -> {
+                    addHistory("Remote level lowered to " + l.label + (fe == null ? "" : " \u00b7 " + fe));
+                    showBanner("Now " + l.label + " \u00b7 applied to this session", 3500);
+                    paintRemote();
+                });
+            }).start();
+        }
+        paintLevels();
     }
 
+    private void clearRecent() {
+        recentOk = 0;
+        recentDenied = 0;
+        if (recentBox == null) return;
+        recentBox.removeAllViews();
+        recentBox.setTag("empty");
+        recentBox.addView(label("No requests yet", 13, INK3, false));
+    }
+
+    private void addRecent(String name, boolean allowed, String reason) {
+        if (recentBox == null) return;
+        if ("empty".equals(recentBox.getTag())) { recentBox.removeAllViews(); recentBox.setTag(null); }
+        LinearLayout line = row();
+        line.setPadding(0, dp(5), 0, dp(5));
+        line.addView(label(new SimpleDateFormat("HH:mm", Locale.US).format(new Date()), 12, INK3, false), new LinearLayout.LayoutParams(dp(54), -2));
+        line.addView(label(name, 13, TEXT, false), new LinearLayout.LayoutParams(0, -2, 1f));
+        line.addView(label(allowed ? "allowed" : "Permission denied", 12, allowed ? OK : ACCENT, false));
+        recentBox.addView(line, 0);
+        while (recentBox.getChildCount() > 6) recentBox.removeViewAt(recentBox.getChildCount() - 1);
+    }
+
+    private void showBanner(String msg, long ms) {
+        bannerMsg = msg;
+        bannerUntil = System.currentTimeMillis() + ms;
+    }
+
+    private boolean canExtend() { return remoteTotalMs > 0 && remoteTotalMs + EXTEND_MS <= MAX_SESSION_MS; }
+
+    /** Adds 30 minutes to the running Remote session, up to 4 hours in total. Allow all asks for the PIN first. */
+    private void extendSession() {
+        if (!canExtend()) return;
+        remoteEnd += EXTEND_MS;
+        remoteTotalMs += EXTEND_MS;
+        addHistory("Remote +30 min");
+        showBanner("+30 min \u00b7 ends at " + new SimpleDateFormat("HH:mm", Locale.US).format(new Date(remoteEnd)), 3500);
+        paintRemote();
+    }
+
+    private LinearLayout buildBanner() {
+        LinearLayout box = row();
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setPadding(dp(12), dp(8), dp(12), dp(8));
+        box.setBackground(rounded(PANEL, LINE, 12));
+        bannerText = label("", 13, TEXT, false);
+        box.addView(bannerText, new LinearLayout.LayoutParams(0, -2, 1f));
+        bannerExtend = button("+30 min", true);
+        bannerExtend.setOnClickListener(v -> {
+            RemoteHost h = remoteHost;
+            if (h != null && h.sessionLevel() == RemoteFilter.Level.ALL) requirePin(this::extendSession, remoteSink);
+            else extendSession();
+        });
+        box.addView(bannerExtend);
+        box.setVisibility(View.GONE);
+        return box;
+    }
+
+    private TextView summaryCell(LinearLayout into, String key) {
+        LinearLayout cell = column();
+        cell.addView(label(key, 11, INK3, false));
+        TextView v = label("\u2014", 15, TEXT, true);
+        v.setPadding(0, dp(3), 0, 0);
+        cell.addView(v);
+        into.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
+        return v;
+    }
+
+    private LinearLayout buildSummary() {
+        LinearLayout grid = column();
+        grid.setPadding(0, dp(14), 0, 0);
+        LinearLayout r1 = row(), r2 = row();
+        summaryLevelV = summaryCell(r1, "THIS SESSION");
+        summarySinceV = summaryCell(r1, "CONNECTED SINCE");
+        summaryDataV = summaryCell(r2, "DATA");
+        summaryReqV = summaryCell(r2, "REQUESTS");
+        grid.addView(r1);
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-1, -2);
+        gap.topMargin = dp(10);
+        grid.addView(r2, gap);
+        return grid;
+    }
+
+    private static String mb(long bytes) {
+        return bytes < 1 << 20 ? (bytes >> 10) + " KB" : String.format(Locale.US, "%.1f MB", bytes / 1048576.0);
+    }
+
+    private void paintSummary(RemoteHost h, RemoteGate.Session session) {
+        if (summaryReqV == null) return;
+        boolean connected = session != null && h != null;
+        RemoteFilter.Level live = connected ? h.sessionLevel() : null;
+        summaryLevelV.setText(live == null ? "\u2014" : live.label);
+        summarySinceV.setText(connected ? new SimpleDateFormat("HH:mm", Locale.US).format(new Date(session.sinceMs)) : "\u2014");
+        if (connected) {
+            long[] t = h.traffic();
+            summaryDataV.setText("\u2193 " + mb(t[0]) + "  \u2191 " + mb(t[1]));
+            summaryReqV.setText(recentOk + " ok \u00b7 " + recentDenied + " denied");
+        } else {
+            summaryDataV.setText("\u2014");
+            summaryReqV.setText("\u2014");
+        }
+    }
+
+    private void paintBanner(boolean late, long leftMs, long now) {
+        if (bannerBox == null) return;
+        String msg = null;
+        if (late) msg = "Ending in " + Math.max(1, (leftMs + 59_999) / 60_000) + " min";
+        else if (now < bannerUntil) msg = bannerMsg;
+        bannerBox.setVisibility(msg == null ? View.GONE : View.VISIBLE);
+        if (msg != null) {
+            bannerText.setText(msg);
+            bannerText.setTextColor(late ? ACCENT : TEXT);
+        }
+        bannerExtend.setVisibility(late && canExtend() ? View.VISIBLE : View.GONE);
+    }
     private static final String REMOTE_HINT = "A new code appears after expiry or first use";
     private static final String REMOTE_LIVE = "A PC is connected · the code is hidden until it leaves";
 
@@ -1757,12 +1926,20 @@ public class MainActivity extends Activity {
         remoteMsg.setGravity(Gravity.CENTER);
         remoteMsg.setPadding(0, dp(6), 0, 0);
         c.addView(remoteMsg, new LinearLayout.LayoutParams(-1, -2));
+        bannerBox = buildBanner();
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, -2);
+        bl.topMargin = dp(10);
+        c.addView(bannerBox, bl);
+        c.addView(buildSummary());
         c.addView(spacer(), new LinearLayout.LayoutParams(0, 0, 1f));
         c.addView(buildRemotePath());
         LinearLayout buttons = row();
         remoteStart = button("Start", true);
         remoteStart.setOnClickListener(v -> {
-            if (remoteHost != null) stopRemote(true); else requirePin(this::startRemote, remoteSink);
+            if (remoteHost == null) { requirePin(this::startRemote, remoteSink); return; }
+            RemoteGate.Session live = remoteHost.session();
+            if (live == null) stopRemote(true);
+            else confirm("Stop Remote?", (live.name == null ? "The PC" : live.name) + " will be disconnected right away.", () -> stopRemote(true));
         });
         buttons.addView(remoteStart, new LinearLayout.LayoutParams(0, -2, 1f));
         remotePair = button("Pair PC", false);
@@ -1775,19 +1952,24 @@ public class MainActivity extends Activity {
         cols.addView(c, new LinearLayout.LayoutParams(0, -1, 1.2f));
 
         LinearLayout p = card("Session permissions");
-        permShell = new SwitchView(this);
-        permFiles = new SwitchView(this);
-        permInstall = new SwitchView(this);
-        p.addView(permRow("Shell", "adb shell · root on this car", permShell, "shell", false));
-        p.addView(divider());
-        p.addView(permRow("Files", "adb push / pull (sync)", permFiles, "files", true));
-        p.addView(divider());
-        p.addView(permRow("Install APK", "adb install · also needs Files", permInstall, "install", true));
+        for (RemoteFilter.Level l : RemoteFilter.Level.values()) {
+            levelRows[l.ordinal()] = levelRow(l);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.bottomMargin = dp(8);
+            p.addView(levelRows[l.ordinal()], lp);
+        }
+        levelNote = label("", 12, MUTED, false);
+        levelNote.setPadding(0, dp(4), 0, 0);
+        p.addView(levelNote);
         p.addView(divider());
         p.addView(sessionLimitRow());
-        TextView note = label("Changes apply to the next connection. Turning Files or Install on asks for the PIN.", 12, MUTED, false);
-        note.setPadding(0, dp(12), 0, 0);
-        p.addView(note);
+        LinearLayout rr = column();
+        rr.setPadding(0, dp(12), 0, 0);
+        rr.addView(cap("RECENT REQUESTS"));
+        recentBox = column();
+        rr.addView(recentBox);
+        p.addView(rr);
+        clearRecent();
         cols.addView(p, withMarginLeft(0, -1, 1f, 16));
         main.addView(cols, new LinearLayout.LayoutParams(-1, 0, 1f));
     }
@@ -1859,11 +2041,28 @@ public class MainActivity extends Activity {
         return box;
     }
 
-    /** The filter refused a PC request or cut the session: log why (service kind only, never the command text or address). */
-    private void remoteDenied(String why) {
-        android.util.Log.w("DevTool", "Remote refused: " + why);
-        runOnUiThread(() -> addHistory("\u2717 Remote refused: " + why));
-    }
+    /** What the PC gate reports: requests (allowed or refused) for the car's list, refusals in the log, session changes as a banner. */
+    private final RemoteGate.Listener remoteEvents = new RemoteGate.Listener() {
+        @Override public void request(String name, boolean allowed, String reason) {
+            runOnUiThread(() -> {
+                if (allowed) recentOk++; else recentDenied++;
+                addRecent(name, allowed, reason);
+                if (!allowed) {
+                    android.util.Log.w("DevTool", "Remote refused: " + name + " \u00b7 " + reason);
+                    addHistory("\u2717 Remote refused: " + name + " \u00b7 " + reason);
+                }
+                paintRemote();
+            });
+        }
+        @Override public void sessionEnded(String oldName, String newName) {
+            String who = oldName == null ? "PC" : oldName;
+            runOnUiThread(() -> {
+                if (newName != null) showBanner(newName + " took over from " + who, 5000);
+                else showBanner(who + " disconnected", 3000);
+                paintRemote();
+            });
+        }
+    };
 
     private void startRemote() {
         if (remoteHost != null || busy) return;
@@ -1874,7 +2073,7 @@ public class MainActivity extends Activity {
             RemoteHost h = new RemoteHost(getApplicationInfo().nativeLibraryDir + "/libtailcat.so", getFilesDir());
             RemoteCode rc = new RemoteCode();
             if (!RemoteHost.adbUp()) err = "Turn car ADB on first";
-            else try { h.start(rc, this::currentPerms, this::remoteDenied); } catch (Exception e) { err = "Remote failed: " + e.getMessage(); }
+            else try { h.start(rc, this::configuredLevel, remoteEvents); } catch (Exception e) { err = "Remote failed: " + e.getMessage(); }
             final String fe = err;
             runOnUiThread(() -> {
                 busy = false;
@@ -1883,6 +2082,7 @@ public class MainActivity extends Activity {
                 remoteCode = rc;
                 remoteEnd = RemoteLimit.endMs(System.currentTimeMillis(), remotePerms().getInt("limit", RemoteLimit.DEFAULT_MINUTES));
                 remoteNoLimit = remotePerms().getInt("limit", RemoteLimit.DEFAULT_MINUTES) <= 0;
+                remoteTotalMs = remoteNoLimit ? 0 : remotePerms().getInt("limit", RemoteLimit.DEFAULT_MINUTES) * 60_000L;
                 remoteMsg.setText(REMOTE_HINT);
                 addHistory("Remote on");
                 paintRemote();
@@ -1903,7 +2103,8 @@ public class MainActivity extends Activity {
     private void paintRemote() {
         if (remoteStatus == null) return;
         RemoteHost h = remoteHost;
-        if (h != null && System.currentTimeMillis() >= remoteEnd) { stopRemote(true); h = null; }
+        long now = System.currentTimeMillis();
+        if (h != null && now >= remoteEnd) { stopRemote(true); h = null; }
         if (h == null || h.address() == null || remoteCode == null) {
             remoteStatus.setText("Off");
             remoteStatus.setTextColor(MUTED);
@@ -1911,47 +2112,84 @@ public class MainActivity extends Activity {
             remoteIdText.setText("");
             setCodeText("");
             remoteLeft.setText("");
-            remoteRing.setConnected(false);
-            remoteRing.setRemaining(0);
+            remoteRing.setCode(0);
             remoteStart.setText("Start");
             remotePair.setAlpha(0.4f);   // nothing to pair with while Remote is off
             paintRemotePath(false, false);
+            paintBanner(false, 0, now);
+            paintSummary(null, null);
+            paintLevels();
             return;
         }
-        long now = System.currentTimeMillis();
-        long min = remoteNoLimit ? 0 : Math.max(1, (remoteEnd - now + 59999) / 60000);   // MAX_VALUE + slack would overflow
-        String timeText = remoteNoLimit ? "no limit" : min + " min";
         RemoteGate.Session session = h.session();
         boolean connected = session != null;
-        remoteStatus.setText(connected ? "Connected \u00b7 " + (session.name == null ? "PC" : session.name) : "On \u00b7 " + timeText);
-        remoteStatus.setTextColor(connected ? OK : MUTED);
-        remoteDot.setBackground(rounded(connected ? OK : ACCENT, connected ? OK : ACCENT, 5));
+        long lockLeft = connected ? 0 : h.lockedRemainingMs();
+        boolean adbOff = !connected && !adbListening;
+        long left = remoteEnd - now;   // huge when there is no limit: never shown as minutes
+        long min = remoteNoLimit ? 0 : Math.max(1, (left + 59999) / 60000);   // MAX_VALUE + slack would overflow
+        String timeText = remoteNoLimit ? "no limit" : min + " min";
+        long since = connected ? session.sinceMs : -1;
+        if (since != sinceShown) {
+            sinceShown = since;
+            if (connected) clearRecent();
+        }
+        if (connected) {
+            remoteStatus.setText("Connected \u00b7 " + (session.name == null ? "PC" : session.name));
+            remoteStatus.setTextColor(OK);
+        } else if (lockLeft > 0) {
+            remoteStatus.setText("Locked \u00b7 wrong codes");
+            remoteStatus.setTextColor(BAD);
+        } else if (adbOff) {
+            remoteStatus.setText("Car ADB is off");
+            remoteStatus.setTextColor(BAD);
+        } else {
+            remoteStatus.setText("On \u00b7 " + timeText);
+            remoteStatus.setTextColor(MUTED);
+        }
+        remoteDot.setBackground(rounded(connected ? OK : lockLeft > 0 || adbOff ? BAD : ACCENT, connected ? OK : lockLeft > 0 || adbOff ? BAD : ACCENT, 5));
         remoteDot.setVisibility(View.VISIBLE);
         remoteStart.setText("Stop");
         remotePair.setAlpha(1f);
         paintRemotePath(connected, true);
+        paintBanner(connected && !remoteNoLimit && left <= 5 * 60_000L, left, now);
+        paintSummary(h, session);
+        paintLevels();
         if (currentPage != P_REMOTE) return;
         remoteIdText.setText("ID " + RemoteIdentity.deviceId(h.address()));
-        remoteRing.setConnected(connected);
         boolean hint = remoteMsg.getText().toString().equals(REMOTE_HINT) || remoteMsg.getText().toString().equals(REMOTE_LIVE);
         if (hint) remoteMsg.setText(connected ? REMOTE_LIVE : REMOTE_HINT);
-        if (connected) {   // the code is hidden while a PC is connected; the ring turns green
+        if (connected) {   // the code is hidden while a PC is connected; the ring shows the session time left
             remoteCap.setText("SESSION");
             remoteCodeText.setTextSize(28);
             setCodeText("Connected");
             remoteLeft.setText(remoteNoLimit ? "no limit" : min + " min left");
-            remoteRing.setRemaining(0);
+            remoteRing.setArc(remoteNoLimit ? 1 : Math.max(0, left), remoteTotalMs, OK);
+            return;
+        }
+        if (lockLeft > 0) {
+            remoteCap.setText("5 WRONG CODES");
+            remoteCodeText.setTextSize(28);
+            setCodeText("Locked");
+            remoteLeft.setText("new code in " + ((lockLeft + 999) / 1000) + " s");
+            remoteRing.setArc(lockLeft, RemoteGate.LOCKOUT_MS, BAD);
+            return;
+        }
+        if (adbOff) {
+            remoteCap.setText("CAR ADB");
+            remoteCodeText.setTextSize(28);
+            setCodeText("Off");
+            remoteLeft.setText("turn it on in the ADB page");
+            remoteRing.setArc(1, 0, BAD);
             return;
         }
         remoteCap.setText("CODE \u00b7 45 S");
         remoteCodeText.setTextSize(38);
         String code = remoteCode.current(now);
         setCodeText(code.substring(0, 3) + " " + code.substring(3));
-        long left = remoteCode.expiresInMs(now);
-        remoteLeft.setText(((left + 999) / 1000) + " s left");
-        remoteRing.setRemaining(left);
+        long codeLeft = remoteCode.expiresInMs(now);
+        remoteLeft.setText(((codeLeft + 999) / 1000) + " s left");
+        remoteRing.setCode(codeLeft);
     }
-
     private void dismissPair() {
         ticker.removeCallbacks(pairClose);
         Dialog d = pairDialog;
@@ -4089,8 +4327,10 @@ public class MainActivity extends Activity {
     final class RingView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
-        private long remaining;
-        private boolean connected;
+        private long remaining;   // code countdown ms, or the arc's time left / lockout left
+        private long total;       // the arc's full length in ms; 0 = full ring
+        private int arcColor;     // 0 = the code countdown (orange sweep)
+        private long setAtMs;
 
         RingView(Context context) {
             super(context);
@@ -4099,15 +4339,19 @@ public class MainActivity extends Activity {
             paint.setStrokeCap(Paint.Cap.ROUND);
         }
 
-        private long setAtMs;
-
-        void setConnected(boolean value) {
-            if (connected != value) { connected = value; invalidate(); }
+        /** Code countdown in orange, sweeping down over the 45 s code. 0 = empty track. */
+        void setCode(long ms) {
+            setAtMs = SystemClock.uptimeMillis();
+            if (arcColor != 0 || ms != remaining) { arcColor = 0; remaining = ms; invalidate(); }
         }
 
-        void setRemaining(long ms) {
-            setAtMs = SystemClock.uptimeMillis();
-            if (ms != remaining) { remaining = ms; invalidate(); }
+        /** A coloured arc: session time left (green) or lockout left (red). total 0 = full ring. */
+        void setArc(long left, long totalMs, int color) {
+            if (left == remaining && totalMs == total && color == arcColor) return;
+            remaining = left;
+            total = totalMs;
+            arcColor = color;
+            invalidate();
         }
 
         @Override protected void onDraw(Canvas canvas) {
@@ -4115,12 +4359,14 @@ public class MainActivity extends Activity {
             rect.set(pad, pad, getWidth() - pad, getHeight() - pad);
             paint.setColor(LINE);
             canvas.drawOval(rect, paint);
-            if (connected) {   // full green ring while a PC is connected
-                paint.setColor(OK);
-                canvas.drawOval(rect, paint);
+            if (arcColor != 0) {
+                float fraction = total <= 0 ? 1f : Math.max(0f, Math.min(1f, (float) remaining / total));
+                paint.setColor(arcColor);
+                if (fraction >= 1f) canvas.drawOval(rect, paint);
+                else if (fraction > 0f) canvas.drawArc(rect, -90, 360f * fraction, false, paint);
                 return;
             }
-            // continuous sweep: count down between the 1 s ticks, one frame at a time, only while the page is on screen
+            // continuous sweep: count down between the 1 s ticks, one frame at a time, only while the page is on
             boolean live = animsOn() && resumed && currentPage == P_REMOTE && remoteHost != null && remaining > 0;
             long elapsed = Math.min(1000, Math.max(0, SystemClock.uptimeMillis() - setAtMs));
             long shown = live ? Math.max(0, remaining - elapsed) : remaining;

@@ -70,12 +70,12 @@ public final class RemoteGateTest {
 
         java.util.concurrent.atomic.AtomicLong clock = new java.util.concurrent.atomic.AtomicLong(1_000_000_000_000L);
         java.util.concurrent.atomic.AtomicBoolean adbDown = new java.util.concurrent.atomic.AtomicBoolean(false);
-        java.util.concurrent.atomic.AtomicBoolean shellOn = new java.util.concurrent.atomic.AtomicBoolean(true);
+        java.util.concurrent.atomic.AtomicReference<RemoteFilter.Level> levelNow = new java.util.concurrent.atomic.AtomicReference<>(RemoteFilter.Level.ALL);
         RemoteCode rc = new RemoteCode();
         RemoteGate gate = new RemoteGate(rc, clock::get, () -> {
             if (adbDown.get()) throw new java.io.IOException("down");
             return new Socket("127.0.0.1", fake.getLocalPort());
-        }, () -> new RemoteFilter.Permissions(shellOn.get(), false, false));
+        }, () -> levelNow.get());
         ServerSocket srv = new ServerSocket(0, 50, java.net.InetAddress.getLoopbackAddress());
         Thread st = new Thread(() -> gate.serve(srv));
         st.setDaemon(true);
@@ -126,8 +126,11 @@ public final class RemoteGateTest {
         Thread.sleep(300);
         // a denied OPEN cuts the session and tells the listener why (service kind, no command text)
         java.util.List<String> cuts = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
-        gate.onDenied(cuts::add);
-        shellOn.set(false);   // Shell ON would allow it; permissions are read at connect time
+        gate.listen(new RemoteGate.Listener() {
+            public void request(String n, boolean ok, String why) { if (!ok) cuts.add(why); }
+            public void sessionEnded(String a, String b) { }
+        });
+        levelNow.set(RemoteFilter.Level.TEST);   // read at connect time
         Socket dn = open(port);
         dn.getOutputStream().write((code.get() + "\n").getBytes());
         check("deny test connect -> OK", line(dn).equals("OK"));
@@ -140,7 +143,7 @@ public final class RemoteGateTest {
         din.readFully(hd);
         byte[] txt = new byte[hd[12] & 0xFF];
         din.readFully(txt);
-        check("answer says permission denied, without the command", new String(txt).startsWith("Permission denied: shell denied") && !new String(txt).contains("secretcmd"));
+        check("answer says permission denied, without the command", new String(txt).startsWith("Permission denied: command not allowed at Test connection") && !new String(txt).contains("secretcmd"));
         din.readFully(hd);
         check("answer ends with CLSE", hd[0] == 'C' && hd[1] == 'L' && hd[2] == 'S' && hd[3] == 'E');
         byte[] again = cnxn("host::");
@@ -149,13 +152,12 @@ public final class RemoteGateTest {
         din.readFully(echoed);
         check("session stays up after a refusal and still carries traffic", java.util.Arrays.equals(again, echoed));
         for (int i = 0; i < 100 && cuts.isEmpty(); i++) Thread.sleep(10);
-        check("listener told the reason", cuts.size() == 1 && cuts.get(0).equals("shell denied"));
+        check("listener told the reason", cuts.size() == 1 && cuts.get(0).equals("command not allowed at Test connection"));
         check("reason has no command text", !cuts.isEmpty() && !cuts.get(0).contains("secretcmd"));
-        check("lastDenied matches", "shell denied".equals(gate.lastDenied()));
-        check("session still shown as connected", gate.session() != null);
+                check("session still shown as connected", gate.session() != null);
         dn.close();
-        gate.onDenied(null);
-        shellOn.set(true);
+        gate.listen(null);
+        levelNow.set(RemoteFilter.Level.ALL);
         Thread.sleep(300);
         // replay
         check("replay -> NO", attempt(port, used).equals("NO") || !code.get().equals(used));
