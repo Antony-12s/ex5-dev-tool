@@ -83,7 +83,7 @@ public class MainActivity extends Activity {
     private static final int RAISED_LINE = Color.parseColor("#3a3a34");
     private static final int ON_ACCENT = Color.parseColor("#1d0e03");
     /** Rail pages, top to bottom. */
-    private static final int P_ADB = 0, P_SYS = 1, P_TASKS = 2, P_SIGNALS = 3, P_FILES = 4, P_LOG = 5, P_REMOTE = 6;
+    private static final int P_ADB = 0, P_SYS = 1, P_TASKS = 2, P_SIGNALS = 3, P_FILES = 4, P_LOG = 5, P_REMOTE = 6, P_APPS = 7, P_RISKY = 8;
     private static final int INSET = Color.parseColor("#0d0d0c");
     private static final int RAISED = Color.parseColor("#24241f");
     private static final int INK3 = Color.parseColor("#77746b");
@@ -119,7 +119,7 @@ public class MainActivity extends Activity {
     private final SimpleDateFormat fmtDate = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
 
     // pages and live state
-    private final TextView[] navs = new TextView[7];
+    private final TextView[] navs = new TextView[9];
     private View filesPage;
     private View adbPage, remotePage, logPage;
     private View statusPage, tasksPage;
@@ -137,6 +137,7 @@ public class MainActivity extends Activity {
             if (currentPage == P_TASKS) tickTasks();
             if (currentPage == P_SIGNALS) updateSignalPage();
             if (currentPage == P_LOG) tickLog();
+            if (currentPage == P_RISKY) paintRisky();
             checkShareIdle();
             if (currentPage == P_REMOTE || remoteHost != null) paintRemote();
             ticker.postDelayed(this, 1000);
@@ -221,10 +222,12 @@ public class MainActivity extends Activity {
         vhal = new VhalStream(VhalStream.HOST, VhalStream.PORT, new VhalStream.Listener() {
             @Override public void onValue(VhalCodec.Value value) {
                 signals.update(value, System.currentTimeMillis());
+                drive.onValue(value);
             }
             @Override public void onConnected(boolean connected) {
                 if (connected != vhalConnected) History.add(MainActivity.this, connected ? "VHAL :40004 connected" : "VHAL :40004 lost / not found");
                 vhalConnected = connected;
+                drive.onConnected(connected);
             }
         });
         vhal.start();
@@ -294,6 +297,16 @@ public class MainActivity extends Activity {
         remoteMain.setVisibility(View.GONE);
         remotePage = remoteMain;
         buildRemotePage(remoteMain);
+        LinearLayout appsMain = column();
+        pages.addView(appsMain, new FrameLayout.LayoutParams(-1, -1));
+        appsMain.setVisibility(View.GONE);
+        appsPage = appsMain;
+        buildAppsPage(appsMain);
+        LinearLayout riskyMain = column();
+        pages.addView(riskyMain, new FrameLayout.LayoutParams(-1, -1));
+        riskyMain.setVisibility(View.GONE);
+        riskyPage = riskyMain;
+        buildRiskyPage(riskyMain);
 
         // driver side (right-hand drive): the rail sits on the right
         LinearLayout rail = column();
@@ -313,12 +326,14 @@ public class MainActivity extends Activity {
         navs[P_FILES] = navItem("Files", false, null);
         navs[P_LOG] = navItem("Log", false, null);
         navs[P_REMOTE] = navItem("Remote", false, null);
-        for (int i = 0; i < navs.length; i++) {
+        navs[P_APPS] = navItem("Apps", false, null);
+        navs[P_RISKY] = navItem("Risky actions", false, null);
+        int[] railOrder = {P_ADB, P_SYS, P_TASKS, P_APPS, P_SIGNALS, P_FILES, P_LOG, P_REMOTE, P_RISKY};
+        for (int i : railOrder) {
             final int page = i;
             navs[i].setOnClickListener(v -> showPage(page));
             rail.addView(navs[i]);
         }
-        rail.addView(navItem("Risky actions", false, "Locked"));
         rail.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
         railFoot = label(footText(false, false, -1), 12, INK3, false);
         railFoot.setPadding(dp(8), 0, 0, 0);
@@ -1160,7 +1175,7 @@ public class MainActivity extends Activity {
     // ---- pages, timer, persist ---------------------------------------------------------
 
     /** Page views in rail order (index = P_* constant). */
-    private View[] pageViews() { return new View[] {adbPage, statusPage, tasksPage, signalPage, filesPage, logPage, remotePage}; }
+    private View[] pageViews() { return new View[] {adbPage, statusPage, tasksPage, signalPage, filesPage, logPage, remotePage, appsPage, riskyPage}; }
 
     private void showPage(int page) {
         int previous = currentPage;
@@ -1185,6 +1200,8 @@ public class MainActivity extends Activity {
         if (page == P_SYS) sysOpen(); else sysClose();
         if (page == P_TASKS) tasksOpen(); else tasksClose();
         if (page == P_LOG) logOpen(); else logClose();
+        if (page == P_APPS) appsOpen(); else appsClose();
+        if (page == P_RISKY) riskyOpen();
         if (page == P_SIGNALS) updateSignalPage();
         if (page == P_SIGNALS && adaptMode) startAdapt(); else stopAdapt();
     }
@@ -3878,6 +3895,9 @@ public class MainActivity extends Activity {
                 if (!collapsedTasks.remove(r.pkg)) collapsedTasks.add(r.pkg);
                 paintTasks();
             });
+        } else if (!r.self) {
+            line.setOnClickListener(x -> openAppInfo(r.pkg, r.user));   // App info: the Apps page, this package selected
+            line.setClickable(true);
         } else {
             line.setOnClickListener(null);
             line.setClickable(false);
@@ -4176,6 +4196,1010 @@ public class MainActivity extends Activity {
                     taskSay("Could not send force-stop: " + why, BAD);
                 }
             });
+        }).start();
+    }
+
+    // ---- Apps page (storage, package list, detail) and Risky actions page ------------------
+
+    private static final long APPS_LIST_WAIT_MS = 8000, APPS_DU_WAIT_MS = 18000, APPS_DETAIL_WAIT_MS = 10000;
+    private static final long REBOOT_HOLD_MS = 3000;
+    private View appsPage, riskyPage;
+    private LinearLayout appsRows, appsDetailBox, appsActionsBox, appsStorageBar, riskyRecent;
+    private boolean appsMsgFromLoad;      // the message line shows a load problem (cleared by the next good load)
+    private EditText appsSearch;
+    private ScrollView appsListScroll;
+    private View appsSelectedRow;
+    private boolean appsScrollToSelected;   // set when Tasks opened this page on one app
+    private TextView appsMsg, appsSortButton, storageText, storageLegend, riskyMsg, riskyGear, riskyRemote;
+    private TextView riskyAdbdWireless, riskyAdbdPort, riskyUptime, riskyBootAdb, riskyAdbdButton, riskyRebootButton;
+    private final TextView[] appsFilterPills = new TextView[5];
+    private final TextView[] appsPermPills = new TextView[3];
+    private final List<AppList.Entry> appsAll = new ArrayList<>();
+    private AppList.Filter appsFilter = AppList.Filter.ALL;
+    private AppList.Sort appsSort = AppList.Sort.NAME;
+    private int appsPermFilter;             // 0 all, 1 granted, 2 denied
+    private AppList.Entry appsSelected;
+    private AppDetail.Info appsDetail;      // null until the report for appsSelected arrives
+    private String appsDetailError;
+    private String appsSigner = "";
+    private Map<String, Long> appsDu;       // null until apps_du.txt arrives
+    private long[] appsStorage;             // total, free, Dev Tool bytes
+    private String appsPendingKey;          // "pkg:user" to select after the next list load
+    private boolean appsVisible;
+    private int appsGen, appsDetailGen;
+    private boolean riskyHolding, riskyHoldFired, riskyHoldStarted;
+    private String riskyRecentShown;       // null until the first paint, so "Nothing yet" shows too
+    private final Map<String, String> signerCache = Collections.synchronizedMap(new HashMap<>());
+    private final DriveState drive = new DriveState();
+    private final Runnable riskyHold = () -> {
+        riskyHoldFired = true;
+        riskyHolding = false;
+        riskyRebootButton.setText("Hold 3 s to reboot");
+        confirmReboot();
+    };
+
+    private void buildAppsPage(LinearLayout main) {
+        main.setPadding(dp(18), dp(16), dp(18), dp(16));
+        LinearLayout wt = column();
+        wt.setBackground(rounded(PANEL, LINE, 16));
+        main.addView(wt, new LinearLayout.LayoutParams(-1, -1));
+
+        LinearLayout tb = row();
+        tb.setGravity(Gravity.CENTER_VERTICAL);
+        tb.setPadding(dp(18), dp(12), dp(18), dp(12));
+        tb.addView(label("Apps", 18, TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        String[] names = {"All", "User 0", "User 11", "System", "Disabled"};
+        for (int i = 0; i < names.length; i++) {
+            TextView t = pill(names[i]);
+            final AppList.Filter f = AppList.Filter.values()[i];
+            t.setOnClickListener(v -> { appsFilter = f; paintApps(); appsListScroll.scrollTo(0, 0); });
+            appsFilterPills[i] = t;
+            tb.addView(t, marginLeft(6));
+        }
+        wt.addView(tb);
+        wt.addView(divider());
+
+        // storage card: used %, bar, legend, and Manage (sort the list by size, biggest first)
+        LinearLayout store = row();
+        store.setGravity(Gravity.CENTER_VERTICAL);
+        store.setPadding(dp(18), dp(12), dp(18), dp(12));
+        LinearLayout storeLeft = column();
+        storeLeft.addView(cap("Internal storage"));
+        storageText = label("…", 24, TEXT, true);
+        storeLeft.addView(storageText);
+        appsStorageBar = row();
+        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(-1, dp(12));
+        barParams.topMargin = dp(8);
+        storeLeft.addView(appsStorageBar, barParams);
+        storageLegend = label("", 12, MUTED, false);
+        storageLegend.setPadding(0, dp(6), 0, 0);
+        storeLeft.addView(storageLegend);
+        store.addView(storeLeft, new LinearLayout.LayoutParams(0, -2, 1f));
+        appsSortButton = button("Manage", false);
+        appsSortButton.setOnClickListener(v -> {
+            appsSort = appsSort == AppList.Sort.SIZE ? AppList.Sort.NAME : AppList.Sort.SIZE;
+            paintApps();
+            appsListScroll.scrollTo(0, 0);   // the biggest (or first by name) app is at the top
+        });
+        store.addView(appsSortButton);
+        wt.addView(store);
+        wt.addView(divider());
+
+        LinearLayout split = row();
+        LinearLayout listCol = column();
+        listCol.setPadding(dp(14), dp(12), dp(14), dp(12));
+        appsSearch = new EditText(this);
+        appsSearch.setSingleLine(true);
+        appsSearch.setHint("Search name or package");
+        appsSearch.setHintTextColor(INK4);
+        appsSearch.setTextColor(TEXT);
+        appsSearch.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 14 * density);
+        appsSearch.setBackground(rounded(INSET, LINE, 10));
+        appsSearch.setPadding(dp(12), dp(8), dp(12), dp(8));
+        appsSearch.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) { paintApps(); appsListScroll.scrollTo(0, 0); }
+            @Override public void afterTextChanged(Editable text) { }
+        });
+        listCol.addView(appsSearch, new LinearLayout.LayoutParams(-1, -2));
+        ScrollView listScroll = new ScrollView(this);
+        appsListScroll = listScroll;
+        appsRows = column();
+        listScroll.addView(appsRows);
+        LinearLayout.LayoutParams listParams = new LinearLayout.LayoutParams(-1, 0, 1f);
+        listParams.topMargin = dp(10);
+        listCol.addView(listScroll, listParams);
+        split.addView(listCol, new LinearLayout.LayoutParams(dp(380), -1));
+        split.addView(vline(), new LinearLayout.LayoutParams(1, -1));
+        // detail: header, tiles and permissions scroll; the action buttons stay pinned under them
+        LinearLayout detailCol = column();
+        ScrollView detailScroll = new ScrollView(this);
+        appsDetailBox = column();
+        appsDetailBox.setPadding(dp(20), dp(16), dp(20), dp(8));
+        detailScroll.addView(appsDetailBox);
+        detailCol.addView(detailScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        appsActionsBox = column();
+        appsActionsBox.setPadding(dp(20), 0, dp(20), dp(4));
+        detailCol.addView(appsActionsBox, new LinearLayout.LayoutParams(-1, -2));
+        split.addView(detailCol, new LinearLayout.LayoutParams(0, -1, 1f));
+        wt.addView(split, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        wt.addView(divider());
+        appsMsg = label("", 13, MUTED, false);
+        appsMsg.setPadding(dp(18), dp(8), dp(18), dp(10));
+        wt.addView(appsMsg);
+    }
+
+    private void buildRiskyPage(LinearLayout main) {
+        main.setPadding(dp(18), dp(16), dp(18), dp(16));
+        LinearLayout wt = column();
+        wt.setBackground(rounded(PANEL, LINE, 16));
+        main.addView(wt, new LinearLayout.LayoutParams(-1, -1));
+
+        LinearLayout tb = row();
+        tb.setGravity(Gravity.CENTER_VERTICAL);
+        tb.setPadding(dp(18), dp(12), dp(18), dp(12));
+        tb.addView(label("Risky actions", 18, TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        riskyGear = pill("…");
+        tb.addView(riskyGear, marginLeft(6));
+        riskyRemote = pill("…");
+        tb.addView(riskyRemote, marginLeft(6));
+        wt.addView(tb);
+        wt.addView(divider());
+
+        LinearLayout cards = row();
+        cards.setPadding(dp(18), dp(18), dp(18), dp(8));
+
+        LinearLayout adbd = riskyCard("adbd", "Restart adbd");
+        riskyAdbdWireless = kvValue(adbd, "Wireless adb");
+        riskyAdbdPort = kvValue(adbd, "Stay-on port");
+        adbd.addView(riskyHint("Drops every adb connection: wireless adb, a Remote PC and any Custom Profiles job mid-way. "
+                + "adbd is back in a few seconds."));
+        riskyAdbdButton = button("Restart adbd", false);
+        riskyAdbdButton.setTextColor(BAD);
+        riskyAdbdButton.setBackground(rounded(RAISED, alpha(BAD, 0x88), 12));
+        riskyAdbdButton.setOnClickListener(v -> restartAdbd());
+        adbd.addView(spacer());
+        adbd.addView(riskyAdbdButton, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams adbdParams = new LinearLayout.LayoutParams(0, -1, 1f);
+        adbdParams.rightMargin = dp(8);
+        cards.addView(adbd, adbdParams);
+
+        LinearLayout reboot = riskyCard("Head unit", "Reboot head unit");
+        riskyUptime = kvValue(reboot, "Uptime");
+        riskyBootAdb = kvValue(reboot, "Wireless adb");
+        reboot.addView(riskyHint("Screen, maps and music stop for about 60-90 s. Hold the button for 3 s, then confirm and enter the PIN."));
+        riskyRebootButton = button("Hold 3 s to reboot", false);
+        riskyRebootButton.setTextColor(BAD);
+        riskyRebootButton.setBackground(rounded(RAISED, alpha(BAD, 0x88), 12));
+        riskyRebootButton.setOnTouchListener((v, ev) -> {
+            switch (ev.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    riskyHoldStarted = drive.parked();
+                    if (!riskyHoldStarted) {
+                        riskySay("Reboot needs gear P (now: " + drive.describe() + ")", BAD);
+                        return true;
+                    }
+                    riskyHoldFired = false;
+                    riskyHolding = true;
+                    riskyRebootButton.setText("Keep holding…");
+                    ticker.postDelayed(riskyHold, REBOOT_HOLD_MS);
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    ticker.removeCallbacks(riskyHold);
+                    riskyHolding = false;
+                    riskyRebootButton.setText(drive.parked() ? "Hold 3 s to reboot" : "Needs gear P");
+                    if (riskyHoldStarted && !riskyHoldFired && ev.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
+                        riskySay("Hold for 3 s to reboot", MUTED);
+                    }
+                    return true;
+                default:
+                    return false;
+            }
+        });
+        reboot.addView(spacer());
+        reboot.addView(riskyRebootButton, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams rebootParams = new LinearLayout.LayoutParams(0, -1, 1f);
+        rebootParams.leftMargin = dp(8);
+        cards.addView(reboot, rebootParams);
+        wt.addView(cards, new LinearLayout.LayoutParams(-1, -2));   // both cards as tall as the taller one
+
+        LinearLayout recent = riskyCard("Recent risky actions", null);
+        riskyRecent = column();
+        recent.addView(riskyRecent);
+        LinearLayout.LayoutParams recentParams = new LinearLayout.LayoutParams(-1, 0, 1f);
+        recentParams.setMargins(dp(18), 0, dp(18), dp(12));
+        wt.addView(recent, recentParams);
+
+        wt.addView(divider());
+        riskyMsg = label("", 13, MUTED, false);
+        riskyMsg.setPadding(dp(18), dp(8), dp(18), dp(10));
+        wt.addView(riskyMsg);
+    }
+
+    private LinearLayout riskyCard(String caption, String title) {
+        LinearLayout c = column();
+        c.setBackground(rounded(INSET, LINE, 16));
+        c.setPadding(dp(20), dp(16), dp(20), dp(16));
+        c.addView(cap(caption.toUpperCase(Locale.ROOT)));
+        if (title != null) {
+            TextView t = label(title, 22, TEXT, true);
+            t.setPadding(0, dp(4), 0, dp(12));
+            c.addView(t);
+        }
+        return c;
+    }
+
+    private TextView kvValue(LinearLayout parent, String key) {
+        LinearLayout line = row();
+        line.setPadding(0, dp(6), 0, dp(6));
+        line.addView(label(key, 13, MUTED, false), new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView value = label("…", 13, TEXT, false);
+        value.setTypeface(Typeface.MONOSPACE);
+        line.addView(value);
+        parent.addView(line);
+        return value;
+    }
+
+    private TextView riskyHint(String text) {
+        TextView t = label(text, 13, MUTED, false);
+        t.setLineSpacing(0, 1.3f);
+        t.setPadding(0, dp(10), 0, dp(10));
+        return t;
+    }
+
+    private TextView pill(String value) {
+        TextView t = label(value, 13, MUTED, false);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(12), dp(6), dp(12), dp(6));
+        t.setMinHeight(dp(40));
+        return t;
+    }
+
+    private void stylePill(TextView t, boolean on) {
+        t.setTextColor(on ? TEXT : MUTED);
+        t.setBackground(on ? rounded(RAISED, LINE, 8) : null);
+    }
+
+    private void riskySay(String value, int color) {
+        riskyMsg.setText(value);
+        riskyMsg.setTextColor(color);
+    }
+
+    private void appsSay(String value, int color) {
+        appsMsg.setText(value);
+        appsMsg.setTextColor(color);
+        appsMsgFromLoad = false;
+    }
+
+    /** A load problem: the next good load clears it, but never clears the result of an action. */
+    private void appsLoadSay(String value, int color) {
+        appsSay(value, color);
+        appsMsgFromLoad = true;
+    }
+
+    // ---- Apps page: open, reports, storage ---------------------------------------------------
+
+    /** Root-side path of this app's files dir (same as StatsRunner.rootDir). */
+    private String rootFilesDir() {
+        return "/data/media/" + (android.os.Process.myUid() / 100000) + "/Android/data/" + getPackageName() + "/files";
+    }
+
+    /** A per-request report (unique name, so its mere existence means root finished it), or null while missing. */
+    private String readReport(String name) {
+        File dir = getExternalFilesDir(null);
+        if (dir == null) return null;
+        File f = new File(dir, name);
+        try {
+            if (!f.exists()) return null;
+            return new String(Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private long reportSeq;
+
+    /** Digits-only tag for one report request: never reused while the app runs. */
+    private synchronized String newReportTag() {
+        reportSeq = Math.max(reportSeq + 1, System.currentTimeMillis() * 100);
+        return String.valueOf(reportSeq);
+    }
+
+    private void openAppInfo(String pkg, int user) {
+        appsPendingKey = pkg + ":" + user;
+        showPage(P_APPS);
+    }
+
+    private void appsOpen() {
+        if (appsVisible) return;
+        appsVisible = true;
+        appsSay("", MUTED);   // a message from the last visit is stale now
+        paintApps();
+        reloadApps();
+    }
+
+    private void appsClose() {
+        if (!appsVisible) return;
+        appsVisible = false;
+        appsGen++;
+        appsDetailGen++;
+    }
+
+    /** Asks root for the package list and the sizes; each report is read once it is newer than the request. The list shows as soon as it arrives. */
+    private void reloadApps() {
+        final int gen = ++appsGen;
+        final String dir = rootFilesDir();
+        final String tag = newReportTag();
+        new Thread(() -> {
+            boolean sentList = false, sentDu = false;
+            String error = null;
+            try {
+                sentList = GmwClient.send(AppList.listCommand(dir, tag));
+                sentDu = GmwClient.send(AppList.duCommand(dir, tag));
+            } catch (Exception e) {
+                error = e.getClass().getSimpleName();
+            }
+            if (!sentList || !sentDu) {
+                final String why = error == null ? "GMW refused" : "GMW " + error;
+                runOnUiThread(() -> { if (gen == appsGen) appsLoadSay("Could not read the app list: " + why, BAD); });
+                return;
+            }
+            final long[] storage = storageNow();
+            List<AppList.Entry> list = null;
+            for (int i = 0; i < APPS_LIST_WAIT_MS / 200 && list == null && gen == appsGen; i++) {
+                String text = readReport(AppList.listReport(tag));
+                if (text != null) list = AppList.parseList(text); else sleep(200);
+            }
+            final List<AppList.Entry> foundList = list;
+            runOnUiThread(() -> applyAppList(gen, foundList, storage));
+            Map<String, Long> du = null;
+            for (int i = 0; i < APPS_DU_WAIT_MS / 300 && du == null && gen == appsGen; i++) {
+                String text = readReport(AppList.duReport(tag));
+                if (text != null) du = AppList.parseDu(text); else sleep(300);
+            }
+            final Map<String, Long> foundDu = du;
+            runOnUiThread(() -> applyAppSizes(gen, foundDu));
+        }).start();
+    }
+
+    private void applyAppList(int gen, List<AppList.Entry> list, long[] storage) {
+        if (gen != appsGen || !appsVisible) return;
+        if (storage != null) appsStorage = storage;
+        if (list == null) {
+            appsLoadSay("No app list from the car in 8 s. Is GMW running?", WARN);
+            paintStorage();
+            return;
+        }
+        appsAll.clear();
+        appsAll.addAll(list);
+        if (appsDu != null) AppList.applySizes(appsAll, appsDu);
+        if (appsMsgFromLoad) appsSay("", MUTED);
+        if (appsPendingKey != null) {
+            String key = appsPendingKey;
+            appsPendingKey = null;
+            boolean found = false;
+            for (AppList.Entry e : appsAll) {
+                if (e.key().equals(key)) { found = true; appsScrollToSelected = true; selectApp(e); break; }
+            }
+            if (!found) appsSay("Not an installed package for user " + key.substring(key.lastIndexOf(':') + 1) + ": "
+                    + key.substring(0, key.lastIndexOf(':')) + " (Tasks shows process names too)", WARN);
+        } else if (appsSelected != null) {
+            for (AppList.Entry e : appsAll) {
+                if (e.key().equals(appsSelected.key())) { selectApp(e); break; }
+            }
+        }
+        paintApps();
+        paintStorage();
+    }
+
+    private void applyAppSizes(int gen, Map<String, Long> du) {
+        if (gen != appsGen || !appsVisible) return;
+        if (du == null) {
+            appsLoadSay("No sizes from the car in 18 s (du is slow on this storage)", WARN);
+            return;
+        }
+        appsDu = du;
+        AppList.applySizes(appsAll, appsDu);
+        paintApps();
+        paintStorage();
+    }
+
+    /** Total and free bytes of the shared storage, and this app's own files size. Call from a worker thread. */
+    private long[] storageNow() {
+        File dir = getExternalFilesDir(null);
+        if (dir == null) return null;
+        try {
+            StatFs fs = new StatFs(dir.getPath());
+            return new long[] {fs.getTotalBytes(), fs.getAvailableBytes(), dirBytes(dir)};
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static long dirBytes(File f) {
+        if (f.isFile()) return f.length();
+        File[] kids = f.listFiles();
+        long total = 0;
+        if (kids != null) for (File kid : kids) total += dirBytes(kid);
+        return total;
+    }
+
+    private void paintStorage() {
+        if (storageText == null) return;
+        long[] s = appsStorage;
+        if (s == null || s[0] <= 0) {
+            storageText.setText("…");
+            storageLegend.setText("Reading storage…");
+            appsStorageBar.removeAllViews();
+            return;
+        }
+        long total = s[0], free = s[1], own = s[2];
+        storageText.setText(AppAdmin.usedPercent(total, free) + "% used");
+        List<AppAdmin.Seg> parts = new ArrayList<>();
+        if (appsDu != null) {
+            long[] media = AppList.mediaBytes(appsDu);
+            parts.add(new AppAdmin.Seg("Dev Tool", own));
+            parts.add(new AppAdmin.Seg("App data", Math.max(0, media[0] - own)));
+            parts.add(new AppAdmin.Seg("Media & files", media[1]));
+        }
+        appsStorageBar.removeAllViews();
+        SpannableStringBuilder legend = new SpannableStringBuilder();
+        for (AppAdmin.Seg g : AppAdmin.storageSegments(total, free, parts)) {
+            int color = storageColor(g.name);
+            View piece = new View(this);
+            piece.setBackgroundColor(color);
+            appsStorageBar.addView(piece, new LinearLayout.LayoutParams(0, -1, (float) g.bytes * 1000f / total));
+            int at = legend.length();
+            legend.append("■ ").append(g.name).append(" ").append(AppList.size(g.bytes)).append("   ");
+            legend.setSpan(new ForegroundColorSpan(color), at, at + 1, 0);
+        }
+        if (appsDu == null) legend.append("  (app data still measuring)");
+        storageLegend.setText(legend);
+    }
+
+    private int storageColor(String name) {
+        switch (name) {
+            case "Dev Tool": return ACCENT;
+            case "App data": return WARN;
+            case "Media & files": return OK;
+            case "Other": return alpha(MUTED, 0x88);
+            default: return RAISED_LINE;   // Free
+        }
+    }
+
+    // ---- Apps page: list and detail ----------------------------------------------------------
+
+    private void paintApps() {
+        if (appsRows == null) return;
+        for (int i = 0; i < appsFilterPills.length; i++) stylePill(appsFilterPills[i], i == appsFilter.ordinal());
+        appsSortButton.setText(appsSort == AppList.Sort.SIZE ? "By name" : "Manage");
+        appsRows.removeAllViews();
+        appsSelectedRow = null;
+        List<AppList.Entry> shown = AppList.view(appsAll, appsFilter, appsSearch.getText().toString(), appsSort);
+        if (shown.isEmpty()) {
+            appsRows.addView(label(appsAll.isEmpty() ? "Reading the app list…" : "No app matches", 14, MUTED, false));
+        }
+        for (AppList.Entry e : shown) {
+            View r = appRow(e);
+            if (appsSelected != null && appsSelected.key().equals(e.key())) appsSelectedRow = r;
+            appsRows.addView(r);
+        }
+        if (appsScrollToSelected && appsSelectedRow != null) {
+            // after the next layout: rows have real positions then, and a repaint in the same frame is already in
+            appsScrollToSelected = false;
+            appsRows.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+                @Override public void onGlobalLayout() {
+                    appsRows.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                    View target = appsSelectedRow;
+                    if (target != null) appsListScroll.scrollTo(0, Math.max(0, target.getTop() - dp(8)));
+                }
+            });
+        }
+        paintAppsDetail();
+    }
+
+    private View appRow(final AppList.Entry e) {
+        boolean selected = appsSelected != null && appsSelected.key().equals(e.key());
+        LinearLayout line = row();
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setPadding(dp(10), dp(9), dp(10), dp(9));
+        if (selected) line.setBackground(rounded(RAISED, LINE, 10));
+        LinearLayout text = column();
+        TextView name = label(appTitle(e.pkg), 14, TEXT, true);
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        TextView pkg = label(e.pkg, 11, MUTED, false);
+        pkg.setTypeface(Typeface.MONOSPACE);
+        pkg.setSingleLine(true);
+        pkg.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        text.addView(name);
+        text.addView(pkg);
+        line.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (e.disabled) line.addView(badgeText("Disabled", BAD, RAISED), marginLeft(6));
+        line.addView(badgeText("U" + e.user, e.user == 11 ? ACCENT : MUTED, RAISED), marginLeft(6));
+        TextView size = label(AppList.size(e.bytes), 12, MUTED, false);
+        size.setTypeface(Typeface.MONOSPACE);
+        size.setPadding(dp(10), 0, 0, 0);
+        line.addView(size);
+        line.setOnClickListener(v -> selectApp(e));
+        LinearLayout col = column();
+        col.addView(line);
+        col.addView(divider());
+        return col;
+    }
+
+    private TextView badgeText(String value, int color, int fill) {
+        TextView t = label(value, 10, color, true);
+        t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        t.setPadding(dp(6), dp(2), dp(6), dp(2));
+        t.setBackground(rounded(fill, LINE, 6));
+        return t;
+    }
+
+    /** Name for a package: the car's label when this user can read it, else the last part of the name. */
+    private String appTitle(String pkg) {
+        TaskStats.AppInfo info = appInfo(pkg);
+        if (info != null && info.label != null && !info.label.isEmpty()) return info.label;
+        int dot = pkg.lastIndexOf('.');
+        return dot >= 0 ? pkg.substring(dot + 1) : pkg;
+    }
+
+    private void selectApp(AppList.Entry e) {
+        appsSelected = e;
+        appsDetail = null;
+        appsDetailError = null;
+        appsPermFilter = 0;
+        appsSigner = "";
+        final int gen = ++appsDetailGen;
+        final String tag = newReportTag();
+        final String cmd = AppDetail.command(rootFilesDir(), e.pkg, e.user, tag);
+        paintApps();
+        if (cmd == null) {
+            appsDetailError = "Refused: unsafe package name";
+            paintApps();
+            return;
+        }
+        new Thread(() -> {
+            String signer = signerFor(e.pkg);
+            boolean sent = false;
+            String error = null;
+            try {
+                sent = GmwClient.send(cmd);
+            } catch (Exception ex) {
+                error = ex.getClass().getSimpleName();
+            }
+            AppDetail.Info found = null;
+            for (int i = 0; sent && i < APPS_DETAIL_WAIT_MS / 200 && found == null && gen == appsDetailGen; i++) {
+                String text = readReport(AppDetail.report(tag));
+                if (text != null) {
+                    AppDetail.Info p = AppDetail.parse(text);
+                    if (p.pkg.equals(e.pkg) && p.user == e.user) found = p;
+                }
+                if (found == null) sleep(200);
+            }
+            final AppDetail.Info info = found;
+            final String sig = signer;
+            final String why = !sent ? (error == null ? "GMW refused" : "GMW " + error)
+                    : info == null ? "No details from the car in 10 s" : null;
+            runOnUiThread(() -> {
+                if (gen != appsDetailGen) return;
+                appsDetail = info;
+                appsSigner = sig;
+                appsDetailError = why;
+                paintApps();
+            });
+        }).start();
+    }
+
+    /** SHA-256 fingerprint of the package's signing certificate; only readable for packages this user can see. */
+    private String signerFor(String pkg) {
+        String cached = signerCache.get(pkg);
+        if (cached != null) return cached;
+        String out;
+        try {
+            android.content.pm.PackageInfo p = getPackageManager().getPackageInfo(pkg,
+                    android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
+            android.content.pm.Signature[] sigs = p.signingInfo.getApkContentsSigners();
+            out = ApkInstall.fingerprint(sigs[0].toByteArray(), 8);
+        } catch (Exception e) {
+            out = "not readable from this user";
+        }
+        signerCache.put(pkg, out);
+        return out;
+    }
+
+    private void paintAppsDetail() {
+        appsDetailBox.removeAllViews();
+        appsActionsBox.removeAllViews();
+        final AppList.Entry e = appsSelected;
+        if (e == null) {
+            appsDetailBox.addView(label("Pick an app on the left. Its details and actions show here.", 15, MUTED, false));
+            return;
+        }
+        final boolean self = e.pkg.equals(getPackageName());
+        final AppDetail.Info info = appsDetail;
+
+        LinearLayout head = row();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        String title = appTitle(e.pkg);
+        TextView icon = label(title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(Locale.ROOT), 18, TEXT, true);
+        icon.setGravity(Gravity.CENTER);
+        icon.setBackground(rounded(RAISED, LINE, 12));
+        head.addView(icon, new LinearLayout.LayoutParams(dp(46), dp(46)));
+        LinearLayout headText = column();
+        headText.setPadding(dp(14), 0, 0, 0);
+        headText.addView(label(title + "  ·  user " + e.user, 18, TEXT, true));
+        TextView sub = label(e.pkg + "  ·  signer " + (appsSigner.isEmpty() ? "…" : appsSigner), 12, MUTED, false);
+        sub.setTypeface(Typeface.MONOSPACE);
+        headText.addView(sub);
+        head.addView(headText, new LinearLayout.LayoutParams(0, -2, 1f));
+        appsDetailBox.addView(head);
+
+        LinearLayout tiles = row();
+        tiles.setPadding(0, dp(14), 0, dp(14));
+        tiles.addView(detailTile("Version",
+                info == null ? "…" : (info.versionName.isEmpty() ? "—" : info.versionName),
+                info == null ? "" : info.versionCode >= 0 ? "code " + info.versionCode : ""), tileParams(0));
+        tiles.addView(detailTile("Updated",
+                info == null ? "…" : shortDate(info.lastUpdate),
+                info == null ? "" : "installed " + shortDate(info.firstInstall)), tileParams(8));
+        tiles.addView(detailTile("Data",
+                info == null ? "…" : AppList.size(info.dataBytes),
+                info == null ? "" : "cache " + AppList.size(info.cacheBytes)), tileParams(8));
+        tiles.addView(detailTile("State",
+                info == null ? "…" : info.disabled ? "Disabled" : "Enabled",
+                info == null ? "" : e.system ? "system app" : "user app"), tileParams(8));
+        appsDetailBox.addView(tiles);
+
+        if (appsDetailError != null) appsDetailBox.addView(label(appsDetailError, 13, WARN, false));
+        if (info != null && !info.found) appsDetailBox.addView(label("Not installed for user " + e.user + ".", 13, WARN, false));
+
+        // permissions: filter by granted or denied
+        LinearLayout permHead = row();
+        permHead.setGravity(Gravity.CENTER_VERTICAL);
+        permHead.setPadding(0, dp(8), 0, dp(6));
+        permHead.addView(cap("Permissions"), new LinearLayout.LayoutParams(0, -2, 1f));
+        String[] permNames = {"All", "Granted", "Denied"};
+        for (int i = 0; i < permNames.length; i++) {
+            TextView t = pill(permNames[i] + (info == null ? "" : " " + (i == 0 ? info.permissions.size() : i == 1 ? info.granted() : info.denied())));
+            final int which = i;
+            t.setOnClickListener(v -> { appsPermFilter = which; paintAppsDetail(); });
+            stylePill(t, i == appsPermFilter);
+            permHead.addView(t, marginLeft(6));
+        }
+        appsDetailBox.addView(permHead);
+        if (info != null) {
+            for (java.util.Map.Entry<String, Boolean> en : info.permissions.entrySet()) {
+                boolean granted = en.getValue();
+                if (appsPermFilter == 1 && !granted || appsPermFilter == 2 && granted) continue;
+                LinearLayout pr = row();
+                pr.setPadding(0, dp(6), 0, dp(6));
+                pr.addView(label(en.getKey().replace("android.permission.", ""), 13, TEXT, false), new LinearLayout.LayoutParams(0, -2, 1f));
+                pr.addView(label(granted ? "granted" : "denied", 12, granted ? OK : BAD, false));
+                appsDetailBox.addView(pr);
+                appsDetailBox.addView(divider());
+            }
+        }
+
+        LinearLayout acts = row();
+        acts.setPadding(0, dp(10), 0, 0);
+        TextView stop = button("Force stop", false);
+        stop.setOnClickListener(v -> appAction(e, AppAdmin.Action.FORCE_STOP));
+        acts.addView(stop, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView clear = button("Clear data…", false);
+        clear.setTextColor(BAD);
+        clear.setBackground(rounded(RAISED, alpha(BAD, 0x88), 12));
+        clear.setOnClickListener(v -> appAction(e, AppAdmin.Action.CLEAR_DATA));
+        acts.addView(clear, withMarginLeft(0, -2, 1f, 8));
+        boolean enable = info != null && info.disabled;
+        TextView toggle = button(enable ? "Enable" : "Disable…", false);
+        if (!enable) toggle.setTextColor(BAD);
+        toggle.setOnClickListener(v -> appAction(e, enable ? AppAdmin.Action.ENABLE : AppAdmin.Action.DISABLE));
+        acts.addView(toggle, withMarginLeft(0, -2, 1f, 8));
+        if (self || info == null) {
+            for (int i = 0; i < acts.getChildCount(); i++) {
+                acts.getChildAt(i).setEnabled(false);
+                acts.getChildAt(i).setAlpha(0.4f);
+            }
+        }
+        appsActionsBox.addView(divider());
+        appsActionsBox.addView(acts);
+        TextView hint = riskyHint(self ? "Dev Tool cannot stop, clear or disable itself."
+                : "Clear data and Disable: confirm + PIN, gear P only. Force stop needs no PIN. Now: " + drive.describe() + ".");
+        hint.setPadding(0, dp(6), 0, dp(2));
+        appsActionsBox.addView(hint);
+    }
+
+    private View detailTile(String key, String value, String sub) {
+        LinearLayout t = column();
+        t.setBackground(rounded(INSET, LINE, 14));
+        t.setPadding(dp(14), dp(10), dp(14), dp(10));
+        t.addView(label(key, 12, MUTED, false));
+        TextView v = label(value, 17, TEXT, true);
+        v.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        v.setSingleLine(true);
+        v.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.addView(v);
+        TextView s = label(sub, 11, MUTED, false);
+        s.setSingleLine(true);
+        s.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.addView(s);
+        return t;
+    }
+
+    private LinearLayout.LayoutParams tileParams(int leftDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+        lp.leftMargin = dp(leftDp);
+        return lp;
+    }
+
+    private static String shortDate(String text) {
+        return text == null || text.length() < 10 ? (text == null || text.isEmpty() ? "—" : text) : text.substring(0, 10);
+    }
+
+    /** Applies one app action: rules from AppAdmin, then confirm and PIN where the action needs them. */
+    private void appAction(final AppList.Entry e, final AppAdmin.Action a) {
+        if (commandFor(e, a) == null) { appsSay("Refused: unsafe package name", BAD); return; }
+        if (!allowed(checkFor(e, a), e)) return;
+        if (a == AppAdmin.Action.ENABLE || (a == AppAdmin.Action.FORCE_STOP && !e.system)) {
+            sendAppCommand(e, a, commandFor(e, a));   // owner's rule: installed apps stop at once; enable needs nothing
+            return;
+        }
+        String title;
+        String body;
+        switch (a) {
+            case FORCE_STOP:
+                title = "Stop " + e.pkg + "?";
+                body = "Stops the app's processes for user " + e.user + " now. It starts again when something calls it.";
+                break;
+            case CLEAR_DATA:
+                title = "Clear all data of " + e.pkg + "?";
+                body = "Deletes the app's data and cache for user " + e.user + ": logins, settings and saved files. The app starts like new.";
+                break;
+            default:
+                title = "Disable " + e.pkg + "?";
+                body = "Turns the app off for user " + e.user + ". It stops and leaves the launcher until enabled. Enable needs no PIN.";
+                break;
+        }
+        if (e.system) body += "\n\nSYSTEM APP: this is part of the car. Changing it can break car features until it recreates its data or the car reboots.";
+        confirm(title, body, () -> requirePin(() -> gateAndSend(e, a), msg -> appsSay(msg, BAD)));
+    }
+
+    /** Re-checks the rules after the PIN, since the gear may have changed while the dialog was open. */
+    private void gateAndSend(AppList.Entry e, AppAdmin.Action a) {
+        String cmd = commandFor(e, a);
+        if (cmd != null && allowed(checkFor(e, a), e)) sendAppCommand(e, a, cmd);
+    }
+
+    private AppAdmin.Verdict checkFor(AppList.Entry e, AppAdmin.Action a) {
+        return AppAdmin.check(a, e.pkg, e.system, e.pkg.equals(getPackageName()), drive.parked());
+    }
+
+    private boolean allowed(AppAdmin.Verdict v, AppList.Entry e) {
+        switch (v) {
+            case OK: return true;
+            case DENY_SELF: appsSay("Dev Tool cannot change itself", BAD); break;
+            case DENY_SYSTEM_DISABLE: appsSay("System apps cannot be disabled from here", BAD); break;
+            case DENY_NOT_PARKED: appsSay("Gear P needed for this (now: " + drive.describe() + ")", BAD); break;
+            default: appsSay("Refused: unsafe package name", BAD); break;
+        }
+        return false;
+    }
+
+    private static String commandFor(AppList.Entry e, AppAdmin.Action a) {
+        switch (a) {
+            case FORCE_STOP: return TaskStats.forceStopCommand(e.user, e.pkg);
+            case CLEAR_DATA: return AppAdmin.clearDataCommand(e.user, e.pkg);
+            case DISABLE: return AppAdmin.disableCommand(e.user, e.pkg);
+            default: return AppAdmin.enableCommand(e.user, e.pkg);
+        }
+    }
+
+    private static String actionWord(AppAdmin.Action a) {
+        switch (a) {
+            case FORCE_STOP: return "force-stop";
+            case CLEAR_DATA: return "clear data";
+            case DISABLE: return "disable";
+            default: return "enable";
+        }
+    }
+
+    /** Sends one command through GMW. Disable and enable are read back from the list; the rest say so when not verified. */
+    private void sendAppCommand(final AppList.Entry e, final AppAdmin.Action a, final String cmd) {
+        final String what = actionWord(a) + " " + e.pkg + " u" + e.user;
+        final boolean toggle = a == AppAdmin.Action.DISABLE || a == AppAdmin.Action.ENABLE;
+        History.add(this, "→ " + what + " sent");
+        appsSay("Sent: " + what + "…", MUTED);
+        new Thread(() -> {
+            boolean sent = false;
+            String error = null;
+            try {
+                sent = GmwClient.send(cmd);
+            } catch (Exception ex) {
+                error = ex.getClass().getSimpleName();
+            }
+            boolean verified = false;
+            if (sent && toggle) {
+                String tag = newReportTag();
+                boolean want = a == AppAdmin.Action.DISABLE;
+                try { GmwClient.send(AppList.listCommand(rootFilesDir(), tag)); } catch (Exception ignored) { }
+                boolean seen = false;
+                for (int i = 0; i < APPS_LIST_WAIT_MS / 200 && !seen; i++) {
+                    String text = readReport(AppList.listReport(tag));
+                    if (text != null) {
+                        for (AppList.Entry x : AppList.parseList(text)) {
+                            if (x.key().equals(e.key())) { seen = true; verified = x.disabled == want; }
+                        }
+                        if (!seen) seen = true;   // the list came back without the package: nothing to check
+                    } else {
+                        sleep(200);
+                    }
+                }
+            }
+            final boolean fSent = sent, fVerified = verified;
+            final String why = error == null ? "GMW refused" : "GMW " + error;
+            runOnUiThread(() -> {
+                if (!fSent) {
+                    appsSay("Could not send " + what + ": " + why, BAD);
+                    History.add(this, "✗ " + what + " · " + why);
+                    return;
+                }
+                if (toggle) {
+                    if (fVerified) {
+                        appsSay("Verified: " + what, OK);
+                        History.add(this, "✓ " + what + " · verified in the list");
+                    } else {
+                        appsSay("Sent, but the list did not show the change in 8 s", WARN);
+                        History.add(this, "? " + what + " · sent, not verified");
+                    }
+                } else {
+                    appsSay("Sent: " + what + ". Not read back: this page has no check for it.", MUTED);
+                    History.add(this, "? " + what + " · sent, no read-back");
+                }
+                reloadApps();
+            });
+        }).start();
+    }
+
+    // ---- Risky actions page ------------------------------------------------------------------
+
+    private void riskyOpen() {
+        paintRisky();
+        new Thread(() -> {
+            boolean port = GmwClient.isListening(GmwClient.HOST, WirelessAdb.PORT, 600);
+            String persist = getProp("persist.adb.tcp.port");
+            if (persist == null) persist = "";
+            final String stay = persist;
+            long minutes = SystemClock.elapsedRealtime() / 60000;
+            final long up = minutes;
+            runOnUiThread(() -> {
+                if (currentPage != P_RISKY) return;
+                riskyAdbdWireless.setText(port ? "on · port " + WirelessAdb.PORT : "off");
+                riskyAdbdWireless.setTextColor(port ? OK : MUTED);
+                riskyAdbdPort.setText(stay.isEmpty() ? "not set" : stay);
+                riskyUptime.setText(up / 60 + " h " + (up % 60) + " min");
+                riskyBootAdb.setText(WirelessAdb.isEnabledFromPortProp(stay) ? "returns after boot" : "stays off after boot");
+            });
+        }).start();
+    }
+
+    private void paintRisky() {
+        if (riskyGear == null) return;
+        boolean parked = drive.parked();
+        riskyGear.setText(drive.describe());
+        riskyGear.setTextColor(parked ? OK : WARN);
+        boolean remoteOn = remoteHost != null;
+        riskyRemote.setText(remoteOn ? "Remote on" : "Remote off");
+        riskyRemote.setTextColor(remoteOn ? ACCENT : MUTED);
+        riskyAdbdButton.setText(parked ? "Restart adbd" : "Needs gear P");
+        if (!riskyHolding) riskyRebootButton.setText(parked ? "Hold 3 s to reboot" : "Needs gear P");
+        String recent = recentRisky();
+        if (!recent.equals(riskyRecentShown)) {
+            riskyRecentShown = recent;
+            riskyRecent.removeAllViews();
+            if (recent.isEmpty()) riskyRecent.addView(label("Nothing yet this install.", 13, MUTED, false));
+            for (String line : recent.split("\n")) {
+                if (!line.isEmpty()) riskyRecent.addView(label(line, 13, TEXT, false));
+            }
+        }
+    }
+
+    /** Last four risky actions from the History log, newest first, without the marker text. */
+    private String recentRisky() {
+        StringBuilder out = new StringBuilder();
+        int n = 0;
+        for (String line : History.read(this).split("\n")) {
+            if (!line.contains("⚑ risky") || n >= 4) continue;
+            out.append(line.replace("⚑ risky: ", "").replace("⚑ risky ", "")).append("\n");
+            n++;
+        }
+        return out.toString().trim();
+    }
+
+    private void restartAdbd() {
+        if (checkRisky(AppAdmin.Action.RESTART_ADBD) != AppAdmin.Verdict.OK) return;
+        String body = "Every adb connection drops: wireless adb and Custom Profiles jobs"
+                + (remoteHost != null ? ", and the Remote PC session (the PC will disconnect)" : "")
+                + ". adbd is back in a few seconds.";
+        confirm("Restart adbd?", body, () -> requirePin(this::sendRestartAdbd, msg -> riskySay(msg, BAD)));
+    }
+
+    private AppAdmin.Verdict checkRisky(AppAdmin.Action a) {
+        AppAdmin.Verdict v = AppAdmin.check(a, null, false, false, drive.parked());
+        if (v != AppAdmin.Verdict.OK) riskySay("Needs gear P (now: " + drive.describe() + ")", BAD);
+        return v;
+    }
+
+    private void sendRestartAdbd() {
+        if (checkRisky(AppAdmin.Action.RESTART_ADBD) != AppAdmin.Verdict.OK) return;
+        History.add(this, "⚑ risky: restart adbd sent");
+        riskySay("Restarting adbd…", MUTED);
+        new Thread(() -> {
+            boolean wasOn = GmwClient.isListening(GmwClient.HOST, WirelessAdb.PORT, 600);
+            long t0 = SystemClock.elapsedRealtime();
+            boolean sent = false;
+            String error = null;
+            try {
+                sent = GmwClient.send(AppAdmin.restartAdbdCommand());
+            } catch (Exception e) {
+                error = e.getClass().getSimpleName();
+            }
+            boolean back = false;
+            while (sent && wasOn && !back && SystemClock.elapsedRealtime() - t0 < 12000) {
+                sleep(500);
+                back = GmwClient.isListening(GmwClient.HOST, WirelessAdb.PORT, 600);
+            }
+            final boolean fSent = sent, fWas = wasOn, fBack = back;
+            final long secs = (SystemClock.elapsedRealtime() - t0) / 1000;
+            final String why = error == null ? "GMW refused" : "GMW " + error;
+            runOnUiThread(() -> {
+                if (!fSent) {
+                    riskySay("Could not send the restart: " + why, BAD);
+                    History.add(this, "⚑ risky: restart adbd · not sent (" + why + ")");
+                } else if (!fWas) {
+                    riskySay("adbd restarted. Wireless adb was off, so there was nothing to check.", MUTED);
+                    History.add(this, "⚑ risky: restart adbd · sent, adb was off");
+                } else if (fBack) {
+                    riskySay("adbd back on port " + WirelessAdb.PORT + " after " + secs + " s", OK);
+                    History.add(this, "⚑ risky: restart adbd · back after " + secs + " s");
+                } else {
+                    riskySay("adbd did not come back on port " + WirelessAdb.PORT + " within 12 s", BAD);
+                    History.add(this, "⚑ risky: restart adbd · not back in 12 s");
+                }
+                riskyOpen();
+            });
+        }).start();
+    }
+
+    private void confirmReboot() {
+        if (checkRisky(AppAdmin.Action.REBOOT) != AppAdmin.Verdict.OK) return;
+        String body = "• Screen goes dark for about 60-90 s\n• Every adb client drops (Custom Profiles, PC)\n"
+                + "• A Remote session ends\n• Wireless adb comes back after boot only when stay-on is set";
+        confirm("Reboot head unit?", body, () -> requirePin(this::sendReboot, msg -> riskySay(msg, BAD)));
+    }
+
+    private void sendReboot() {
+        if (checkRisky(AppAdmin.Action.REBOOT) != AppAdmin.Verdict.OK) return;
+        // written before the command: the car restarts and this process ends with it
+        History.add(this, "⚑ risky: reboot sent");
+        riskySay("Reboot sent. The screen goes dark for about a minute.", WARN);
+        new Thread(() -> {
+            boolean sent = false;
+            String error = null;
+            try {
+                sent = GmwClient.send(AppAdmin.rebootCommand());
+            } catch (Exception e) {
+                error = e.getClass().getSimpleName();
+            }
+            if (!sent) {
+                final String why = error == null ? "GMW refused" : "GMW " + error;
+                runOnUiThread(() -> {
+                    riskySay("Reboot not sent: " + why, BAD);
+                    History.add(this, "⚑ risky: reboot not sent (" + why + ")");
+                });
+            }
         }).start();
     }
 

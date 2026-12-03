@@ -50,17 +50,18 @@ hidden.
 | **ADB** | On/off switch with the real effect verified, optional PIN, exact-alarm auto-off, "stay on after reboot", an opt-in watchdog, the install-verifier switch, a QR for the connect address and an event log. |
 | **System** | CPU total and per core, GPU load and clock, RAM, storage and network graphs. Sampled only while the page is open. |
 | **Tasks** | Windows-style table of running apps for every user with CPU, memory and storage, heat shading, a Force stop button per row (system apps ask for a warning and the PIN). Rows keep their place while the numbers update; a click on Name, CPU, Memory or Storage sorts once. |
+| **Apps** | Every installed package for users 0 and 11 with a storage bar on top (Manage sorts by size), search, and User/System/Disabled filters. The detail shows version, install and update dates, data and cache size, signer and the permission list (read-only), with Force stop, Clear data, Disable and Enable. Clear data and Disable need gear P and the PIN; system apps cannot be disabled. A click on a Tasks row opens its app here. |
 | **Signals** | VHAL (gRPC `:40004`) and APVP (gRPC `:40005`) values with names, search, pin, snapshot diff, an experimental ADAPT source and a 22-column CSV export. Read-only. Position signals are never subscribed, and string values such as the VIN show only as `[string]`. |
 | **Files** | Browse car storage and USB drives, a PIN-gated Wi-Fi share with a fresh token and an inbox-only upload folder, and APK install that shows the package name and signer first. |
 | **Log** | Live logcat while the page is open, optional background recording (up to 200 MB, oldest part dropped), level chips, a tag list, search, Pause and Clear. Save writes a masked copy (VIN, GPS position, Wi-Fi names, IP and MAC addresses replaced) or a raw copy after a warning. |
 | **Remote** | A tunnel ([tailcat](https://github.com/tailscale/tailcat), no account) to a PC client. A 6-digit code on the car screen, valid for 45 seconds and used once, opens a session. Three permission levels: Test connection, Read only and Allow all. A session time limit, a +30 min extension and a Stop that asks first. |
-
-Not built yet: the locked **Risky actions** page.
+| **Risky actions** | Restart adbd and Reboot head unit. Both need gear P from the VHAL stream (unknown gear counts as not parked), a confirm and the PIN; Reboot also needs a 3-second hold. The last four risky actions are listed. |
 
 ## How it works
 
 - **Root bridge.** The app talks to the head unit's own root helper on `127.0.0.1:57577` (called GMW) to run a few fixed, size-limited
-  commands: ADB on/off, the stats scripts behind System, Tasks and Log, force-stop and install. Every command is built by tested code;
+  commands: ADB on/off, the stats scripts behind System, Tasks, Apps and Log, force-stop, clear data, disable/enable, adbd restart, reboot
+  and install. Every command is built by tested code;
   none is typed by the user.
 - **Car values come from streams.** Signals are read from the VHAL and APVP event streams. The app never writes a car property: a test
   fails the build if car-property setter calls appear in the source.

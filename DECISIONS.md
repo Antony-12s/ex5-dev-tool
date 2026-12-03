@@ -133,6 +133,15 @@
 ## README screenshots from the car (2026-12-03)
 - The owner asked for car screenshots on the repo front page, which overrides the earlier rule to keep car captures out of git. Conditions: crop out the car's own top and bottom bars (profile photo, clock), hide the IP address and the QR code on the ADB page, filter the Log page to a tag checked for private data, check every image by eye, keep raw captures out of git. Images live in docs/screenshots/.
 
+## Apps page and Risky actions (2026-12-03, mocks design/ui/apps/apps-B-storage.html, design/ui/risky/)
+- New rail pages Apps (after Tasks) and Risky actions (last; replaces the "Locked" placeholder). A click on a Tasks row opens Apps on that package and user.
+- Apps: list of every package for users 0 and 11 from root `pm list packages` (all, -s, -d), sizes from `du` of the CE and DE dirs, storage card from StatFs + `du` of /data/media (Manage = sort by size). Detail from `dumpsys package` + `du`; permissions are read-only (the grant/revoke page was removed earlier by the owner).
+- Rules (AppAdmin, tested): Force stop of an installed app needs nothing (unchanged owner rule), of a system app a warning + PIN. Clear data and Disable need gear P + confirm + PIN, re-checked after the PIN. System apps cannot be disabled (a disabled launcher or SystemUI could lock the screen). Enable needs nothing. Dev Tool never changes itself.
+- Gear comes from the VHAL stream (DriveState): parked only while the stream is live, gear P and under 0.5 m/s. Lost stream = unknown = locked.
+- Risky: Restart adbd (`setprop ctl.restart adbd`, then waits up to 12 s for the wireless port 5566) and Reboot (`reboot`, 3 s hold first). Both: gear P + confirm + PIN. Restart adbd while Remote is on only warns that the PC will drop (owner's choice).
+- Root reports use a new file name per request (`apps_list_<tag>.txt` etc.) and each script deletes the older ones. Reason: on the emulator the app kept reading an old copy of a reused name for many seconds after root replaced the file (seen through FUSE), so mtime checks never passed. The Tasks page's one-shot du report (`tasks_du.txt`) shows the same symptom ("Measuring app data sizes…" stays); not changed here.
+- Emulator (API 30) has no VHAL, so every gear-P action stayed locked there: those send paths are untested until a car run.
+
 ## ex5remote window: Open Terminal, Car viewer, adb port, icon (2026-12-03)
 - While adb is attached the window offers Open Terminal (Windows Terminal or cmd running `adb -s <target> shell`), Car viewer (the installed scrcpy in its own window, no audio, 30 fps, 4 Mbit/s, never turns the car screen off; killed when the session ends) and the adb command with a Copy button.
 - The local adb port is a per-machine setting (`%APPDATA%\ex5remote\settings.json`, default 17555, 1024-65535, gear menu > Local ADB port). The app test-listens before connecting and names a busy port instead of failing. The CLI keeps `--port`.

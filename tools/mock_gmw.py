@@ -42,6 +42,31 @@ def log_script(command):
     return None
 
 
+# Apps page reports (AppList.listCommand / duCommand, AppDetail.command); {D} = app files dir, {T} = request tag,
+# {P} = package, {U} = user. The tag gives every report a new file name (FUSE serves stale copies of reused names).
+APPS_LIST = 'D={D};(rm -f $D/apps_list_*.txt;for U in 0 11;do pm list packages --user $U|sed "s/^/$U a /";pm list packages -s --user $U|sed "s/^/$U s /";pm list packages -d --user $U|sed "s/^/$U d /";done >$D/.al 2>/dev/null;chmod 666 $D/.al;mv $D/.al $D/apps_list_{T}.txt) </dev/null >/dev/null 2>&1 &'
+APPS_DU = 'D={D};(rm -f $D/apps_du_*.txt;du -sk /data/user/0/* /data/user/11/* /data/user_de/0/* /data/user_de/11/* /data/media/0/* /data/media/11/* >$D/.du 2>/dev/null;chmod 666 $D/.du;mv $D/.du $D/apps_du_{T}.txt) </dev/null >/dev/null 2>&1 &'
+APPS_DETAIL = 'D={D};(rm -f $D/app_detail_*.txt;(echo "pkg {P} user {U}";dumpsys package {P};du -sk /data/user/{U}/{P} /data/user_de/{U}/{P};du -sk /data/user/{U}/{P}/cache)>$D/.ap 2>/dev/null;chmod 666 $D/.ap;mv $D/.ap $D/app_detail_{T}.txt) </dev/null >/dev/null 2>&1 &'
+APPS_DIR = re.compile(r"D=(/data/media/\d+/Android/data/com\.ex5\.devtool/files);")
+APPS_TAG = re.compile(r"_(\d{1,19})\.txt\) </dev/null")
+APPS_DETAIL_RE = re.compile(r"\(echo \"pkg ([A-Za-z0-9._]+) user (0|11)\"")
+
+
+def apps_script(command):
+    """Name of the Apps page report script when the command is exactly one the app builds, else None."""
+    d, t = APPS_DIR.match(command), APPS_TAG.search(command)
+    if not d or not t:
+        return None
+    fill = lambda template: template.replace("{D}", d.group(1)).replace("{T}", t.group(1))
+    for name, template in (("list", APPS_LIST), ("du", APPS_DU)):
+        if command == fill(template):
+            return name
+    m = APPS_DETAIL_RE.search(command)
+    if m and command == fill(APPS_DETAIL).replace("{P}", m.group(1)).replace("{U}", m.group(2)):
+        return "detail"
+    return None
+
+
 STATS_DIR = re.compile(r"D=(/data/media/\d+/Android/data/com\.ex5\.devtool/files);")
 
 
@@ -57,7 +82,14 @@ def stats_script(command):
 
 
 def apply(command):
-    if log_script(command):
+    if apps_script(command):
+        # root report scripts on the emulator only (needs adb root for /data/user and /data/media)
+        print("mock: apps", apps_script(command), "->", adb("shell", command) or "started", flush=True)
+    elif re.fullmatch(r"pm (clear|disable-user|enable) --user (0|11) [A-Za-z0-9._]+", command.strip()):
+        print("mock: app ->", adb("shell", *command.split()) or command, flush=True)
+    elif command.strip() in ("setprop ctl.restart adbd", "reboot"):
+        print("mock: ->", command.strip(), adb("shell", *command.split()) or "sent", flush=True)
+    elif log_script(command):
         # logcat to a file in the app dir (read-only on the system), emulator only
         print("mock: log", log_script(command), "->", adb("shell", command) or "started", flush=True)
     elif stats_script(command):
