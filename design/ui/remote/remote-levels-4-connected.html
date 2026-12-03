@@ -1,0 +1,73 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Remote permission levels - PC connected</title><style>*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:800px;overflow:hidden;background:#131312;color:#ecebe5;font-family:"Segoe UI",system-ui,sans-serif}
+.app{display:flex;height:800px;position:relative}
+.main{flex:1;padding:22px 24px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.rail{width:250px;background:#1b1b19;border-left:1px solid #2c2c28;padding:18px 14px;display:flex;flex-direction:column}
+.brand{font-weight:600;font-size:18px;margin:4px 8px 18px}
+.nav{padding:11px 14px;border-radius:10px;color:#aeaba1;font-size:15px;margin-bottom:2px}
+.nav.on{background:#262622;color:#ecebe5;border:1px solid #2c2c28}
+.foot{margin-top:auto;color:#aeaba1;font-size:12px;padding:8px}
+.cap{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#aeaba1}
+.card{background:#1b1b19;border:1px solid #2c2c28;border-radius:16px;padding:20px}
+.mono{font-family:Consolas,"Courier New",monospace}
+.muted{color:#aeaba1}
+.btn{display:inline-block;padding:12px 18px;border-radius:12px;font-size:15px;border:1px solid #2c2c28;background:#262622;color:#ecebe5;text-align:center}
+.btn.acc{background:#ff7a1a;border-color:#ff7a1a;color:#131312;font-weight:600}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff7a1a;margin-right:8px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;flex:1;min-height:0}
+.ringwrap{position:relative;width:250px;height:250px;margin:14px auto 0}
+.ringwrap svg{width:250px;height:250px;transform:rotate(-90deg)}
+.ringtxt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.lvl{display:flex;gap:14px;align-items:flex-start;padding:15px 16px;border:1px solid #2c2c28;border-radius:14px;background:#1b1b19;margin-top:10px}
+.lvl.sel{border-color:#ff7a1a;background:#201a14}
+.rad{width:22px;height:22px;border-radius:50%;border:2px solid #77746b;flex:none;margin-top:2px;position:relative}
+.sel .rad{border-color:#ff7a1a}.sel .rad::after{content:"";position:absolute;inset:4px;border-radius:50%;background:#ff7a1a}
+.ln{font-size:17px;font-weight:600;display:flex;align-items:center;gap:10px}
+.ld{font-size:13px;color:#aeaba1;margin-top:5px;line-height:1.45}
+.tag{font-size:11px;padding:2px 8px;border-radius:8px;border:1px solid #2c2c28;color:#aeaba1;font-weight:400}
+.tag.pin{border-color:#5a3a1a;color:#ff7a1a}
+.tag.def{color:#ecebe5}
+.no{color:#77746b}
+.note{font-size:12px;color:#aeaba1;margin-top:12px}
+.sl{margin-top:16px}
+.track{position:relative;height:6px;border-radius:3px;background:#2c2c28;margin:14px 20px 4px}
+.fill{position:absolute;left:0;top:0;bottom:0;background:#ff7a1a;border-radius:3px}
+.knob{position:absolute;top:-8px;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:#ff7a1a;border:2px solid #131312}
+.ticks{display:flex;font-size:11px;color:#77746b}.ticks span{flex:1;text-align:center}.ticks .on{color:#ecebe5}
+.veil{position:absolute;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center}
+.dlg{width:420px;background:#1b1b19;border:1px solid #2c2c28;border-radius:18px;padding:24px}
+.pins{display:flex;gap:12px;justify-content:center;margin:20px 0 6px}
+.pins span{width:48px;height:56px;border-radius:12px;border:1px solid #2c2c28;background:#262622;display:flex;align-items:center;justify-content:center;font-size:24px}
+.pins span.f{border-color:#ff7a1a}
+
+.ok{color:#4cc38a}
+.path{display:flex;align-items:flex-start;margin-top:22px}
+.node{flex:1;display:flex;flex-direction:column;align-items:center;gap:7px;position:relative;min-width:0}
+.node .pt{width:14px;height:14px;border-radius:50%;background:#ff7a1a;border:2px solid #1b1b19;position:relative;z-index:1}
+.node.wait .pt{background:#1b1b19;border:2px solid #77746b}
+.node.grn .pt{background:#4cc38a}
+.node:not(:first-child)::before{content:"";position:absolute;top:6px;right:50%;width:100%;height:2px;background:#ff7a1a}
+.node.wait:not(:first-child)::before{background:#2c2c28}
+.node.grn:not(:first-child)::before{background:#4cc38a}
+.node .nm{font-size:13px;font-weight:600}
+.node .st{font-size:11px;color:#aeaba1}
+.node.wait .nm{color:#77746b}
+.sum{margin-top:22px;border-top:1px solid #2c2c28;padding-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:10px 16px}
+.sum .k{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#77746b}
+.sum .v{font-size:15px;font-weight:600;margin-top:3px}
+</style></head><body><div class="app"><main class="main"><div class="cols"><section class="card" style="display:flex;flex-direction:column">
+ <div class="row"><div class="cap">Remote access</div><div class="muted" style="font-size:13px"><span class="dot" style="background:#4cc38a"></span>Connected &middot; Office-PC</div></div>
+ <div class="ringwrap"><svg viewBox="0 0 250 250"><circle cx="125" cy="125" r="108" fill="none" stroke="#2c2c28" stroke-width="12"/><circle cx="125" cy="125" r="108" fill="none" stroke="#4cc38a" stroke-width="12" stroke-linecap="round" stroke-dasharray="678.6" stroke-dashoffset="0"/></svg><div class="ringtxt"><div class="cap">Office-PC</div><div style="font-size:34px;font-weight:600;margin-top:6px;color:#4cc38a">Connected</div><div class="muted" style="font-size:13px;margin-top:6px">54 min left</div></div></div>
+ <div class="mono muted" style="text-align:center;font-size:20px;margin-top:16px">ID ABCD-2345</div>
+ <div class="muted" style="text-align:center;font-size:12px;margin-top:6px">Session ends after the limit or when you press Stop</div>
+ <div class="path"><div class="node grn"><div class="pt"></div><div class="nm">Car ADB</div><div class="st">on</div></div><div class="node grn"><div class="pt"></div><div class="nm">Code gate</div><div class="st">passed</div></div><div class="node grn"><div class="pt"></div><div class="nm">Tunnel</div><div class="st">open</div></div><div class="node grn"><div class="pt"></div><div class="nm">PC</div><div class="st">Office-PC</div></div></div>
+ <div class="sum"><div><div class="k">Status</div><div class="v ok">Connected</div></div><div><div class="k">PC</div><div class="v">Office-PC</div></div>
+ <div><div class="k">This session</div><div class="v">Read only</div></div><div><div class="k">Ends in</div><div class="v">54 min</div></div></div>
+ <div style="margin-top:auto;display:flex;gap:12px"><span class="btn acc" style="flex:1">Stop</span><span class="btn" style="flex:1">Pair PC</span></div></section><section class="card"><div class="cap">Session permissions</div><div class="lvl"><div class="rad"></div><div><div class="ln">Test connection<span class="tag def">Default</span></div><div class="ld">Checks that the link to the car works. Nothing else runs: every other request gets <b>Permission denied</b> and the connection stays up.</div></div></div><div class="lvl sel"><div class="rad"></div><div><div class="ln">Read only<span class="tag pin">PIN</span></div><div class="ld">Pull files, list folders, screenshot, logcat, system info.<br><span class='no'>Cannot</span> push, delete, install, or open a free shell.</div></div></div><div class="lvl"><div class="rad"></div><div><div class="ln">Allow all<span class="tag pin">PIN</span></div><div class="ld">Terminal, screen mirror, files and APK install: everything a shell on the car can do.</div></div></div>
+ <div class="sl"><div class="row"><div style="font-size:15px;font-weight:600">Session limit</div><div style="font-size:15px;font-weight:600;color:#ff7a1a">1 h</div></div>
+ <div class="track"><div class="fill" style="width:50%"></div><div class="knob" style="left:50%"></div></div>
+ <div class="ticks"><span>15 min</span><span>30 min</span><span>45 min</span><span class="on">1 h</span><span>1 h 30</span><span>2 h</span><span>Off</span></div></div>
+ <div class="note">Applies to the next connection. Read only and Allow all ask for the PIN.</div></section></div></main><aside class="rail"><div class="brand">EX5 Dev Tool</div>
+<div class="nav">ADB</div><div class="nav">System</div><div class="nav">Tasks</div><div class="nav">Signals</div><div class="nav">Files</div><div class="nav on">Remote</div>
+<div class="foot">Offline · sends no data out<br>v0.1</div></aside></div></body></html>

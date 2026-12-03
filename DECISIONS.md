@@ -100,7 +100,7 @@
 - Pairing by address only (see the LAN entry above, which is superseded). Device ID = `deviceID(address)`.
 - A gate session is started in the background so the window never blocks on the network. Progress comes back as `window.ex5Event({state, msg})`.
 - Removed the dead `BUSY` reply (the car never sends it).
-- Branch `feat/ex5remote-gui` in a git worktree. Not pushed.
+- Superseded by the Gio entry below: WebView2, `ui.html` and the data-URL bridge are gone.
 
 ## ex5remote window: Gio replaces WebView2 (2026-12-02, supersedes the WebView2 entry above)
 - The window is now native Gio (`gioui.org` v0.10.3, pure Go on Windows, no cgo) instead of WebView2, so the same code can later build for Linux and macOS. `go-webview2`, `ui.html` and `dpi.go` are gone; Gio is per-monitor DPI aware by itself (checked: 120 DPI, scale 1.25, sharp text).
@@ -110,4 +110,32 @@
   - Windows (built and tested): the Gio window procedure is subclassed for `WM_DROPFILES` (DragAcceptFiles); Ctrl+V reads a `PNG` clipboard entry, then `CF_DIB`/`CF_DIBV5` (own 24/32-bit decoder, alpha ignored; other depths through x/image/bmp), then files copied in Explorer (`CF_HDROP`), else pastes text. Checked live: drag from Explorer, Ctrl+V of a picture and of text, choose file.
   - Linux: Ctrl+V picture through `wl-paste` or `xclip`. File drop is NOT supported yet (Gio exposes no drag-and-drop hook on Wayland/X11; needs a change in gioui.org/app). Not compiled here (Gio needs cgo on Linux; no C compiler on this PC); the file was only type-checked against stubs.
   - macOS: Objective-C (`native_darwin.m`) for NSPasteboard PNG/TIFF and file-URL drops on Gio's NSView. UNTESTED, never compiled (no macOS SDK).
-- Not pushed.
+
+## Remote: three permission levels replace the Shell/Files/Install switches (2026-12-03, mockup)
+- Levels: Test connection (default, no PIN: link check only), Read only (PIN: pull, list, screenshot, logcat, system info; no push, delete, install or free shell), Allow all (PIN: everything).
+- Why: a free shell on the car (uid 2000) can read files, run pm and reach the GMW root bridge, so per-service switches next to Shell ON protected nothing and confused the owner.
+- A refused request is answered with "Permission denied" and the session stays up; only a broken ADB stream cuts it.
+- Lowering the level takes effect at once, also for the live session. Raising asks for the PIN and applies to the next connection.
+- Ring: orange 45 s code while waiting; green session time left once a PC is connected; full green with an orbiting dot when the limit is Off. Last 5 min: orange text and a +30 min button (PIN when the session is Allow all), capped at 4 h in total.
+- Stop asks for confirmation only while a PC is connected. Problem states shown on the ring: Locked (5 wrong codes), Car ADB off, another PC took over.
+- Mockup: design/ui/remote/remote-ring-motion.html. The lockout length (60 s) in the mockup is a placeholder; the build uses RemoteGate's real value.
+
+## Remote: levels coded, locked while Remote is on, one button (2026-12-03, supersedes "lowering takes effect at once")
+- The three permission levels are in the app (RemoteFilter.Level). While Remote is on the level rows are greyed out and cannot be changed: a change used to cut the live session, and the PC then needed a new code.
+- One main button on the Remote card: Start (Remote off), Pair PC (on, no PC yet), Stop (PC connected, asks first). The pair dialog also has Stop Remote, so Remote can still be turned off before a PC pairs.
+- Session-limit slider thinned (track 4 dp, thumb 16 dp, row 22 dp) after the owner found it larger than the buttons.
+
+## Log page (2026-12-03, mock design/ui/log/log-C-wide-taglist.html)
+- New rail page Log between Files and Remote. Root (GMW) runs `logcat -f` into the app's files dir; the app tails the files. Live view only while the page is open; background recording up to 4 x 50 MB (200 MB), kept running after leaving the page until switched off.
+- Saved logs go to files/logs/saved (Files root "Logs"), never onto the Wi-Fi share. Masked is the default (VIN, GPS, Wi-Fi names, IP and MAC replaced); Raw needs a warning screen because car logs carry location, mileage and network names.
+- Checked on the car: 26 MB masked save left no IPv4, VIN-shaped word or coordinate pair. Masking catches known shapes only.
+
+## README screenshots from the car (2026-12-03)
+- The owner asked for car screenshots on the repo front page, which overrides the earlier rule to keep car captures out of git. Conditions: crop out the car's own top and bottom bars (profile photo, clock), hide the IP address and the QR code on the ADB page, filter the Log page to a tag checked for private data, check every image by eye, keep raw captures out of git. Images live in docs/screenshots/.
+
+## ex5remote window: Open Terminal, Car viewer, adb port, icon (2026-12-03)
+- While adb is attached the window offers Open Terminal (Windows Terminal or cmd running `adb -s <target> shell`), Car viewer (the installed scrcpy in its own window, no audio, 30 fps, 4 Mbit/s, never turns the car screen off; killed when the session ends) and the adb command with a Copy button.
+- The local adb port is a per-machine setting (`%APPDATA%\ex5remote\settings.json`, default 17555, 1024-65535, gear menu > Local ADB port). The app test-listens before connecting and names a busy port instead of failing. The CLI keeps `--port`.
+- Car viewer works only when the car's RemoteFilter lets scrcpy's socket through (added in PR #1); not yet tried on the car.
+- Icon: circular exchange arrows, orange on dark (`design/logo/`), embedded as Windows resource 1 so the exe and the Gio window both show it.
+- CLI `pair` from a QR file or the clipboard (`qr.go`, from main) shares the GUI's `decodeQR`/`decodeImage`, so both get the same size caps.

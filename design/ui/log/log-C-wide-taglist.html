@@ -1,0 +1,128 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Log page - A with tag list</title><style>*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:800px;overflow:hidden;background:#131312;color:#ecebe5;font-family:"Segoe UI",system-ui,sans-serif}
+.app{display:flex;height:800px;position:relative}
+.main{flex:1;padding:22px 24px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.rail{width:250px;background:#1b1b19;border-left:1px solid #2c2c28;padding:18px 14px;display:flex;flex-direction:column}
+.brand{font-weight:600;font-size:18px;margin:4px 8px 18px}
+.nav{padding:11px 14px;border-radius:10px;color:#aeaba1;font-size:15px;margin-bottom:2px}
+.nav.on{background:#262622;color:#ecebe5;border:1px solid #2c2c28}
+.foot{margin-top:auto;color:#aeaba1;font-size:12px;padding:8px}
+.cap{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#aeaba1}
+.card{background:#1b1b19;border:1px solid #2c2c28;border-radius:16px;padding:20px}
+.mono{font-family:Consolas,"Courier New",monospace}
+.muted{color:#aeaba1}
+.btn{display:inline-block;padding:12px 18px;border-radius:12px;font-size:15px;border:1px solid #2c2c28;background:#262622;color:#ecebe5;text-align:center}
+.btn.acc{background:#ff7a1a;border-color:#ff7a1a;color:#131312;font-weight:600}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff7a1a;margin-right:8px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;flex:1;min-height:0}
+.ringwrap{position:relative;width:250px;height:250px;margin:14px auto 0}
+.ringwrap svg{width:250px;height:250px;transform:rotate(-90deg)}
+.ringtxt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.lvl{display:flex;gap:14px;align-items:flex-start;padding:15px 16px;border:1px solid #2c2c28;border-radius:14px;background:#1b1b19;margin-top:10px}
+.lvl.sel{border-color:#ff7a1a;background:#201a14}
+.rad{width:22px;height:22px;border-radius:50%;border:2px solid #77746b;flex:none;margin-top:2px;position:relative}
+.sel .rad{border-color:#ff7a1a}.sel .rad::after{content:"";position:absolute;inset:4px;border-radius:50%;background:#ff7a1a}
+.ln{font-size:17px;font-weight:600;display:flex;align-items:center;gap:10px}
+.ld{font-size:13px;color:#aeaba1;margin-top:5px;line-height:1.45}
+.tag{font-size:11px;padding:2px 8px;border-radius:8px;border:1px solid #2c2c28;color:#aeaba1;font-weight:400}
+.tag.pin{border-color:#5a3a1a;color:#ff7a1a}
+.tag.def{color:#ecebe5}
+.no{color:#77746b}
+.note{font-size:12px;color:#aeaba1;margin-top:12px}
+.sl{margin-top:16px}
+.track{position:relative;height:6px;border-radius:3px;background:#2c2c28;margin:14px 20px 4px}
+.fill{position:absolute;left:0;top:0;bottom:0;background:#ff7a1a;border-radius:3px}
+.knob{position:absolute;top:-8px;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:#ff7a1a;border:2px solid #131312}
+.ticks{display:flex;font-size:11px;color:#77746b}.ticks span{flex:1;text-align:center}.ticks .on{color:#ecebe5}
+.veil{position:absolute;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center}
+.dlg{width:420px;background:#1b1b19;border:1px solid #2c2c28;border-radius:18px;padding:24px}
+.pins{display:flex;gap:12px;justify-content:center;margin:20px 0 6px}
+.pins span{width:48px;height:56px;border-radius:12px;border:1px solid #2c2c28;background:#262622;display:flex;align-items:center;justify-content:center;font-size:24px}
+.pins span.f{border-color:#ff7a1a}
+
+.ok{color:#4cc38a}
+.path{display:flex;align-items:flex-start;margin-top:22px}
+.node{flex:1;display:flex;flex-direction:column;align-items:center;gap:7px;position:relative;min-width:0}
+.node .pt{width:14px;height:14px;border-radius:50%;background:#ff7a1a;border:2px solid #1b1b19;position:relative;z-index:1}
+.node.wait .pt{background:#1b1b19;border:2px solid #77746b}
+.node.grn .pt{background:#4cc38a}
+.node:not(:first-child)::before{content:"";position:absolute;top:6px;right:50%;width:100%;height:2px;background:#ff7a1a}
+.node.wait:not(:first-child)::before{background:#2c2c28}
+.node.grn:not(:first-child)::before{background:#4cc38a}
+.node .nm{font-size:13px;font-weight:600}
+.node .st{font-size:11px;color:#aeaba1}
+.node.wait .nm{color:#77746b}
+.sum{margin-top:22px;border-top:1px solid #2c2c28;padding-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:10px 16px}
+.sum .k{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#77746b}
+.sum .v{font-size:15px;font-weight:600;margin-top:3px}
+
+.lcard{display:flex;flex-direction:column;min-height:0}
+.tb{display:flex;align-items:center;gap:10px;margin-top:12px}
+.srch{flex:1;min-width:0;height:38px;border:1px solid #2c2c28;border-radius:10px;background:#131312;color:#77746b;font-size:14px;display:flex;align-items:center;padding:0 12px}
+.srch b{color:#ecebe5;font-weight:400}
+.chips{display:flex;gap:6px}
+.chip{min-width:34px;height:34px;border-radius:9px;border:1px solid #2c2c28;background:#1b1b19;color:#77746b;font:600 13px Consolas,monospace;display:flex;align-items:center;justify-content:center;padding:0 8px}
+.chip.on{background:#262622;color:#ecebe5;border-color:#77746b}
+.chip.on.lw{color:#e8b44a;border-color:#6b5420}.chip.on.le{color:#e5534b;border-color:#6b2a26}.chip.on.li{color:#4cc38a;border-color:#245c42}
+.tagsel{height:38px;border:1px solid #2c2c28;border-radius:10px;background:#131312;font-size:13px;display:flex;align-items:center;gap:8px;padding:0 10px;color:#aeaba1;white-space:nowrap}
+.tagsel .t{background:#262622;border:1px solid #2c2c28;border-radius:7px;padding:2px 8px;color:#ecebe5}
+.btn.sm{padding:8px 14px;font-size:14px}
+.logbox{flex:1;min-height:0;margin-top:12px;background:#131312;border:1px solid #2c2c28;border-radius:12px;padding:8px 0;overflow:hidden;font:12.5px/21px Consolas,"Courier New",monospace}
+.lg{display:grid;grid-template-columns:92px 52px 22px 170px 1fr;gap:8px;padding:0 12px;white-space:nowrap}
+.lg span{overflow:hidden;text-overflow:ellipsis}
+.lg .tm{color:#77746b}.lg .pd{color:#77746b;text-align:right}
+.lv{font-weight:700;text-align:center}
+.V .lv{color:#77746b}.D .lv{color:#aeaba1}.I .lv{color:#4cc38a}.W .lv{color:#e8b44a}.E .lv{color:#e5534b}
+.lg .tg{color:#aeaba1}.E .ms{color:#f0a19c}.W .ms{color:#ecd59a}
+.lg mark{background:#5a3a1a;color:#ffd2ad;border-radius:3px;padding:0 2px}
+.live{font-size:13px;color:#aeaba1;display:flex;align-items:center}
+.live .dot.g{background:#4cc38a}
+.rec{display:flex;align-items:center;gap:16px}
+.sw{width:46px;height:26px;border-radius:13px;background:#ff7a1a;position:relative;flex:none}
+.sw::after{content:"";position:absolute;right:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#131312}
+.bar{height:6px;border-radius:3px;background:#2c2c28;position:relative;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:#ff7a1a}
+.recdot{width:10px;height:10px;border-radius:50%;background:#e5534b;display:inline-block;margin-right:8px}
+.side h4{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#aeaba1;font-weight:400;margin:18px 0 8px}
+.ck{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:14px}
+.ck .bx{width:18px;height:18px;border-radius:5px;border:2px solid #77746b;flex:none}
+.ck.on .bx{background:#ff7a1a;border-color:#ff7a1a}
+.ck .n{margin-left:auto;color:#77746b;font:12px Consolas,monospace}
+.ck .lv{width:16px}
+.opt{border:1px solid #2c2c28;border-radius:12px;padding:12px 14px;margin-top:10px;display:flex;gap:12px}
+.opt.sel{border-color:#ff7a1a;background:#201a14}
+.opt .ot{font-weight:600;font-size:15px}.opt .od{font-size:12.5px;color:#aeaba1;margin-top:4px;line-height:1.45}
+.warn{margin-top:8px;border:1px solid #6b5420;background:#221c10;color:#ecd59a;border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.4}
+.seg{display:flex;border:1px solid #2c2c28;border-radius:10px;overflow:hidden;margin-top:8px}
+.seg span{flex:1;text-align:center;padding:9px 6px;font-size:13px;color:#aeaba1}
+.seg span.on{background:#262622;color:#ecebe5}
+.fn{font:12px Consolas,monospace;color:#77746b;margin-top:12px}
+.dlg.wide{width:520px}
+#savedlg{display:none}
+body.save #savedlg{display:flex}
+
+.tagbtn{height:38px;border:1px solid #2c2c28;border-radius:10px;background:#131312;font-size:14px;display:flex;align-items:center;gap:8px;padding:0 12px;color:#ecebe5;white-space:nowrap;position:relative}
+.tagbtn .c{background:#ff7a1a;color:#131312;border-radius:8px;font-size:11px;font-weight:700;padding:1px 7px}
+.tagdd{display:none;position:absolute;right:0;top:44px;width:300px;background:#1b1b19;border:1px solid #3a3a35;border-radius:14px;padding:12px 14px;box-shadow:0 12px 30px rgba(0,0,0,.55);z-index:5;white-space:normal}
+body.tags .tagdd{display:block}
+.tagdd .ck{font-size:14px}
+.tagdd .dsr{height:34px;border:1px solid #2c2c28;border-radius:9px;background:#131312;color:#77746b;font-size:13px;display:flex;align-items:center;padding:0 10px;margin-bottom:6px}
+.tagdd .ft{display:flex;justify-content:space-between;margin-top:8px;font-size:13px;color:#ff7a1a}
+.tagbtn .c{display:none}body.tags .tagbtn .c{display:inline}</style></head><body><div class="app"><main class="main"><section class="card lcard" style="flex:1">
+<div class="row"><div style="display:flex;align-items:center;gap:16px"><div class="cap">Logcat</div><div class="live"><span class="dot g"></span>Live &middot; 1,284 lines shown of 9,870</div></div>
+<div style="display:flex;gap:8px"><span class="btn sm">Pause</span><span class="btn sm">Clear</span><span class="btn sm acc">Save&hellip;</span></div></div>
+<div class="tb"><div class="srch">&#8981;&nbsp; Search text, tag or PID</div>
+<div class="chips"><span class="chip">V</span><span class="chip on">D</span><span class="chip on li">I</span><span class="chip on lw">W</span><span class="chip on le">E</span></div>
+<div class="tagbtn">Tags <span class="c">2</span> &#9662;<div class="tagdd"><div class="dsr">&#8981;&nbsp; Find a tag</div><div class="ck"><span class="bx"></span>ActivityManager<span class="n">312</span></div><div class="ck on"><span class="bx"></span>CarPropertyService<span class="n">204</span></div><div class="ck on"><span class="bx"></span>DevTool<span class="n">161</span></div><div class="ck"><span class="bx"></span>AudioFlinger<span class="n">97</span></div><div class="ck"><span class="bx"></span>GMW-SysCmdRund<span class="n">88</span></div><div class="ck"><span class="bx"></span>HudCluster<span class="n">64</span></div><div class="ck"><span class="bx"></span>CatfishBattery<span class="n">51</span></div><div class="ck"><span class="bx"></span>WifiStateMachine<span class="n">40</span></div><div class="ft"><span>Clear tags</span><span>Most lines first</span></div></div></div></div>
+<div class="logbox"><div class="lg I"><span class="tm">10:42:07.118</span><span class="pd">1203</span><span class="lv">I</span><span class="tg">ActivityManager</span><span class="ms">Start proc 21610:com.catfish.battery/u11a155 for service</span></div><div class="lg D"><span class="tm">10:42:07.204</span><span class="pd">21610</span><span class="lv">D</span><span class="tg">CatfishBattery</span><span class="ms">APVP stream connected, 42 signals</span></div><div class="lg W"><span class="tm">10:42:07.391</span><span class="pd">918</span><span class="lv">W</span><span class="tg">CarPropertyService</span><span class="ms">getProperty 0x11600309 slow: 412 ms</span></div><div class="lg I"><span class="tm">10:42:07.502</span><span class="pd">2541</span><span class="lv">I</span><span class="tg">DevTool</span><span class="ms">Tasks page: sampler started</span></div><div class="lg V"><span class="tm">10:42:07.884</span><span class="pd">1203</span><span class="lv">V</span><span class="tg">ActivityTaskManager</span><span class="ms">Displayed com.ex5.devtool/.MainActivity: +612ms</span></div><div class="lg E"><span class="tm">10:42:08.016</span><span class="pd">733</span><span class="lv">E</span><span class="tg">AudioFlinger</span><span class="ms">write blocked for 86 msecs, 2 delayed writes</span></div><div class="lg I"><span class="tm">10:42:08.233</span><span class="pd">819</span><span class="lv">I</span><span class="tg">GMW-SysCmdRund</span><span class="ms">System command{0} execute result: 0</span></div><div class="lg D"><span class="tm">10:42:08.519</span><span class="pd">1450</span><span class="lv">D</span><span class="tg">WifiStateMachine</span><span class="ms">RSSI changed: -68 dBm</span></div><div class="lg I"><span class="tm">10:42:08.774</span><span class="pd">3021</span><span class="lv">I</span><span class="tg">HudCluster</span><span class="ms">Frame posted to cluster display 2</span></div><div class="lg W"><span class="tm">10:42:09.002</span><span class="pd">918</span><span class="lv">W</span><span class="tg">CarPropertyService</span><span class="ms">Area 0 of 0x11400400 not available</span></div><div class="lg D"><span class="tm">10:42:09.311</span><span class="pd">2541</span><span class="lv">D</span><span class="tg">DevTool</span><span class="ms">Remote: code renewed</span></div><div class="lg I"><span class="tm">10:42:09.640</span><span class="pd">1203</span><span class="lv">I</span><span class="tg">ActivityManager</span><span class="ms">Killing 18833:com.android.car.messenger/u0a123 (adj 905): empty</span></div><div class="lg E"><span class="tm">10:42:09.918</span><span class="pd">2207</span><span class="lv">E</span><span class="tg">MapsRenderer</span><span class="ms">GL error 0x505 in drawFrame</span></div><div class="lg I"><span class="tm">10:42:10.155</span><span class="pd">733</span><span class="lv">I</span><span class="tg">AudioFlinger</span><span class="ms">Output stream started, rate 48000</span></div><div class="lg V"><span class="tm">10:42:10.402</span><span class="pd">1450</span><span class="lv">V</span><span class="tg">WifiScanner</span><span class="ms">scan results: 14 networks</span></div><div class="lg I"><span class="tm">10:42:10.689</span><span class="pd">21610</span><span class="lv">I</span><span class="tg">CatfishBattery</span><span class="ms">SoC 78.4 %, pack 61.2 kWh</span></div><div class="lg I"><span class="tm">10:42:10.977</span><span class="pd">819</span><span class="lv">I</span><span class="tg">GMW-SysCmdRund</span><span class="ms">recv data len[356]</span></div><div class="lg W"><span class="tm">10:42:11.236</span><span class="pd">3021</span><span class="lv">W</span><span class="tg">HudCluster</span><span class="ms">Late frame: 41 ms</span></div><div class="lg I"><span class="tm">10:42:11.510</span><span class="pd">2541</span><span class="lv">I</span><span class="tg">DevTool</span><span class="ms">Remote on</span></div><div class="lg D"><span class="tm">10:42:11.802</span><span class="pd">1203</span><span class="lv">D</span><span class="tg">PackageManager</span><span class="ms">Verification timed out for vmdl1873.tmp</span></div><div class="lg I"><span class="tm">10:42:12.044</span><span class="pd">918</span><span class="lv">I</span><span class="tg">CarPropertyService</span><span class="ms">Subscribed 0x11400400 rate 10 Hz</span></div><div class="lg W"><span class="tm">10:42:12.390</span><span class="pd">2207</span><span class="lv">W</span><span class="tg">MapsRenderer</span><span class="ms">Tile cache 92 % full</span></div><div class="lg D"><span class="tm">10:42:12.611</span><span class="pd">733</span><span class="lv">D</span><span class="tg">AudioPolicy</span><span class="ms">setVolume stream 3 index 9</span></div><div class="lg D"><span class="tm">10:42:12.903</span><span class="pd">2541</span><span class="lv">D</span><span class="tg">DevTool</span><span class="ms">System page: frame 30 fps</span></div><div class="lg I"><span class="tm">10:42:13.120</span><span class="pd">1203</span><span class="lv">I</span><span class="tg">ActivityManager</span><span class="ms">Process com.yt.music (pid 9934) has died</span></div></div></section>
+<section class="card rec" style="padding:16px 20px"><div class="sw"></div><div style="flex:1;min-width:0">
+<div class="row"><div style="font-size:15px;font-weight:600"><span class="recdot"></span>Recording in the background</div><div class="muted" style="font-size:13px">since 10:31 &middot; 18.4 MB of 200 MB</div></div>
+<div class="bar" style="margin-top:8px"><i style="width:9%"></i></div>
+<div class="muted" style="font-size:12px;margin-top:6px">Keeps running after you leave this page. Oldest part is dropped at 200 MB. Saved in Files &rsaquo; Logs.</div></div></section></main><aside class="rail"><div class="brand">EX5 Dev Tool</div><div class="nav">ADB</div><div class="nav">System</div><div class="nav">Tasks</div><div class="nav">Signals</div><div class="nav">Files</div><div class="nav on">Log</div><div class="nav">Remote</div><div class="foot"><span class="recdot"></span>Recording log &middot; 18.4 MB<br>Remote off<br>v0.1</div></aside><div class="veil" id="savedlg"><div class="dlg wide"><div style="font-size:19px;font-weight:600">Save log</div>
+<div class="cap" style="margin-top:16px">What to save</div><div class="seg"><span class="on">This view &middot; 1,284 lines</span><span>Whole recording &middot; 18.4 MB</span></div>
+<div class="cap" style="margin-top:16px">Private data</div>
+<div class="opt sel"><div class="rad" style="border-color:#ff7a1a"></div><div><div class="ot">Masked <span class="tag def" style="margin-left:6px">Default</span></div><div class="od">VIN, GPS position, Wi-Fi names and IP addresses are replaced with [VIN] [GPS] [WIFI] [IP]. Safe to send to someone.</div></div></div>
+<div class="opt"><div class="rad"></div><div><div class="ot">Raw</div><div class="od">Keeps every line as the car wrote it.</div><div class="warn">Contains the car's VIN, where it has been and network names. Keep it to yourself; do not post or share.</div></div></div>
+<div class="fn">Saved to Files &rsaquo; Logs &rsaquo; logcat-2026-12-03-1042-masked.txt</div>
+<div style="display:flex;gap:12px;margin-top:18px"><span class="btn" style="flex:1">Cancel</span><span class="btn acc" style="flex:1">Save</span></div></div></div></div><script>var h=location.hash;if(h=="#save")document.body.classList.add("save");if(h=="#tags")document.body.classList.add("tags")</script></body></html>

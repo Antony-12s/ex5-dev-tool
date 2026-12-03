@@ -154,7 +154,7 @@ const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),1800)}
 // car ID boxes
 function ids(el,id){el.innerHTML=id.split('').map(c=>c==='-'?'<span class="dash">–</span>':'<span>'+c+'</span>').join('')}
-ids($('#hid'),'AFPL-6GD2'); ids($('#rid'),'AFPL-6GD2');
+ids($('#hid'),'T7GA-PF4R'); ids($('#rid'),'T7GA-PF4R');
 // viewer open/close
 function showTab(t){$$('#seg button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$$('.tab').forEach(x=>x.classList.toggle('on',x.id==='t-'+t))}
 $$('#seg button').forEach(b=>b.onclick=()=>showTab(b.dataset.t));

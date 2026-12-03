@@ -32,6 +32,21 @@ public final class RemoteHost {
 
     public String address() { return address; }
 
+    /** Lowers the connected PC session at once (never raises). */
+    public void lowerTo(RemoteFilter.Level level) throws java.io.IOException {
+        RemoteGate g = gate;
+        if (g != null) g.lowerTo(level);
+    }
+
+    /** Level the live session runs at, or null without a PC. */
+    public RemoteFilter.Level sessionLevel() { RemoteGate g = gate; return g == null ? null : g.sessionLevel(); }
+
+    /** Bytes of the live session so far: {to the PC, to adbd}. */
+    public long[] traffic() { RemoteGate g = gate; return g == null ? new long[] {0, 0} : g.traffic(); }
+
+    /** Milliseconds the PC gate stays locked after wrong codes, else 0. */
+    public long lockedRemainingMs() { RemoteGate g = gate; return g == null ? 0 : g.lockedRemainingMs(); }
+
     /** The connected PC session, or null. */
     public RemoteGate.Session session() { RemoteGate g = gate; return g == null ? null : g.session(); }
 
@@ -57,7 +72,8 @@ public final class RemoteHost {
     }
 
     /** Blocking: call off the UI thread. Throws if the gate or tailcat cannot start. */
-    public synchronized void start(RemoteCode code, Supplier<RemoteFilter.Permissions> perms) throws Exception {
+    public synchronized void start(RemoteCode code, Supplier<RemoteFilter.Level> levels,
+                                   RemoteGate.Listener listener) throws Exception {
         if (proc != null) return;
         new File(home, "config").mkdirs();
         if (!run("genkey", "--list").contains("ex5")) run("genkey", "--key=ex5");
@@ -67,7 +83,8 @@ public final class RemoteHost {
             Socket s = new Socket();
             s.connect(new InetSocketAddress("127.0.0.1", 5566), 2000);
             return s;
-        }, perms);
+        }, levels);
+        gate.listen(listener);
         this.gate = gate;
         new Thread(() -> gate.serve(srv), "remote-serve").start();
         try {
