@@ -1593,7 +1593,7 @@ public class MainActivity extends Activity {
     private RemoteCode remoteCode;
     private long remoteEnd;
     private boolean remoteNoLimit;
-    private TextView remoteStatus, remoteIdText, remoteCodeText, remoteLeft, remoteMsg, remoteStart, remotePair, remoteCap;
+    private TextView remoteStatus, remoteIdText, remoteCodeText, remoteLeft, remoteMsg, remoteStart, remoteCap;
     private final View[] pathDot = new View[4], pathLink = new View[3];
     private final TextView[] pathLabel = new TextView[4];
     private boolean adbListening;
@@ -1664,20 +1664,19 @@ public class MainActivity extends Activity {
         return line;
     }
 
-    /** Paints the three level rows and the note under them. Cheap enough to run on each tick. */
+    /** Paints the three level rows and the note under them. Greyed out while Remote is on: a change would cut the live session. */
     private void paintLevels() {
         if (levelRows[0] == null) return;
         RemoteFilter.Level cfg = configuredLevel();
+        boolean locked = remoteHost != null;
         for (RemoteFilter.Level l : RemoteFilter.Level.values()) {
             boolean sel = l == cfg;
             levelRows[l.ordinal()].setBackground(rounded(sel ? alpha(ACCENT, 31) : PANEL, sel ? ACCENT : LINE, 14));
+            levelRows[l.ordinal()].setAlpha(locked ? 0.4f : 1f);
             levelRadios[l.ordinal()].setBackground(rounded(sel ? ACCENT : 0x00000000, sel ? ACCENT : INK3, 10));
         }
-        RemoteHost h = remoteHost;
-        RemoteFilter.Level live = h == null ? null : h.sessionLevel();
-        if (live == null) levelNote.setText("Lowering takes effect at once. Raising asks for the PIN and applies to the next connection.");
-        else if (live == cfg) levelNote.setText("Live session: " + live.label);
-        else levelNote.setText("Live session: " + live.label + " \u00b7 " + cfg.label + " from the next connection");
+        levelNote.setText(locked ? "Locked while Remote is on. Stop Remote to change it."
+                : "Set it before Start. It stays fixed for the whole session.");
     }
     private android.content.SharedPreferences remotePerms() {
         return getSharedPreferences("remote", MODE_PRIVATE);
@@ -1690,6 +1689,7 @@ public class MainActivity extends Activity {
 
     /** Lowering needs no PIN; raising asks for it and applies to the next connection. */
     private void chooseLevel(RemoteFilter.Level l) {
+        if (remoteHost != null) { remoteSink.accept("Stop Remote to change permissions"); return; }
         RemoteFilter.Level cfg = configuredLevel();
         if (l == cfg) return;
         if (l.ordinal() < cfg.ordinal()) applyLevel(l);
@@ -1698,20 +1698,6 @@ public class MainActivity extends Activity {
 
     private void applyLevel(RemoteFilter.Level l) {
         remotePerms().edit().putInt("level", l.ordinal()).apply();
-        RemoteHost h = remoteHost;
-        RemoteFilter.Level live = h == null ? null : h.sessionLevel();
-        if (live != null && l.ordinal() < live.ordinal()) {
-            new Thread(() -> {
-                String err = null;
-                try { h.lowerTo(l); } catch (Exception e) { err = e.getMessage(); }
-                String fe = err;
-                runOnUiThread(() -> {
-                    addHistory("Remote level lowered to " + l.label + (fe == null ? "" : " \u00b7 " + fe));
-                    showBanner("Now " + l.label + " \u00b7 applied to this session", 3500);
-                    paintRemote();
-                });
-            }).start();
-        }
         paintLevels();
     }
 
@@ -1935,19 +1921,8 @@ public class MainActivity extends Activity {
         c.addView(buildRemotePath());
         LinearLayout buttons = row();
         remoteStart = button("Start", true);
-        remoteStart.setOnClickListener(v -> {
-            if (remoteHost == null) { requirePin(this::startRemote, remoteSink); return; }
-            RemoteGate.Session live = remoteHost.session();
-            if (live == null) stopRemote(true);
-            else confirm("Stop Remote?", (live.name == null ? "The PC" : live.name) + " will be disconnected right away.", () -> stopRemote(true));
-        });
-        buttons.addView(remoteStart, new LinearLayout.LayoutParams(0, -2, 1f));
-        remotePair = button("Pair PC", false);
-        remotePair.setOnClickListener(v -> {
-            if (remoteHost == null) { remoteMsg.setText("Start remote access first"); return; }
-            requirePin(this::showPairQr, remoteSink);
-        });
-        buttons.addView(remotePair, withMarginLeft(0, -2, 1f, 12));
+        remoteStart.setOnClickListener(v -> onRemoteButton());
+        buttons.addView(remoteStart, new LinearLayout.LayoutParams(-1, -2));
         c.addView(buttons);
         cols.addView(c, new LinearLayout.LayoutParams(0, -1, 1.2f));
 
@@ -1992,9 +1967,9 @@ public class MainActivity extends Activity {
         final android.widget.SeekBar bar = new android.widget.SeekBar(this);
         bar.setMax(steps - 1);
         GradientDrawable track = rounded(LINE, LINE, 5);
-        track.setSize(-1, dp(6));
+        track.setSize(-1, dp(4));
         GradientDrawable fill = rounded(ACCENT, ACCENT, 5);
-        fill.setSize(-1, dp(6));
+        fill.setSize(-1, dp(4));
         android.graphics.drawable.LayerDrawable layers = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
                 track, new android.graphics.drawable.ClipDrawable(fill, Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL)});
         layers.setId(0, android.R.id.background);
@@ -2004,12 +1979,12 @@ public class MainActivity extends Activity {
         thumb.setShape(GradientDrawable.OVAL);
         thumb.setColor(ACCENT);
         thumb.setStroke(dp(2), BG);
-        thumb.setSize(dp(22), dp(22));
+        thumb.setSize(dp(16), dp(16));
         bar.setThumb(thumb);
         bar.setThumbOffset(0);   // thumb centre on the track end, so the end stops line up with the end labels
         bar.setSplitTrack(false);
-        bar.setPadding(0, dp(4), 0, dp(4));
-        box.addView(bar, new LinearLayout.LayoutParams(-1, dp(30)));
+        bar.setPadding(0, dp(3), 0, dp(3));
+        box.addView(bar, new LinearLayout.LayoutParams(-1, dp(22)));
         final TextView[] ticks = new TextView[steps];
         LinearLayout labels = row();
         for (int k = 0; k < steps; k++) {
@@ -2090,6 +2065,14 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    /** One button, three commands: Start turns Remote on, Pair PC shows the address QR until a PC is in, Stop ends the session. */
+    private void onRemoteButton() {
+        if (remoteHost == null) { requirePin(this::startRemote, remoteSink); return; }
+        RemoteGate.Session live = remoteHost.session();
+        if (live == null) requirePin(this::showPairQr, remoteSink);
+        else confirm("Stop Remote?", (live.name == null ? "The PC" : live.name) + " will be disconnected right away.", () -> stopRemote(true));
+    }
+
     private void stopRemote(boolean log) {
         RemoteHost h = remoteHost;
         if (h == null) return;
@@ -2114,7 +2097,6 @@ public class MainActivity extends Activity {
             remoteLeft.setText("");
             remoteRing.setCode(0);
             remoteStart.setText("Start");
-            remotePair.setAlpha(0.4f);   // nothing to pair with while Remote is off
             paintRemotePath(false, false);
             paintBanner(false, 0, now);
             paintSummary(null, null);
@@ -2148,8 +2130,7 @@ public class MainActivity extends Activity {
         }
         remoteDot.setBackground(rounded(connected ? OK : lockLeft > 0 || adbOff ? BAD : ACCENT, connected ? OK : lockLeft > 0 || adbOff ? BAD : ACCENT, 5));
         remoteDot.setVisibility(View.VISIBLE);
-        remoteStart.setText("Stop");
-        remotePair.setAlpha(1f);
+        remoteStart.setText(connected ? "Stop" : "Pair PC");
         paintRemotePath(connected, true);
         paintBanner(connected && !remoteNoLimit && left <= 5 * 60_000L, left, now);
         paintSummary(h, session);
@@ -2215,6 +2196,9 @@ public class MainActivity extends Activity {
         TextView close = button("Close", true);
         close.setOnClickListener(v -> dismissPair());
         box.addView(close);
+        TextView stop = button("Stop Remote", false);
+        stop.setOnClickListener(v -> stopRemote(true));
+        box.addView(stop);
         dialog.setOnDismissListener(d -> { image.setImageDrawable(null); ticker.removeCallbacks(pairClose); });
         pairDialog = dialog;
         showDialog(dialog, box, 520);
