@@ -83,8 +83,8 @@ html,body{width:1280px;height:800px;overflow:hidden;background:#131312;color:#ec
  <div class="mono muted" style="text-align:center;font-size:20px;margin-top:16px">ID ABCD-2345</div>
  <div class="muted" style="text-align:center;font-size:12px;margin-top:6px" id="note"></div>
  <div class="path"><div class="node" id="n1"><div class="pt"></div><div class="nm">Car ADB</div><div class="st" id="s1"></div></div><div class="node" id="n2"><div class="pt"></div><div class="nm">Code gate</div><div class="st" id="s2"></div></div><div class="node" id="n3"><div class="pt"></div><div class="nm">Tunnel</div><div class="st" id="s3"></div></div><div class="node" id="n4"><div class="pt"></div><div class="nm">PC</div><div class="st" id="s4"></div></div></div>
- <div class="sum"><div><div class="k">Status</div><div class="v" id="vst"></div></div><div><div class="k">PC</div><div class="v" id="vpc"></div></div>
- <div><div class="k">This session</div><div class="v">Read only</div></div><div><div class="k">Ends in</div><div class="v" id="vend"></div></div></div>
+ <div class="sum"><div><div class="k">This session</div><div class="v">Read only</div></div><div><div class="k">Connected since</div><div class="v" id="vsince"></div></div>
+ <div><div class="k">Data</div><div class="v" id="vdata"></div></div><div><div class="k">Requests</div><div class="v" id="vreq"></div></div></div>
  <div style="margin-top:auto;display:flex;gap:12px"><span class="btn acc" style="flex:1">Stop</span><span class="btn" style="flex:1">Pair PC</span></div></section><section class="card"><div class="cap">Session permissions</div><div class="lvl"><div class="rad"></div><div><div class="ln">Test connection<span class="tag def">Default</span></div><div class="ld">Checks that the link to the car works. Nothing else runs: every other request gets <b>Permission denied</b> and the connection stays up.</div></div></div><div class="lvl sel"><div class="rad"></div><div><div class="ln">Read only<span class="tag pin">PIN</span></div><div class="ld">Pull files, list folders, screenshot, logcat, system info.<br><span class='no'>Cannot</span> push, delete, install, or open a free shell.</div></div></div><div class="lvl"><div class="rad"></div><div><div class="ln">Allow all<span class="tag pin">PIN</span></div><div class="ld">Terminal, screen mirror, files and APK install: everything a shell on the car can do.</div></div></div>
  <div class="sl"><div class="row"><div style="font-size:15px;font-weight:600">Session limit</div><div style="font-size:15px;font-weight:600;color:#ff7a1a">1 h</div></div>
  <div class="track"><div class="fill" style="width:50%"></div><div class="knob" style="left:50%"></div></div>
@@ -113,14 +113,19 @@ function view(){
   tw.className='txt'+(w?'':' hide'); tc.className='txt'+(w?' hide':'');
   $('hdot').style.background=c?'#4cc38a':'#ff7a1a';
   $('htxt').textContent=c?'Connected \u00b7 Office-PC':(e?'Session ended':'On \u00b7 1 h');
-  if(w){setNodes(['','','','wait'],['on','waiting for code','open','not connected']);$('vst').textContent='Waiting for PC';$('vst').className='v';$('vpc').textContent='\u2014';$('vend').textContent='1 h';$('note').textContent='A new code appears after expiry or first use';colT=ORANGE.slice()}
-  if(c){setNodes(['grn','grn','grn','grn'],['on','passed','open','Office-PC']);$('vst').textContent='Connected';$('vst').className='v ok';$('vpc').textContent='Office-PC';$('note').textContent='Session ends after the limit or when you press Stop';colT=GREEN.slice();$('big').textContent='Connected';$('big').style.color='#4cc38a';$('pcn').textContent='Office-PC'}
-  if(e){setNodes(['','','','wait'],['on','waiting for code','open','not connected']);$('vst').textContent='Ended';$('vst').className='v';$('vpc').textContent='\u2014';$('vend').textContent='\u2014';$('note').textContent='Start a new session to get a new code';colT=GREEN.slice();$('big').textContent='Ended';$('big').style.color='#aeaba1';$('pcn').textContent='Session'; $('sleft').textContent='Time is up';$('sleft').className='muted'}
+  if(w){setNodes(['','','','wait'],['on','waiting for code','open','not connected']);$('vsince').textContent='\u2014';$('vdata').textContent='\u2014';$('vreq').innerHTML='\u2014';$('note').textContent='A new code appears after expiry or first use';colT=ORANGE.slice()}
+  if(c){setNodes(['grn','grn','grn','grn'],['on','passed','open','Office-PC']);stats();$('note').textContent='Session ends after the limit or when you press Stop';colT=GREEN.slice();$('big').textContent='Connected';$('big').style.color='#4cc38a';$('pcn').textContent='Office-PC'}
+  if(e){setNodes(['','','','wait'],['on','waiting for code','open','not connected']);stats();$('note').textContent='Start a new session to get a new code';colT=GREEN.slice();$('big').textContent='Ended';$('big').style.color='#aeaba1';$('pcn').textContent='Session'; $('sleft').textContent='Time is up';$('sleft').className='muted'}
 }
-function connect(){ if(state==='conn')return; state='conn'; sess=LIMIT; connAt=performance.now(); view(); var p=$('pulse'); p.classList.remove('go'); void p.offsetWidth; if(!reduce)p.classList.add('go'); }
+var down=0,up=0,okN=0,denN=0,since='',reqT=0;
+function mb(x){return x<1?Math.round(x*1000)+' KB':(x<10?x.toFixed(1):Math.round(x))+' MB'}
+function stats(){$('vsince').textContent=since;$('vdata').textContent='\u2193 '+mb(down)+'  \u2191 '+mb(up);
+  $('vreq').innerHTML=okN+' ok'+(denN?' \u00b7 <span class="late">'+denN+' denied</span>':' \u00b7 0 denied')}
+function connect(){ if(state==='conn')return; state='conn'; sess=LIMIT; connAt=performance.now();
+  var d=new Date(); since=(d.getHours()<10?'0':'')+d.getHours()+':'+(d.getMinutes()<10?'0':'')+d.getMinutes(); down=0;up=0;okN=1;denN=0;reqT=0; view(); var p=$('pulse'); p.classList.remove('go'); void p.offsetWidth; if(!reduce)p.classList.add('go'); }
 function leave(){ if(state==='wait')return; state='wait'; codeLeft=45; view(); }
 function end(){ state='end'; sess=0; endAt=performance.now(); view(); }
-function sessText(){var late=sess<=5; $('sleft').textContent=fmt(sess)+' left'+(late?' \u00b7 ending soon':''); $('sleft').className='muted'+(late?' late':''); $('vend').textContent=fmt(sess)}
+function sessText(){var late=sess<=5; $('sleft').textContent=fmt(sess)+' left'+(late?' \u00b7 ending soon':''); $('sleft').className='muted'+(late?' late':''); }
 var last=performance.now();
 function frame(t){
   var dt=Math.min((t-last)/1000,0.1); last=t;
@@ -128,7 +133,8 @@ function frame(t){
     var n=Math.floor(Math.abs(Math.sin(Math.floor(codeLeft)*12.9898)*43758.5453)*900000)%900000+100000; $('code').textContent=String(n).slice(0,3)+' '+String(n).slice(3);
     if(auto&&!hash&&t-endAt>3200&&t-connAt>0&&!window.__w){window.__w=t}
     if(auto&&!hash&&window.__w&&t-window.__w>3200){window.__w=0;connect()} }
-  if(state==='conn'){ sess-=dt*speed; target=Math.max(sess,0)/LIMIT; if(sess<=0){end()} else sessText(); }
+  if(state==='conn'){ sess-=dt*speed; target=Math.max(sess,0)/LIMIT; var vm=dt*speed; down+=vm*0.9; up+=vm*0.04; reqT+=vm;
+    while(reqT>1.5){reqT-=1.5; okN++; if(okN%9===0)denN++;} if(sess<=0){end()} else {sessText(); stats();} }
   if(state==='end'){ target=0; if(auto&&!hash&&t-endAt>2600){state='wait';codeLeft=45;view();window.__w=t} }
   var k=reduce?1:1-Math.exp(-dt/0.16), kc=reduce?1:1-Math.exp(-dt/0.22);
   frac+=(target-frac)*k; for(var i=0;i<3;i++)col[i]+=(colT[i]-col[i])*kc;
@@ -145,7 +151,7 @@ $('bLate').onclick=function(){connect(); sess=5.2};
 Array.prototype.forEach.call(document.querySelectorAll('[data-sp]'),function(b){b.onclick=function(){speed=+b.getAttribute('data-sp');Array.prototype.forEach.call(document.querySelectorAll('[data-sp]'),function(x){x.className='db'});b.className='db on'}});
 $('bAuto').onclick=function(){auto=!auto;this.className='db'+(auto?' on':'');this.textContent='Auto loop: '+(auto?'on':'off');window.__w=0;if(auto&&state==='wait')window.__w=performance.now()};
 // start state (hash is for screenshots)
-view(); if(hash==='conn'){state='conn';sess=41;view();frac=target=41/LIMIT;col=GREEN.slice()} else if(hash==='late'){state='conn';sess=4;view();frac=target=4/LIMIT;col=GREEN.slice()} else if(hash==='end'){end();frac=target=0} else {window.__w=performance.now()}
+view(); if(hash==='conn'){since='14:02';down=17.1;up=0.8;okN=13;denN=1;state='conn';sess=41;view();frac=target=41/LIMIT;col=GREEN.slice()} else if(hash==='late'){since='14:02';down=50.4;up=2.2;okN=37;denN=4;state='conn';sess=4;view();frac=target=4/LIMIT;col=GREEN.slice()} else if(hash==='end'){end();frac=target=0} else {window.__w=performance.now()}
 if(hash==='conn'||hash==='late'){speed=0}
 requestAnimationFrame(frame);
 })();
