@@ -22,8 +22,8 @@ var adbBin = func() (string, bool) {
 // car asleep, network gone), so the bridge would wait forever. A dialer that can ping the car is
 // asked every pingEvery; pingMisses unanswered pings in a row end the session.
 var (
-	pingEvery   = 10 * time.Second
-	pingTimeout = 8 * time.Second
+	pingEvery   = 5 * time.Second
+	pingTimeout = 4 * time.Second
 )
 
 const pingMisses = 2
