@@ -3025,6 +3025,9 @@ public class MainActivity extends Activity {
     private boolean tasksVisible;
     private long taskReportMs;
     private TextView[] taskPills;
+    private TextView[] taskHeads;                                  // Name, Status, CPU, Memory, Storage, action
+    private TaskStats.SortBy taskSort;                             // column the owner last sorted by; null = busiest first at the start
+    private Map<String, Integer> taskRank = new HashMap<>();       // package -> position, frozen so a refresh never moves a row
     private TextView taskCpuTotal, taskMemTotal, taskStoreTotal, taskMessage;
     private final List<Object> taskItems = new ArrayList<>();   // String = section title, Row = table row
     private BaseAdapter taskAdapter;
@@ -3108,6 +3111,14 @@ public class MainActivity extends Activity {
                 taskCell("CPU", 13, MUTED, false, Gravity.END), taskCell("Memory", 13, MUTED, false, Gravity.END),
                 taskCell("Storage", 13, MUTED, false, Gravity.END), taskCell("", 13, MUTED, false, Gravity.END)};
         for (int i = 2; i < 5; i++) heads[i].setPadding(0, 0, dp(10), 0);
+        taskHeads = heads;
+        TaskStats.SortBy[] sortOf = {TaskStats.SortBy.NAME, null, TaskStats.SortBy.CPU, TaskStats.SortBy.MEMORY, TaskStats.SortBy.STORAGE, null};
+        for (int i = 0; i < heads.length; i++) {
+            if (sortOf[i] == null) continue;
+            final TaskStats.SortBy by = sortOf[i];
+            heads[i].setMinHeight(dp(40));
+            heads[i].setOnClickListener(v -> sortTasksBy(by));
+        }
         LinearLayout lh = taskGrid(heads);
         lh.setPadding(dp(18), dp(4), dp(18), dp(10));
         wt.addView(lh, new LinearLayout.LayoutParams(-1, -2));
@@ -3519,7 +3530,12 @@ public class MainActivity extends Activity {
             taskAdapter.notifyDataSetChanged();
             return;
         }
-        TaskStats.Table t = TaskStats.build(taskCur, taskPcts, taskNames, this::appInfo, taskDu, taskFilter, getPackageName());
+        // rows keep their place while the numbers update: the first order is frozen and new apps join at the end
+        TaskStats.Table t = TaskStats.build(taskCur, taskPcts, taskNames, this::appInfo, taskDu, taskFilter, getPackageName(),
+                taskRank.isEmpty() ? TaskStats.DEFAULT_ORDER : TaskStats.byRank(taskRank));
+        if (taskRank.isEmpty()) taskRank = TaskStats.rerank(taskRank, t);
+        else TaskStats.extendRank(taskRank, t);
+        paintTaskHeads();
         taskCpuKnown = t.cpuKnown;
         taskCpuTotal.setText(t.cpuKnown ? String.format(Locale.US, "%.0f %%", t.cpu) : "…");
         ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
@@ -3536,6 +3552,28 @@ public class MainActivity extends Activity {
         }
         statusSay(taskDu == null ? "Measuring app data sizes…" : "", MUTED);
         taskAdapter.notifyDataSetChanged();
+    }
+
+    /** A click on a header sorts once, now: names A to Z, numbers biggest first. The order then stays until the next click. */
+    private void sortTasksBy(TaskStats.SortBy by) {
+        if (taskCur == null) return;
+        taskSort = by;
+        TaskStats.Table t = TaskStats.build(taskCur, taskPcts, taskNames, this::appInfo, taskDu, taskFilter, getPackageName(),
+                TaskStats.byColumn(by));
+        taskRank = TaskStats.rerank(taskRank, t);
+        paintTasks();
+    }
+
+    private void paintTaskHeads() {
+        if (taskHeads == null) return;
+        String[] base = {"Name", "Status", "CPU", "Memory", "Storage", ""};
+        TaskStats.SortBy[] sortOf = {TaskStats.SortBy.NAME, null, TaskStats.SortBy.CPU, TaskStats.SortBy.MEMORY, TaskStats.SortBy.STORAGE, null};
+        for (int i = 0; i < taskHeads.length; i++) {
+            boolean on = sortOf[i] != null && sortOf[i] == taskSort;
+            String arrow = on ? (sortOf[i] == TaskStats.SortBy.NAME ? " \u25b2" : " \u25bc") : "";
+            taskHeads[i].setText(base[i] + arrow);
+            taskHeads[i].setTextColor(on ? TEXT : MUTED);
+        }
     }
 
     private void addTaskRows(List<TaskStats.Row> rows) {

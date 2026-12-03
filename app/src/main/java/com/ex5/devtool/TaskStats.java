@@ -311,6 +311,57 @@ public final class TaskStats {
      */
     public static Table build(Sample cur, Map<Integer, Float> pcts, Names names, Apps apps,
                               Map<String, Long> du, Filter filter, String selfPkg) {
+        return build(cur, pcts, names, apps, du, filter, selfPkg, DEFAULT_ORDER);
+    }
+
+    /** Busiest first: CPU, then memory, then name. */
+    static final java.util.Comparator<Row> DEFAULT_ORDER = (a, b) -> a.cpu != b.cpu ? Float.compare(b.cpu, a.cpu)
+            : a.mem != b.mem ? Long.compare(b.mem, a.mem) : a.label.compareToIgnoreCase(b.label);
+
+    /** Column a header can sort by. */
+    public enum SortBy { NAME, CPU, MEMORY, STORAGE }
+
+    /** One header's order: names A to Z, the numbers biggest first (rows without a value last). Ties by name. */
+    public static java.util.Comparator<Row> byColumn(SortBy by) {
+        java.util.Comparator<Row> name = (a, b) -> a.label.compareToIgnoreCase(b.label);
+        switch (by) {
+            case CPU:     return (a, b) -> a.cpu != b.cpu ? Float.compare(b.cpu, a.cpu) : name.compare(a, b);
+            case MEMORY:  return (a, b) -> a.mem != b.mem ? Long.compare(b.mem, a.mem) : name.compare(a, b);
+            case STORAGE: return (a, b) -> a.storage != b.storage ? Long.compare(b.storage, a.storage) : name.compare(a, b);
+            default:      return name;
+        }
+    }
+
+    /** Keeps rows where they are: by the frozen rank of the package; a package without a rank goes last, by name. */
+    public static java.util.Comparator<Row> byRank(Map<String, Integer> rank) {
+        return (a, b) -> {
+            int ra = rank.getOrDefault(a.pkg, Integer.MAX_VALUE), rb = rank.getOrDefault(b.pkg, Integer.MAX_VALUE);
+            return ra != rb ? Integer.compare(ra, rb) : a.label.compareToIgnoreCase(b.label);
+        };
+    }
+
+    /** New ranks from a table already sorted the way the owner asked; packages not in it keep their old order after it. */
+    public static Map<String, Integer> rerank(Map<String, Integer> old, Table t) {
+        Map<String, Integer> m = new HashMap<>();
+        int i = 0;
+        for (Row r : t.apps) m.put(r.pkg, i++);
+        for (Row r : t.system) m.put(r.pkg, i++);
+        List<Map.Entry<String, Integer>> rest = new ArrayList<>();
+        for (Map.Entry<String, Integer> e : old.entrySet()) if (!m.containsKey(e.getKey())) rest.add(e);
+        Collections.sort(rest, (x, y) -> Integer.compare(x.getValue(), y.getValue()));
+        for (Map.Entry<String, Integer> e : rest) m.put(e.getKey(), i++);
+        return m;
+    }
+
+    /** Gives a rank to every package of the table that has none yet, at the end, so a new app never moves the others. */
+    public static void extendRank(Map<String, Integer> rank, Table t) {
+        int next = rank.size();
+        for (Row r : t.apps) if (!rank.containsKey(r.pkg)) rank.put(r.pkg, next++);
+        for (Row r : t.system) if (!rank.containsKey(r.pkg)) rank.put(r.pkg, next++);
+    }
+
+    public static Table build(Sample cur, Map<Integer, Float> pcts, Names names, Apps apps,
+                              Map<String, Long> du, Filter filter, String selfPkg, java.util.Comparator<Row> order) {
         Table table = new Table();
         if (cur == null) return table;
         table.cpuKnown = pcts != null && !pcts.isEmpty();
@@ -372,8 +423,6 @@ public final class TaskStats {
             if (!system && top.storage > 0) table.storage += top.storage;
             (system ? table.system : table.apps).add(top);
         }
-        java.util.Comparator<Row> order = (a, b) -> a.cpu != b.cpu ? Float.compare(b.cpu, a.cpu)
-                : a.mem != b.mem ? Long.compare(b.mem, a.mem) : a.label.compareToIgnoreCase(b.label);
         Collections.sort(table.apps, order);
         Collections.sort(table.system, order);
         return table;
