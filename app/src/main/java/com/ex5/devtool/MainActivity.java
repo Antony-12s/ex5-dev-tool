@@ -3533,7 +3533,8 @@ public class MainActivity extends Activity {
         // rows keep their place while the numbers update: the first order is frozen and new apps join at the end
         TaskStats.Table t = TaskStats.build(taskCur, taskPcts, taskNames, this::appInfo, taskDu, taskFilter, getPackageName(),
                 taskRank.isEmpty() ? TaskStats.DEFAULT_ORDER : TaskStats.byRank(taskRank));
-        if (taskRank.isEmpty()) taskRank = TaskStats.rerank(taskRank, t);
+        // freeze only once CPU is known (second sample), so the first frozen order really is busiest first
+        if (taskRank.isEmpty()) { if (t.cpuKnown) taskRank = TaskStats.rerank(taskRank, t); }
         else TaskStats.extendRank(taskRank, t);
         paintTaskHeads();
         taskCpuKnown = t.cpuKnown;
