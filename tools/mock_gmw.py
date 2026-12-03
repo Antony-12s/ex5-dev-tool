@@ -23,7 +23,7 @@ def adb(*args):
 # Exact read-only stats scripts the app builds (SysStats.script / TaskStats.script); {D} = the app's files dir.
 # test/SysStatsTest and test/TaskStatsTest fail the build when these drift from the Java builders.
 SYS_SCRIPT = r'''D={D};G=/sys/devices/platform/e5000000.gpu;(while [ $(($(date +%s)-$(cat $D/sys.hb 2>/dev/null||echo 0))) -le 5 ];do { grep '^cpu' /proc/stat;for c in /sys/devices/system/cpu/cpu[0-9]*;do echo "F ${c##*cpu} $(cat $c/cpufreq/scaling_cur_freq) $(cat $c/cpufreq/cpuinfo_max_freq)";done;cat $G/utilisation $G/gpuinfo;echo "GM $(cat /sys/class/devfreq/e5000000.gpu/max_freq)";for z in /sys/class/thermal/thermal_zone*;do echo "T $(cat $z/type) $(cat $z/temp)";done;} >$D/.sys.tmp 2>/dev/null;chmod 666 $D/.sys.tmp;mv $D/.sys.tmp $D/sys.txt;sleep 1;done) </dev/null >/dev/null 2>&1 &'''
-TASKS_SCRIPT = r'''D={D};(du -sk /data/user/*/* >$D/.du.tmp 2>/dev/null;chmod 666 $D/.du.tmp;mv $D/.du.tmp $D/tasks_du.txt) </dev/null >/dev/null 2>&1 &(I=0;echo $$>$D/.tpid;while [ $(($(date +%s)-$(cat $D/tasks.hb 2>/dev/null||echo 0))) -le 5 ]&&[ "$(cat $D/.tpid)" = $$ ];do head -1 /proc/stat>$D/.t$$;grep -H . /acct/uid_*/cpuacct.stat>>$D/.t$$;ls -d /acct/uid_*/pid_*>>$D/.t$$ 2>/dev/null;chmod 666 $D/.t$$;mv $D/.t$$ $D/tasks.txt;if [ $((I%5)) -eq 0 ];then (dumpsys activity processes|grep -F -e 'ProcessRecord{' -e lastPss=>$D/.d$I;chmod 666 $D/.d$I;mv $D/.d$I $D/tasks_ds.txt)& fi;I=$((I+1));sleep 1;done) </dev/null >/dev/null 2>&1 &'''
+TASKS_SCRIPT = r'''D={D};(I=0;echo $$>$D/.tpid;while [ $(($(date +%s)-$(cat $D/tasks.hb 2>/dev/null||echo 0))) -le 5 ]&&[ "$(cat $D/.tpid)" = $$ ];do head -1 /proc/stat>$D/.t$$;grep -H . /acct/uid_*/cpuacct.stat>>$D/.t$$;ls -d /acct/uid_*/pid_*>>$D/.t$$ 2>/dev/null;chmod 666 $D/.t$$;mv $D/.t$$ $D/tasks.txt;if [ $((I%5)) -eq 0 ];then (dumpsys activity processes|grep -F -e 'ProcessRecord{' -e lastPss=>$D/.d$I;chmod 666 $D/.d$I;mv $D/.d$I $D/tasks_ds.txt)& fi;I=$((I+1));sleep 1;done) </dev/null >/dev/null 2>&1 &'''
 # Exact Log page scripts (Logcat.liveCommand / recordCommand / stopCommand); {D} = the app's files dir.
 LOG_LIVE = 'L={D}/logs;(logcat -v threadtime -T 500 -f $L/live.txt -r 512 -n 1 & P=$!;echo $P>$L/.lpid;while [ $(($(date +%s)-$(cat {D}/log.hb 2>/dev/null||echo 0))) -le 5 ]&&[ "$(cat $L/.lpid)" = $P ];do chmod 666 $L/live.txt* 2>/dev/null;touch $L/.lalive;sleep 1;done;kill $P) </dev/null >/dev/null 2>&1 &'
 LOG_REC = 'L={D}/logs;(logcat -v threadtime -f $L/rec.txt -r 51200 -n 3 & P=$!;echo $P>$L/.rpid;chmod 666 $L/.rpid;while kill -0 $P 2>/dev/null&&[ -f $L/.rpid ];do chmod 666 $L/rec.txt* 2>/dev/null;sleep 2;done;kill $P 2>/dev/null) </dev/null >/dev/null 2>&1 &'
@@ -47,6 +47,7 @@ def log_script(command):
 APPS_LIST = 'D={D};(rm -f $D/apps_list_*.txt;for U in 0 11;do pm list packages --user $U|sed "s/^/$U a /";pm list packages -s --user $U|sed "s/^/$U s /";pm list packages -d --user $U|sed "s/^/$U d /";done >$D/.al 2>/dev/null;chmod 666 $D/.al;mv $D/.al $D/apps_list_{T}.txt) </dev/null >/dev/null 2>&1 &'
 APPS_DU = 'D={D};(rm -f $D/apps_du_*.txt;du -sk /data/user/0/* /data/user/11/* /data/user_de/0/* /data/user_de/11/* /data/media/0/* /data/media/11/* >$D/.du 2>/dev/null;chmod 666 $D/.du;mv $D/.du $D/apps_du_{T}.txt) </dev/null >/dev/null 2>&1 &'
 APPS_DETAIL = 'D={D};(rm -f $D/app_detail_*.txt;(echo "pkg {P} user {U}";dumpsys package {P};du -sk /data/user/{U}/{P} /data/user_de/{U}/{P};du -sk /data/user/{U}/{P}/cache)>$D/.ap 2>/dev/null;chmod 666 $D/.ap;mv $D/.ap $D/app_detail_{T}.txt) </dev/null >/dev/null 2>&1 &'
+TASKS_DU = 'D={D};(rm -f $D/tasks_du_*.txt;du -sk /data/user/*/* >$D/.du.tmp 2>/dev/null;chmod 666 $D/.du.tmp;mv $D/.du.tmp $D/tasks_du_{T}.txt) </dev/null >/dev/null 2>&1 &'
 APPS_DIR = re.compile(r"D=(/data/media/\d+/Android/data/com\.ex5\.devtool/files);")
 APPS_TAG = re.compile(r"_(\d{1,19})\.txt\) </dev/null")
 APPS_DETAIL_RE = re.compile(r"\(echo \"pkg ([A-Za-z0-9._]+) user (0|11)\"")
@@ -58,7 +59,7 @@ def apps_script(command):
     if not d or not t:
         return None
     fill = lambda template: template.replace("{D}", d.group(1)).replace("{T}", t.group(1))
-    for name, template in (("list", APPS_LIST), ("du", APPS_DU)):
+    for name, template in (("list", APPS_LIST), ("du", APPS_DU), ("tasks du", TASKS_DU)):
         if command == fill(template):
             return name
     m = APPS_DETAIL_RE.search(command)

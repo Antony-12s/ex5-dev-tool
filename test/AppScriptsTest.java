@@ -19,6 +19,8 @@ public final class AppScriptsTest {
         check("list report matches the mock template", mock.contains(list.replace(dir, "{D}").replace(tag, "{T}")));
         String du = AppList.duCommand(dir, tag);
         check("du report matches the mock template", mock.contains(du.replace(dir, "{D}").replace(tag, "{T}")));
+        String tasksDu = TaskStats.duCommand(dir, tag);
+        check("tasks du report matches the mock template", mock.contains(tasksDu.replace(dir, "{D}").replace(tag, "{T}")));
         String detail = AppDetail.command(dir, pkg, 11, tag);
         String detailTemplate = detail.replace(dir, "{D}").replace(tag, "{T}").replace(pkg, "{P}").replace("/11/", "/{U}/").replace("user 11", "user {U}");
         check("detail report matches the mock template", mock.contains(detailTemplate));

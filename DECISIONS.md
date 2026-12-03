@@ -139,7 +139,12 @@
 - Rules (AppAdmin, tested): Force stop of an installed app needs nothing (unchanged owner rule), of a system app a warning + PIN. Clear data and Disable need gear P + confirm + PIN, re-checked after the PIN. System apps cannot be disabled (a disabled launcher or SystemUI could lock the screen). Enable needs nothing. Dev Tool never changes itself.
 - Gear comes from the VHAL stream (DriveState): parked only while the stream is live, gear P and under 0.5 m/s. Lost stream = unknown = locked.
 - Risky: Restart adbd (`setprop ctl.restart adbd`, then waits up to 12 s for the wireless port 5566) and Reboot (`reboot`, 3 s hold first). Both: gear P + confirm + PIN. Restart adbd while Remote is on only warns that the PC will drop (owner's choice).
-- Root reports use a new file name per request (`apps_list_<tag>.txt` etc.) and each script deletes the older ones. Reason: on the emulator the app kept reading an old copy of a reused name for many seconds after root replaced the file (seen through FUSE), so mtime checks never passed. The Tasks page's one-shot du report (`tasks_du.txt`) shows the same symptom ("Measuring app data sizes…" stays); not changed here.
+- Root reports use a new file name per request (`apps_list_<tag>.txt` etc.) and each script deletes the older ones. Reason: on the emulator the app's `lastModified()` check on a reused name kept failing although root wrote the file within 0.7 s. The FUSE explanation is a guess, not proven; the per-request name fixed it either way.
+
+## Tasks: app data sizes measured on every visit (2026-12-03)
+- Bug: leaving Tasks and coming back within ~5 s left "Measuring app data sizes…" for good. The stats loop from the last visit is reused while its heartbeat is fresh, and du ran only when the loop started, so no du report newer than the visit ever came.
+- Fix: du left the loop script and is its own request on every Tasks visit (`TaskStats.duCommand`, report `tasks_du_<tag>.txt`, older ones removed), read by name like the Apps reports. If GMW refuses it the page says so; after 30 s without a report it says that instead of "Measuring…".
+- Checked on the emulator: second visit 2 s after leaving reused the running loop and still got its sizes.
 - Emulator (API 30) has no VHAL, so every gear-P action stayed locked there: those send paths are untested until a car run.
 
 ## ex5remote window: Open Terminal, Car viewer, adb port, icon (2026-12-03)

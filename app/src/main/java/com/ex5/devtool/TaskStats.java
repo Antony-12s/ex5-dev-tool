@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
 public final class TaskStats {
     public static final String REPORT    = "tasks.txt";
     public static final String HEARTBEAT = "tasks.hb";
-    public static final String DU_REPORT = "tasks_du.txt";
+    public static final String DU_PREFIX = "tasks_du_";
     public static final String DS_REPORT = "tasks_ds.txt";
 
     /** Heat shading: alpha 0.55 at these values (from the approved mock). */
@@ -41,16 +41,26 @@ public final class TaskStats {
      * placeholder). Main loop every 2 s: reads /proc/stat for the cpu total and /acct/uid_* for
      * per-uid tick counts and pid lists, writes tasks.txt. Every 5th iteration (~10 s): dumps
      * dumpsys activity processes | grep *APP* and dumpsys meminfo | grep K: into tasks_ds.txt.
-     * du runs once in the background at start.
+     * du is a separate request per page visit ({@link #duCommand}): a loop still running from the last visit
+     * is reused, so a du at loop start would never run again for the new visit.
      */
     static String script(String dir) {
         return "D=" + dir + ";"
-            + "(du -sk /data/user/*/* >$D/.du.tmp 2>/dev/null;chmod 666 $D/.du.tmp;mv $D/.du.tmp $D/" + DU_REPORT + ") </dev/null >/dev/null 2>&1 &"
             + "(I=0;echo $$>$D/.tpid;while [ $(($(date +%s)-$(cat $D/" + HEARTBEAT + " 2>/dev/null||echo 0))) -le 5 ]&&[ \"$(cat $D/.tpid)\" = $$ ];do "
             + "head -1 /proc/stat>$D/.t$$;grep -H . /acct/uid_*/cpuacct.stat>>$D/.t$$;ls -d /acct/uid_*/pid_*>>$D/.t$$ 2>/dev/null;"
             + "chmod 666 $D/.t$$;mv $D/.t$$ $D/" + REPORT + ";"
             + "if [ $((I%5)) -eq 0 ];then (dumpsys activity processes|grep -F -e 'ProcessRecord{' -e lastPss=>$D/.d$I;chmod 666 $D/.d$I;mv $D/.d$I $D/" + DS_REPORT + ")& fi;I=$((I+1));"
             + "sleep 1;done) </dev/null >/dev/null 2>&1 &";
+    }
+
+    /** Per-visit du report name; a new name each visit (see AppList.isTag for why names are never reused). */
+    public static String duReport(String tag) { return DU_PREFIX + tag + ".txt"; }
+
+    /** Root command: du of every user's app data dirs into duReport(tag), older du reports removed; null when dir or tag is unsafe. */
+    public static String duCommand(String dir, String tag) {
+        if (dir == null || !SAFE_DIR.matcher(dir).matches() || dir.contains("..") || !AppList.isTag(tag)) return null;
+        return "D=" + dir + ";(rm -f $D/" + DU_PREFIX + "*.txt;du -sk /data/user/*/* >$D/.du.tmp 2>/dev/null;chmod 666 $D/.du.tmp;mv $D/.du.tmp $D/"
+            + duReport(tag) + ") </dev/null >/dev/null 2>&1 &";
     }
 
     /** Root command for GMW, or null when the directory is not a plain absolute path or over the byte limit. */

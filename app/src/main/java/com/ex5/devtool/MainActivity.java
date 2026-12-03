@@ -3923,6 +3923,7 @@ public class MainActivity extends Activity {
 
     /** Page shown: APK sizes and data sizes are measured once per visit; CPU needs two samples. */
     private long taskOpenMs;
+    private String taskDuTag, taskDuError;   // this visit's du report tag; why it could not be requested
 
     private void tasksOpen() {
         if (tasksVisible) return;
@@ -3932,11 +3933,32 @@ public class MainActivity extends Activity {
         taskDu = null;
         taskNames = null;
         taskOpenMs = System.currentTimeMillis();
+        requestTaskDu();
         taskCur = null;
         taskPcts = new HashMap<>();
         taskReportMs = 0;
         paintTasks();
         tickTasks();
+    }
+
+    /** One du per visit, under a new report name (a stats loop left from the last visit does not run du again). */
+    private void requestTaskDu() {
+        final String tag = newReportTag();
+        final String cmd = TaskStats.duCommand(rootFilesDir(), tag);
+        taskDuTag = tag;
+        taskDuError = cmd == null ? "App data sizes: refused (unsafe path)" : null;
+        if (cmd == null) return;
+        statsExec.execute(() -> {
+            String error = null;
+            try {
+                if (!GmwClient.send(cmd)) error = "GMW refused";
+            } catch (Exception e) {
+                error = "GMW " + e.getClass().getSimpleName();
+            }
+            if (error == null) return;
+            final String why = "App data sizes not measured: " + error;
+            runOnUiThread(() -> { if (tag.equals(taskDuTag)) { taskDuError = why; if (tasksVisible) paintTasks(); } });
+        });
     }
 
     private void tasksClose() {
@@ -3960,11 +3982,13 @@ public class MainActivity extends Activity {
         if (!tasksVisible) return;
         if (taskRunner == null) taskRunner = new StatsRunner(this, TaskStats.REPORT, TaskStats.HEARTBEAT, TaskStats::command);
         final StatsRunner runner = taskRunner;
-        final boolean needDu = taskDu == null;
+        final boolean needDu = taskDu == null && taskDuError == null;
+        final String duTag = taskDuTag;
         statsExec.execute(() -> {
             String text = runner.beat();
             TaskStats.Sample s = text == null ? null : TaskStats.parse(text);
-            Map<String, Long> du = needDu ? TaskStats.parseDu(runner.readSide(TaskStats.DU_REPORT, taskOpenMs)) : null;
+            String duText = needDu && duTag != null ? readReport(TaskStats.duReport(duTag)) : null;
+            Map<String, Long> du = duText != null ? TaskStats.parseDu(duText) : null;
             String dsText = runner.readSide(TaskStats.DS_REPORT, taskOpenMs);
             final TaskStats.Names ns = dsText != null ? TaskStats.parseDs(dsText) : null;
             // warm the app-info cache on this worker thread so PackageManager lookups don't block the UI
@@ -4100,7 +4124,10 @@ public class MainActivity extends Activity {
             taskItems.add("System apps · asks before stop");
             addTaskRows(t.system);
         }
-        statusSay(taskDu == null ? "Measuring app data sizes…" : "", MUTED);
+        if (taskDu != null) statusSay("", MUTED);
+        else if (taskDuError != null) statusSay(taskDuError, WARN);
+        else if (System.currentTimeMillis() - taskOpenMs > 30000) statusSay("No app data sizes from the car in 30 s", WARN);
+        else statusSay("Measuring app data sizes…", MUTED);
         taskAdapter.notifyDataSetChanged();
     }
 

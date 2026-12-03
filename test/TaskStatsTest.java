@@ -257,12 +257,18 @@ public final class TaskStatsTest {
               cmd.contains("/acct/uid_*") && cmd.contains("cpuacct.stat")
               && cmd.contains("dumpsys activity processes")
               && cmd.contains("lastPss") && !cmd.contains("dumpsys meminfo") && cmd.contains("I%5"));
-        check("tasks command: per-run tmp-then-mv, ls -d, du once",
+        check("tasks command: per-run tmp-then-mv, ls -d, no du in the loop script",
               cmd.contains("mv $D/.t$$ $D/" + TaskStats.REPORT)       // per-script temp names: two overlapping
               && cmd.contains("mv $D/.d$I $D/" + TaskStats.DS_REPORT)  // runs must not clobber each other
               && cmd.contains("ls -d /acct/uid_*/pid_*")                // one ls for every pid dir, not a fork per uid
-              && cmd.contains("du -sk /data/user/*/*")
-              && cmd.indexOf("du -sk") < cmd.indexOf("while"));
+              && !cmd.contains("du -sk"));                              // du is per visit: a reused loop never re-ran it
+        String duCmd = TaskStats.duCommand(dir, "42");
+        check("du command: every user's data dirs into the tagged report, older ones removed, background",
+              duCmd != null && duCmd.contains("du -sk /data/user/*/*") && duCmd.contains("$D/" + TaskStats.duReport("42"))
+              && duCmd.contains("rm -f $D/tasks_du_*.txt;") && duCmd.endsWith("&") && duCmd.length() < GmwClient.MAX_COMMAND_BYTES
+              && "tasks_du_42.txt".equals(TaskStats.duReport("42")));
+        check("du command refuses unsafe dir or tag",
+              TaskStats.duCommand("/x;id", "42") == null && TaskStats.duCommand(dir, "4 2") == null && TaskStats.duCommand(dir, null) == null);
         // grep -H / ls -d report lines (car format)
         TaskStats.Sample g = TaskStats.parse("cpu  100 0 100 800 0 0 0 0 0 0\n"
                 + "/acct/uid_1110155/cpuacct.stat:user 700\n/acct/uid_1110155/cpuacct.stat:system 190\n"
