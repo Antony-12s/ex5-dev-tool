@@ -1,0 +1,138 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>risky A confirm</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:800px;overflow:hidden;background:#131312;color:#ecebe5;font-family:"Segoe UI",system-ui,sans-serif}
+.app{display:flex;height:800px}
+.main{flex:1;padding:22px 24px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.rail{width:250px;background:#1b1b19;border-left:1px solid #2c2c28;padding:18px 14px;display:flex;flex-direction:column}
+.brand{font-weight:600;font-size:18px;margin:4px 8px 18px}
+.nav{padding:11px 14px;border-radius:10px;color:#aeaba1;font-size:15px;margin-bottom:2px}
+.nav.on{background:#262622;color:#ecebe5;border:1px solid #2c2c28}
+.foot{margin-top:auto;color:#aeaba1;font-size:12px;padding:8px}
+.cap{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#aeaba1}
+.card{background:#1b1b19;border:1px solid #2c2c28;border-radius:16px;padding:20px}
+.mono{font-family:Consolas,"Courier New",monospace}
+.muted{color:#aeaba1}
+.btn{display:inline-block;padding:12px 18px;border-radius:12px;font-size:15px;border:1px solid #2c2c28;background:#262622;color:#ecebe5;text-align:center}
+.btn.acc{background:#ff7a1a;border-color:#ff7a1a;color:#131312;font-weight:600}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff7a1a;margin-right:8px}
+.sw{width:46px;height:26px;border-radius:13px;background:#2c2c28;position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#aeaba1}
+.sw.on{background:#ff7a1a}.sw.on::after{left:23px;background:#131312}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.perm{padding:18px 0;border-bottom:1px solid #2c2c28}
+.perm:last-child{border-bottom:0}
+.pname{font-size:17px;font-weight:600}
+.pdesc{font-size:13px;color:#aeaba1;margin-top:4px}
+.note{font-size:12px;color:#aeaba1;margin-top:12px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;flex:1;min-height:0}
+.ringwrap{position:relative;width:250px;height:250px;margin:14px auto 0}
+.ringwrap svg{width:250px;height:250px;transform:rotate(-90deg)}
+.ringtxt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+
+.idbig{font-family:Consolas,monospace;font-size:44px;font-weight:600;letter-spacing:.08em;color:#ecebe5}
+.idchip{display:inline-flex;align-items:center;gap:12px;background:#131312;border:1px solid #2c2c28;border-radius:14px;padding:12px 20px}
+.step{display:inline-flex;width:24px;height:24px;border-radius:50%;background:#ff7a1a;color:#131312;font-weight:700;font-size:13px;align-items:center;justify-content:center;margin-right:10px}
+.c{text-align:center}
+.icb{width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid #2c2c28;background:#131312}
+.icb.on{border-color:#ff7a1a}.icb svg{width:26px;height:26px}
+.line{flex:1;height:2px;background:#2c2c28;margin-top:28px}.line.on{background:#ff7a1a}
+.ic{display:flex;flex-direction:column;align-items:center;gap:8px;width:96px;font-size:13px;color:#aeaba1}
+.ic b{color:#ecebe5;font-weight:600}
+
+.pr{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #2c2c28}
+.pr:last-child{border-bottom:0}
+.pn{font-size:16px;font-weight:600;display:flex;align-items:center;gap:8px}
+.pd{font-size:12px;color:#aeaba1;margin-top:3px}
+.pin{font-size:10px;letter-spacing:.08em;color:#ff7a1a;border:1px solid #ff7a1a55;border-radius:6px;padding:1px 6px;font-weight:600}
+.grp{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#aeaba1;margin-top:14px}
+.seg{display:flex;background:#131312;border:1px solid #2c2c28;border-radius:12px;padding:4px;margin-top:10px}
+.seg span{flex:1;text-align:center;padding:9px 0;border-radius:9px;font-size:14px;color:#aeaba1}
+.seg span.on{background:#ff7a1a;color:#131312;font-weight:600}
+.mini{display:flex;background:#131312;border:1px solid #2c2c28;border-radius:10px;padding:3px;flex:none}
+.mini span{min-width:44px;text-align:center;padding:5px 8px;border-radius:7px;font-size:13px;color:#aeaba1;font-weight:600}
+.mini span.on{background:#2c2c28;color:#ecebe5}
+
+.tile{background:#131312;border:1px solid #2c2c28;border-radius:14px;padding:14px 16px}
+.k{font-size:12px;color:#aeaba1}.v{font-family:Consolas,monospace;font-size:22px;font-weight:600;margin-top:6px}
+.sub{font-size:12px;color:#aeaba1;margin-top:4px;font-family:Consolas,monospace}
+.barw{height:8px;background:#2c2c28;border-radius:4px;margin-top:10px;overflow:hidden}.barw i{display:block;height:100%;background:#ff7a1a;border-radius:4px}
+.g{display:grid;gap:12px}
+.spark{display:flex;align-items:flex-end;gap:3px;height:40px;margin-top:10px}.spark i{flex:1;background:#ff7a1a99;border-radius:2px}
+.cores{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-top:10px}.cores div{background:#131312;border:1px solid #2c2c28;border-radius:8px;padding:6px 0;text-align:center;font-family:Consolas,monospace;font-size:11px;color:#aeaba1}
+.cores b{display:block;color:#ecebe5;font-size:13px}
+.li{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #2c2c28;font-size:14px}.li span:first-child{color:#aeaba1}.li span:last-child{font-family:Consolas,monospace}
+.ip{font-family:Consolas,monospace;font-size:14px;line-height:1.9}
+.ip b{color:#aeaba1;font-weight:400;display:inline-block;width:90px}
+
+.seg2{display:flex;background:#131312;border:1px solid #2c2c28;border-radius:12px;padding:4px}
+.seg2 span{padding:8px 16px;border-radius:9px;font-size:14px;color:#aeaba1}.seg2 span.on{background:#262622;color:#ecebe5;font-weight:600}
+.th,.tr{display:grid;grid-template-columns:2.4fr .8fr .9fr 1.4fr 1fr 1fr;align-items:center;gap:10px;padding:0 16px}
+.th{white-space:nowrap;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#aeaba1;padding-bottom:8px}
+.tr{padding:11px 16px;border-top:1px solid #1f1f1c;font-size:14px}
+.tr .n{font-weight:600}.tr .p{font-family:Consolas,monospace;font-size:11px;color:#aeaba1;margin-top:2px}
+.num{font-family:Consolas,monospace;text-align:right}
+.mb{display:flex;align-items:center;gap:8px}.mb i{display:block;height:6px;border-radius:3px;background:#ff7a1a}
+.ub{font-size:11px;font-weight:700;border-radius:6px;padding:2px 7px;font-family:Consolas,monospace}
+.u0{background:#26303a;color:#9cc3ea}.u11{background:#2d2a1f;color:#e8c77a}.us{background:#3a2222;color:#f08a84}
+.stop{border:1px solid #2c2c28;background:#262622;border-radius:10px;padding:7px 0;text-align:center;font-size:13px}
+.stop.sys{border-color:#e5534b88;color:#f08a84}
+.grp{display:flex;align-items:center;gap:10px;padding:12px 16px 6px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#aeaba1}
+
+.wt{display:flex;flex-direction:column;flex:1;min-height:0;background:#1b1b19;border:1px solid #2c2c28;border-radius:16px;overflow:hidden}
+.tb{display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid #2c2c28;font-size:14px}
+.tb .t{font-size:18px;font-weight:600;margin-right:auto}
+.pill{padding:6px 12px;border-radius:8px;color:#aeaba1;font-size:13px}.pill.on{background:#262622;color:#ecebe5}
+.hd{display:grid;grid-template-columns:3.2fr 1fr 1fr 1fr 1fr 1.25fr;padding:0 18px}
+.hd .big{font-size:22px;font-weight:600;font-family:Consolas,monospace;text-align:right;padding-top:12px;color:#ecebe5}
+.hd .lb{font-size:13px;color:#aeaba1;text-align:right;padding:4px 0 10px}
+.hd .lb.l{text-align:left}
+.gr{display:grid;grid-template-columns:3.2fr 1fr 1fr 1fr 1fr 1.25fr;align-items:center;padding:0 18px;border-bottom:1px solid #1f1f1c;min-height:44px}
+.gr.child{background:#151514;min-height:38px}
+.gr.sec{background:#131312;min-height:34px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#aeaba1}
+.nm{display:flex;align-items:center;gap:10px;font-size:14px}
+.nm.c{padding-left:34px;color:#aeaba1}
+.chev{width:14px;color:#aeaba1;font-size:12px}
+.badge{font-size:10px;font-weight:700;border-radius:5px;padding:2px 6px;font-family:Consolas,monospace}
+.u0{background:#26303a;color:#9cc3ea}.u11{background:#2d2a1f;color:#e8c77a}
+.cell{height:100%;display:flex;align-items:center;justify-content:flex-end;padding:0 10px;font-family:Consolas,monospace;font-size:14px;color:#ecebe5}
+.stat{font-size:13px;color:#aeaba1}
+.fs{justify-self:end;border:1px solid #2c2c28;background:#262622;border-radius:8px;padding:6px 12px;font-size:13px}
+.fs.sys{border-color:#e5534b88;color:#f08a84}
+.none{font-size:12px;color:#6b6a63;justify-self:end}
+
+.ov{position:absolute;inset:0;background:#0009}
+.drawer{position:absolute;top:16px;right:18px;bottom:16px;width:400px;background:#1b1b19;border:1px solid #3a3a35;border-radius:16px;box-shadow:-18px 0 40px #000a;padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.dlg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:760px;background:#1b1b19;border:1px solid #3a3a35;border-radius:16px;padding:22px 24px;box-shadow:0 20px 60px #000c}
+.ah{display:flex;align-items:center;gap:12px}
+.ai{width:44px;height:44px;border-radius:12px;background:#2d2a1f;color:#e8c77a;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px}
+.at{font-size:18px;font-weight:600}.ap{font-family:Consolas,monospace;font-size:12px;color:#aeaba1;margin-top:2px}
+.x{margin-left:auto;color:#aeaba1;font-size:20px}
+.kv{display:grid;grid-template-columns:110px 1fr;row-gap:7px;font-size:13px}.kv span:nth-child(odd){color:#aeaba1}.kv span:nth-child(even){font-family:Consolas,monospace}
+.ptab{display:flex;gap:6px}.ptab span{padding:5px 11px;border-radius:8px;font-size:12px;color:#aeaba1;border:1px solid #2c2c28}.ptab span.on{background:#262622;color:#ecebe5}
+.pl{background:#131312;border:1px solid #2c2c28;border-radius:12px;padding:4px 12px;flex:1;min-height:0;overflow:hidden}
+.plr{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid #1f1f1c;font-size:12px;font-family:Consolas,monospace}
+.plr:last-child{border-bottom:0}
+.ok{color:#5bc27a}.bad{color:#f08a84}.dim{color:#6b6a63}
+.acts{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.ab{border:1px solid #2c2c28;background:#262622;border-radius:10px;padding:10px 0;text-align:center;font-size:13px}
+.ab.red{border-color:#e5534b88;color:#f08a84}
+.hint{font-size:11px;color:#aeaba1;line-height:1.5}
+.sel{background:#262622 !important;outline:1px solid #ff7a1a66}
+</style></head><body><div class="app"><main class="main" style="padding:16px 18px;position:relative"><section class="wt" style="padding:0"><div class="tb"><div class="t">Risky actions</div><div class="pill on" style="color:#5bc27a">● Gear P · 0 km/h</div><div class="pill">Remote off</div></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:18px 18px 0;height:360px">
+<div class="card" style="display:flex;flex-direction:column;gap:14px"><div class="cap">adbd</div><div style="font-size:22px;font-weight:600">Restart adbd</div>
+<div class="kv"><span>adbd pid</span><span>4312 · up 2 h 14 min</span><span>Port</span><span>5566 (wireless on)</span><span>Clients now</span><span>2 · com.yahooeu2k.ex5.profilesu, PC</span></div>
+<div class="hint" style="font-size:13px">Drops every adb connection: wireless adb, a Remote PC and any Custom Profiles job mid-way. adbd is back in about 5 s; clients must reconnect.</div>
+<div style="flex:1"></div><div class="btn" style="border-color:#e5534b88;color:#f08a84">Restart adbd</div></div>
+<div class="card" style="display:flex;flex-direction:column;gap:14px"><div class="cap">Head unit</div><div style="font-size:22px;font-weight:600">Reboot head unit</div>
+<div class="kv"><span>Uptime</span><span>3 h 02 min</span><span>Wireless ADB</span><span>returns after boot (persist 5555)</span><span>Auto-off timer</span><span>resumes with its old deadline</span></div>
+<div class="hint" style="font-size:13px">Screen, maps and music stop for about 60-90 s. Climate and driving are not affected, but only allowed in gear P. Unsaved work in other apps is lost.</div>
+<div style="flex:1"></div><div class="btn" style="border-color:#e5534b88;color:#f08a84">Reboot…</div></div>
+</div><div class="card" style="margin:16px 18px 12px;flex:1;display:flex;flex-direction:column;gap:6px;padding:16px 20px"><div class="cap">Recent risky actions</div>
+<div class="li"><span>19:42:10 · Restart adbd</span><span class="ok">back in 4.8 s · pid 4290 → 4312</span></div>
+<div class="li"><span>16:39:55 · Reboot head unit</span><span class="ok">boot done · ADB on 5555</span></div>
+<div class="li"><span>16:39:02 · Reboot head unit</span><span class="dim">cancelled at hold</span></div>
+<div class="li" style="border-bottom:0"><span>Yesterday 21:15 · Restart adbd</span><span class="bad">refused: gear D</span></div></div><div class="hint" style="padding:0 18px 16px">Both buttons: gear P from the VHAL stream, confirm with a 3 s hold, then PIN. Buttons lock and show "Needs gear P" when not parked.</div></section><div class="ov"></div><div class="dlg" style="width:560px"><div class="at" style="font-size:20px">Reboot head unit?</div>
+<div class="hint" style="font-size:14px;margin-top:12px;line-height:1.7">• Screen goes black for about 60-90 s<br>• 2 adb clients will drop (Custom Profiles, PC)<br>• Remote session ends; wireless ADB returns on port 5555</div>
+<div style="display:flex;gap:10px;margin-top:20px"><div class="btn" style="flex:1">Cancel</div><div class="btn" style="flex:1;border-color:#e5534b;color:#f08a84;background:linear-gradient(90deg,#e5534b44 60%,#262622 60%)">Hold to reboot · 3 s</div></div>
+<div class="hint" style="margin-top:10px">PIN keypad opens after the hold.</div></div></main><aside class="rail"><div class="brand">EX5 Dev Tool</div><div class="nav">ADB</div><div class="nav">System</div><div class="nav">Tasks</div><div class="nav">Signals</div><div class="nav">Files</div><div class="nav">Log</div><div class="nav">Remote</div><div class="nav on">Risky actions</div><div class="foot">Offline · sends no data out<br>v0.1</div></aside></div></body></html>
