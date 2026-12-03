@@ -187,7 +187,7 @@ func TestViewerNeedsSession(t *testing.T) {
 func TestViewerStartsOnceAndPassesADB(t *testing.T) {
 	out := fakeScrcpy(t)
 	c := newTestController(t, "")
-	c.listen = guiAdbAddr
+	c.listen = adbAddr(defaultAdbPort)
 	c.cancel = func() {}
 	t.Cleanup(c.view.stop)
 	ok, err := c.openViewer("EX5 1", nil)
@@ -195,7 +195,7 @@ func TestViewerStartsOnceAndPassesADB(t *testing.T) {
 		t.Fatal(ok, err)
 	}
 	got := waitFile(t, out)
-	want := strings.Join(scrcpyArgs(guiAdbAddr, "EX5 1", false), "\n") + "\nADB=" + `C:\sdk\adb.exe`
+	want := strings.Join(scrcpyArgs(adbAddr(defaultAdbPort), "EX5 1", false), "\n") + "\nADB=" + `C:\sdk\adb.exe`
 	if got != want {
 		t.Fatalf("child got\n%s\nwant\n%s", got, want)
 	}

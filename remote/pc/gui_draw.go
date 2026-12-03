@@ -65,6 +65,8 @@ var (
 	icChecked = icon(icons.ActionCheckCircle)
 	icTerm    = icon(icons.HardwareKeyboardArrowRight)
 	icViewer  = icon(icons.HardwareCast)
+	icCopy    = icon(icons.ContentContentCopy)
+	icPort    = icon(icons.ActionSettingsEthernet)
 )
 
 // ---- motion ----

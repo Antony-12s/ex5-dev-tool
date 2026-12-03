@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"image"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,6 +31,7 @@ const (
 	modalPair
 	modalRename
 	modalDelete
+	modalPort
 )
 
 // modalState is the open dialog. closing keeps it drawn for its 170 ms exit.
@@ -100,6 +102,8 @@ func (u *ui) layoutModal(gtx layout.Context) {
 		d = u.layoutRename(dgtx)
 	case modalDelete:
 		d = u.layoutDelete(dgtx)
+	case modalPort:
+		d = u.layoutPort(dgtx)
 	}
 	call := rec.Stop()
 	defer op.Offset(image.Pt((sz.X-d.Size.X)/2, (sz.Y-d.Size.Y)/2)).Push(gtx.Ops).Pop()
@@ -240,6 +244,7 @@ type carMenu struct {
 	anim    anim
 	up      bool
 	rename  widget.Clickable
+	port    widget.Clickable
 	del     widget.Clickable
 	catcher int
 	focus   int
@@ -251,7 +256,7 @@ func (u *ui) openMenu(gtx layout.Context, c carView, r *carRow) {
 		return
 	}
 	// Open upwards when the menu would leave the window (the press position says where the gear is).
-	up := int(u.lastPtr.Y)+gtx.Dp(14+4+84) > u.winH-gtx.Dp(8)
+	up := int(u.lastPtr.Y)+gtx.Dp(14+4+116) > u.winH-gtx.Dp(8)
 	u.menu = carMenu{open: true, car: c, up: up, focus: 3}
 	u.menu.anim.start(gtx.Now, 140*time.Millisecond)
 }
@@ -262,6 +267,11 @@ func (u *ui) layoutMenu(gtx layout.Context, gear image.Point) {
 	if m.rename.Clicked(gtx) {
 		m.open = false
 		u.openRename(gtx, m.car)
+		return
+	}
+	if m.port.Clicked(gtx) {
+		m.open = false
+		u.openPort(gtx)
 		return
 	}
 	if m.del.Clicked(gtx) {
@@ -291,15 +301,17 @@ func (u *ui) layoutMenu(gtx layout.Context, gear image.Point) {
 	o := op.Offset(image.Pt(gtx.Dp(4), gtx.Dp(4))).Push(gtx.Ops)
 	u.menuItem(pgtx, &m.rename, icEdit, "Rename", false)
 	op.Offset(image.Pt(0, gtx.Dp(32))).Add(gtx.Ops)
+	u.menuItem(pgtx, &m.port, icPort, "Local ADB port", false)
+	op.Offset(image.Pt(0, gtx.Dp(32))).Add(gtx.Ops)
 	fillRect(gtx.Ops, image.Rect(gtx.Dp(2), gtx.Dp(4), w-gtx.Dp(10), gtx.Dp(5)), cStroke)
 	op.Offset(image.Pt(0, gtx.Dp(9))).Add(gtx.Ops)
 	u.menuItem(pgtx, &m.del, icDelete, "Delete this car", true)
 	o.Pop()
 	items := pr.Stop()
-	h := gtx.Dp(4 + 32 + 9 + 32 + 4)
+	h := gtx.Dp(4 + 32 + 32 + 9 + 32 + 4)
 	if m.focus > 0 {
 		m.focus--
-		if gtx.Focused(&m.rename) || gtx.Focused(&m.del) {
+		if gtx.Focused(&m.rename) || gtx.Focused(&m.port) || gtx.Focused(&m.del) {
 			m.focus = 0
 		} else {
 			gtx.Execute(key.FocusCmd{Tag: &m.rename})
@@ -894,6 +906,104 @@ func (u *ui) layoutDelete(gtx layout.Context) layout.Dimensions {
 		},
 		func(gtx layout.Context) layout.Dimensions {
 			return u.button(gtx, &d.cancel, "Cancel", btnPlain, true, 96, nil)
+		},
+	)
+}
+
+// ---- Local ADB port (app-wide; opened from any car's menu) ----
+
+type portDialog struct {
+	ed     widget.Editor
+	box    gesture.Click
+	note   note
+	focus  int
+	save   widget.Clickable
+	cancel widget.Clickable
+}
+
+func (u *ui) openPort(gtx layout.Context) {
+	p := &u.port
+	t := strconv.Itoa(u.ctl.adbPort())
+	p.ed.SetText(t)
+	p.ed.SetCaret(len(t), 0)
+	p.note, p.focus = note{}, 5
+	u.openModal(gtx, modalPort)
+}
+
+func (u *ui) doPort(gtx layout.Context) {
+	p := &u.port
+	port, err := u.ctl.setAdbPort(p.ed.Text())
+	if err != nil {
+		p.note = note{"err", err.Error()}
+		return
+	}
+	u.closeModal(gtx)
+	u.say("info", "Local ADB port set to "+strconv.Itoa(port)+".")
+}
+
+func (u *ui) layoutPort(gtx layout.Context) layout.Dimensions {
+	p := &u.port
+	for range modalKeys(gtx, key.NameEscape) {
+		u.closeModal(gtx)
+	}
+	if p.cancel.Clicked(gtx) {
+		u.closeModal(gtx)
+	}
+	if p.save.Clicked(gtx) {
+		u.doPort(gtx)
+	}
+	for {
+		ev, ok := p.ed.Update(gtx)
+		if !ok {
+			break
+		}
+		switch ev.(type) {
+		case widget.ChangeEvent:
+			p.note = note{}
+		case widget.SubmitEvent:
+			u.doPort(gtx)
+		}
+	}
+	if p.focus > 0 {
+		p.focus--
+		if gtx.Focused(&p.ed) {
+			p.focus = 0
+		} else {
+			gtx.Execute(key.FocusCmd{Tag: &p.ed})
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}
+	body := func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return u.labelOpt(gtx, "adb on this PC reaches the car through 127.0.0.1 on this port. It applies to every car. Default 17555.", 14, fontUI, cText2, 0, text.Start)
+			}),
+			layout.Rigid(layout.Spacer{Height: 12}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Bottom: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return u.label(gtx, "Port (1024 to 65535)", 13, fontSemi, cText)
+				})
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Max.X = gtx.Dp(140)
+				return u.textField(gtx, &p.ed, &p.box, fontSpec{fontMono, 14}, "17555", false)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if p.note.kind == "" {
+					return layout.Dimensions{}
+				}
+				return layout.Inset{Top: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return u.noteBox(gtx, p.note)
+				})
+			}),
+		)
+	}
+	return u.dialog(gtx, "Local ADB port", body,
+		func(gtx layout.Context) layout.Dimensions {
+			return u.button(gtx, &p.save, "Save", btnAccent, p.ed.Len() > 0, 96, nil)
+		},
+		func(gtx layout.Context) layout.Dimensions {
+			return u.button(gtx, &p.cancel, "Cancel", btnPlain, true, 96, nil)
 		},
 	)
 }

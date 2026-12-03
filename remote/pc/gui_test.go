@@ -379,7 +379,7 @@ func TestUICarViewerOnlyWhenAttached(t *testing.T) {
 		t.Fatal("viewer started before adb attached")
 	}
 	shot(h, "scrcpy_t_viewer_disabled")
-	h.u.post(func(gtx layout.Context) { h.u.onEvent(gtx, "attached", guiAdbAddr) })
+	h.u.post(func(gtx layout.Context) { h.u.onEvent(gtx, "attached", adbAddr(defaultAdbPort)) })
 	h.frame(16 * time.Millisecond)
 	h.frame(300 * time.Millisecond)
 	shot(h, "scrcpy_t_viewer_enabled")

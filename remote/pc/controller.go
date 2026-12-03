@@ -6,16 +6,15 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"net"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/tailscale/tailcat"
 )
-
-// guiAdbAddr is the local adb listener the window uses (same default as the CLI).
-const guiAdbAddr = "127.0.0.1:17555"
 
 type carView struct {
 	ID   string // with the dash, e.g. T7GA-PF4R
@@ -26,9 +25,10 @@ type carView struct {
 // tested without a window. pending is a tailcat address waiting for Pair: it stays in Go memory and
 // is never drawn, only its public Device ID is.
 type controller struct {
-	path   string // devices.json
-	listen string // local adb listener
-	dial   func(addr string) dialer
+	path     string // devices.json
+	settings string // settings.json; "" = the port is not saved (tests)
+	listen   string // local adb listener
+	dial     func(addr string) dialer
 
 	mu      sync.Mutex
 	pending string
@@ -42,7 +42,39 @@ func newController() (*controller, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &controller{path: path, listen: guiAdbAddr, dial: tailcatDial}, nil
+	sp := settingsPath(path)
+	return &controller{path: path, settings: sp, listen: adbAddr(loadSettings(sp).AdbPort), dial: tailcatDial}, nil
+}
+
+// adbPort is the port of the local adb listener (0 when tests listen on any port).
+func (c *controller) adbPort() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	_, p, _ := net.SplitHostPort(c.listen)
+	n, _ := strconv.Atoi(p)
+	return n
+}
+
+// setAdbPort validates and saves a new local port; refused while a session is open.
+func (c *controller) setAdbPort(text string) (int, error) {
+	port, err := parsePort(text)
+	if err != nil {
+		return 0, err
+	}
+	if c.busy() {
+		return 0, errors.New("Disconnect before changing the port")
+	}
+	if c.settings != "" {
+		s := loadSettings(c.settings)
+		s.AdbPort = port
+		if err := saveSettings(c.settings, s); err != nil {
+			return 0, err
+		}
+	}
+	c.mu.Lock()
+	c.listen = adbAddr(port)
+	c.mu.Unlock()
+	return port, nil
 }
 
 func tailcatDial(addr string) dialer { return tailcat.NewClient(tailcat.Addr(addr)) }
@@ -199,16 +231,22 @@ func (c *controller) connect(rawID, code string, ev func(state, msg string)) err
 		cancel()
 		return errors.New("Already connected. Disconnect first.")
 	}
+	listen := c.listen
+	if err := checkPortFree(listen); err != nil {
+		c.mu.Unlock()
+		cancel()
+		return err
+	}
 	c.cancel = cancel
 	c.mu.Unlock()
-	go c.run(ctx, cancel, c.dial(dev.Address), code, ev)
+	go c.run(ctx, cancel, c.dial(dev.Address), code, listen, ev)
 	return nil
 }
 
-func (c *controller) run(ctx context.Context, cancel context.CancelFunc, d dialer, code string, ev func(state, msg string)) {
+func (c *controller) run(ctx context.Context, cancel context.CancelFunc, d dialer, code, listen string, ev func(state, msg string)) {
 	defer cancel()
 	defer c.view.stop() // a dead tunnel must not leave a frozen scrcpy window
-	s, err := startSession(ctx, d, code, c.listen)
+	s, err := startSession(ctx, d, code, listen)
 	if err != nil {
 		c.clearCancel()
 		if ctx.Err() != nil {

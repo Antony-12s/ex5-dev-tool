@@ -184,6 +184,7 @@ func (u *ui) layoutEmpty(gtx layout.Context) layout.Dimensions {
 }
 
 func (u *ui) layoutMain(gtx layout.Context, car carView) layout.Dimensions {
+	u.cmdDrawn = ""
 	if u.connect.Clicked(gtx) {
 		u.doConnect(gtx)
 	}
@@ -192,6 +193,9 @@ func (u *ui) layoutMain(gtx layout.Context, car carView) layout.Dimensions {
 	}
 	if u.viewBtn.Clicked(gtx) {
 		u.openViewer()
+	}
+	if u.copyBtn.Clicked(gtx) {
+		u.copyCmd(gtx)
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -241,6 +245,12 @@ func (u *ui) layoutMain(gtx layout.Context, car carView) layout.Dimensions {
 			return layout.Dimensions{Size: gtx.Constraints.Min}
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if !u.termOK() {
+				return layout.Dimensions{}
+			}
+			return layout.Inset{Bottom: 10}.Layout(gtx, u.layoutCmd)
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.E.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				if !u.busy {
 					return u.button(gtx, &u.connect, "Connect", btnAccent, u.code.full() && u.code.clearAt.IsZero(), 96, nil)
@@ -261,6 +271,72 @@ func (u *ui) layoutMain(gtx layout.Context, car carView) layout.Dimensions {
 			})
 		}),
 	)
+}
+
+// layoutCmd draws the session's adb command in monospace with a small Copy button, right-aligned
+// above the button row. It only exists while adb is attached.
+func (u *ui) layoutCmd(gtx layout.Context) layout.Dimensions {
+	u.cmdDrawn = adbShellCmd(u.target)
+	defer paintOpacity(gtx, easeOut(u.cmdIn.at(gtx, 0))).Pop()
+	return layout.E.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		m := op.Record(gtx.Ops)
+		d := layout.Inset{Left: 12, Right: 3, Top: 3, Bottom: 3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return u.label(gtx, u.cmdDrawn, 13, fontMono, cText2)
+				}),
+				layout.Rigid(layout.Spacer{Width: 10}.Layout),
+				layout.Rigid(u.copyButton),
+			)
+		})
+		call := m.Stop()
+		r := image.Rectangle{Max: d.Size}
+		fillRRect(gtx.Ops, r, gtx.Dp(4), cStroke)
+		fillRRect(gtx.Ops, r.Inset(gtx.Dp(1)), gtx.Dp(3), cCell)
+		call.Add(gtx.Ops)
+		return d
+	})
+}
+
+// copyButton is the small 26 dp Copy button; it turns into an orange "Copied" for 1.5 s.
+func (u *ui) copyButton(gtx layout.Context) layout.Dimensions {
+	done := u.copied.at(gtx, 0) < 1
+	label, ic, fg := "Copy", icCopy, cText
+	if done {
+		label, ic, fg = "Copied", icChecked, cAccent
+	}
+	b := &u.copyBtn
+	return b.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		m := op.Record(gtx.Ops)
+		lgtx := gtx
+		lgtx.Constraints.Min = image.Point{}
+		ld := u.label(lgtx, label, 12, fontUI, fg)
+		lcall := m.Stop()
+		h, icw := gtx.Dp(26), gtx.Dp(14)+gtx.Dp(6)
+		w := max(ld.Size.X+icw+gtx.Dp(20), gtx.Dp(76))
+		sz := image.Pt(w, h)
+		if b.Pressed() {
+			defer scaleAt(gtx.Ops, sz, .96).Pop()
+		}
+		bg := rgb(0x2d2d2d)
+		if b.Hovered() {
+			bg = rgb(0x353535)
+		}
+		fillRRect(gtx.Ops, image.Rectangle{Max: sz}, gtx.Dp(3), cStroke2)
+		fillRRect(gtx.Ops, image.Rectangle{Max: sz}.Inset(gtx.Dp(1)), gtx.Dp(2), bg)
+		if gtx.Focused(b) {
+			border(gtx.Ops, image.Rectangle{Max: sz}, gtx.Dp(3), gtx.Dp(2), cText)
+		}
+		x := (w - ld.Size.X - icw) / 2
+		o := op.Offset(image.Pt(x, (h-gtx.Dp(14))/2)).Push(gtx.Ops)
+		drawIcon(gtx, ic, 14, fg)
+		o.Pop()
+		o = op.Offset(image.Pt(x+icw, (h-ld.Size.Y)/2)).Push(gtx.Ops)
+		lcall.Add(gtx.Ops)
+		o.Pop()
+		hand(gtx)
+		return layout.Dimensions{Size: sz}
+	})
 }
 
 // noteBox draws the info or error box with its icon.

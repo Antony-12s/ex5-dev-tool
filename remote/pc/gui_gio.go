@@ -3,12 +3,15 @@ package main
 import (
 	"fmt"
 	"image"
+	"io"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
 	"gioui.org/app"
 	"gioui.org/f32"
+	"gioui.org/io/clipboard"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
@@ -62,6 +65,10 @@ type ui struct {
 	connect  widget.Clickable
 	term     widget.Clickable // Open Terminal
 	target   string           // adb address of the open session
+	copyBtn  widget.Clickable // copies the adb command
+	copied   anim             // "Copied" shows while this runs
+	cmdIn    anim             // the command line fades in when adb attaches
+	cmdDrawn string           // the command drawn in the last frame, "" = hidden
 	viewBtn  widget.Clickable
 	pairBtn  widget.Clickable
 	pairBtn2 widget.Clickable
@@ -71,6 +78,7 @@ type ui struct {
 	pair  pairDialog
 	ren   renameDialog
 	del   deleteDialog
+	port  portDialog
 }
 
 type carRow struct {
@@ -109,6 +117,7 @@ func newUI(ctl *controller, nat native, wake func()) *ui {
 	u.list.Axis = layout.Vertical
 	u.pair.init()
 	u.ren.ed.SingleLine, u.ren.ed.Submit, u.ren.ed.MaxLen = true, true, maxNameLen
+	u.port.ed.SingleLine, u.port.ed.Submit, u.port.ed.MaxLen, u.port.ed.Filter = true, true, 5, "0123456789"
 	u.refresh()
 	return u
 }
@@ -309,9 +318,10 @@ func (u *ui) onEvent(gtx layout.Context, state, msg string) {
 			u.say("info", msg)
 		}
 	case "attached":
-		u.flow = 3
-		u.sub = "Connected. Use adb, scrcpy or Android Studio on " + guiAdbAddr + "."
-		u.say("info", "adb is attached to the car on "+guiAdbAddr+".")
+		u.flow, u.target = 3, msg
+		u.cmdIn.start(gtx.Now, 220*time.Millisecond)
+		u.sub = "Connected. Use adb, scrcpy or Android Studio on " + msg + "."
+		u.say("info", "adb is attached to the car on "+msg+".")
 	case "error":
 		u.fail(gtx, msg)
 	case "ended":
@@ -329,6 +339,15 @@ func (u *ui) onEvent(gtx layout.Context, state, msg string) {
 
 // termOK: Open Terminal works once adb is attached (the Car ADB node is lit).
 func (u *ui) termOK() bool { return u.busy && u.flow >= 3 && u.target != "" }
+
+// copyCmd puts the adb command of the session on the clipboard and shows "Copied" for 1.5 s.
+func (u *ui) copyCmd(gtx layout.Context) {
+	if !u.termOK() {
+		return
+	}
+	gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(adbShellCmd(u.target)))})
+	u.copied.start(gtx.Now, 1500*time.Millisecond)
+}
 
 // launchTerm opens the terminal; tests replace it.
 var launchTerm = openTerminal
