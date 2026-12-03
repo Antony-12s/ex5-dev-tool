@@ -174,6 +174,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        startGraphFrames();
         refresh();
     }
 
@@ -312,7 +313,7 @@ public class MainActivity extends Activity {
         }
         rail.addView(navItem("Risky actions", false, "Locked"));
         rail.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
-        railFoot = label(footText(), 12, INK3, false);
+        railFoot = label(footText(false, false), 12, INK3, false);
         railFoot.setPadding(dp(8), 0, 0, 0);
         railFoot.setLineSpacing(0, 1.4f);
         rail.addView(railFoot);
@@ -628,6 +629,7 @@ public class MainActivity extends Activity {
     private void showPage(int page) {
         int previous = currentPage;
         currentPage = page;
+        if (page == P_SYS) startGraphFrames();
         View[] pages = pageViews();
         for (int i = 0; i < pages.length; i++) {
             pages[i].animate().cancel();
@@ -682,10 +684,11 @@ public class MainActivity extends Activity {
         }
         setPin(pinVhal, vhalConnected ? 1 : 0);
         setPin(pinNet, remoteHost != null ? 1 : 0);
-        String foot = footText();
+        RemoteGate.Session pc = remoteHost == null ? null : remoteHost.session();
+        String foot = footText(remoteHost != null, pc != null);
         if (railFoot != null && !foot.contentEquals(railFoot.getText())) {
             railFoot.setText(foot);
-            railFoot.setTextColor(remoteHost != null ? ACCENT : INK3);
+            railFoot.setTextColor(pc != null ? OK : remoteHost != null ? ACCENT : INK3);
         }
         if (historyText != null) renderHistory();
     }
@@ -693,8 +696,11 @@ public class MainActivity extends Activity {
     private TextView railFoot;
 
     /** Rail footer: says plainly when the Remote tunnel is sending data out of the car. */
-    private String footText() {
-        return (remoteHost != null ? "Remote on · tunnel to PC open" : "Offline · sends no data out") + "\nv0.1";
+    private static String footText(boolean remoteOn, boolean pcConnected) {
+        String state = pcConnected ? "PC connected · Remote on"
+                : remoteOn ? "Remote on · tunnel to PC open"
+                : "Offline · sends no data out";
+        return state + "\nv0.1";
     }
 
     // ---- Switch row helper (D5) ------------------------------------------------
@@ -1582,12 +1588,15 @@ public class MainActivity extends Activity {
 
     // ---- Remote (tailcat tunnel + car-screen code gate) -------------------------------------
 
-    private static final long REMOTE_MS = 30 * 60 * 1000L;
     private static final long PAIR_MS = 60 * 1000L;
     private RemoteHost remoteHost;
     private RemoteCode remoteCode;
     private long remoteEnd;
-    private TextView remoteStatus, remoteIdText, remoteCodeText, remoteLeft, remoteMsg, remoteStart, remotePair;
+    private boolean remoteNoLimit;
+    private TextView remoteStatus, remoteIdText, remoteCodeText, remoteLeft, remoteMsg, remoteStart, remotePair, remoteCap;
+    private final View[] pathDot = new View[4], pathLink = new View[3];
+    private final TextView[] pathLabel = new TextView[4];
+    private boolean adbListening;
     private View remoteDot;
     private RingView remoteRing;
     private SwitchView permShell, permFiles, permInstall;
@@ -1651,6 +1660,55 @@ public class MainActivity extends Activity {
     }
 
     private static final String REMOTE_HINT = "A new code appears after expiry or first use";
+    private static final String REMOTE_LIVE = "A PC is connected · the code is hidden until it leaves";
+
+    /** Car ADB, Code gate, Tunnel, PC: lit orange when ready, green once a PC is connected. */
+    private LinearLayout buildRemotePath() {
+        String[] names = {"Car ADB", "Code gate", "Tunnel", "PC"};
+        LinearLayout path = row();
+        path.setGravity(Gravity.TOP);
+        path.setPadding(0, dp(8), 0, dp(18));
+        for (int i = 0; i < 4; i++) {
+            LinearLayout node = column();
+            node.setGravity(Gravity.CENTER_HORIZONTAL);
+            pathDot[i] = new View(this);
+            node.addView(pathDot[i], new LinearLayout.LayoutParams(dp(12), dp(12)));
+            pathLabel[i] = label(names[i], 12, INK3, false);
+            pathLabel[i].setGravity(Gravity.CENTER);
+            pathLabel[i].setPadding(0, dp(6), 0, 0);
+            node.addView(pathLabel[i]);
+            path.addView(node, new LinearLayout.LayoutParams(dp(78), -2));
+            if (i < 3) {
+                pathLink[i] = new View(this);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(2), 1f);
+                lp.topMargin = dp(5);   // centre on the 12 dp dots
+                path.addView(pathLink[i], lp);
+            }
+        }
+        return path;
+    }
+
+    /** Node colours: connected = all green, else a ready node is orange and the rest stay dim. Skips unchanged states. */
+    private void paintRemotePath(boolean connected, boolean h) {
+        boolean[] ready = {adbListening, h, h && remoteHost.address() != null, connected};
+        for (int i = 0; i < 4; i++) {
+            int color = connected ? OK : ready[i] ? ACCENT : INK4;
+            Object tag = pathDot[i].getTag();
+            if (!(tag instanceof Integer) || (Integer) tag != color) {
+                pathDot[i].setTag(color);
+                pathDot[i].setBackground(rounded(color, color, 6));
+                pathLabel[i].setTextColor(connected ? OK : ready[i] ? TEXT : INK3);
+            }
+            if (i < 3) {
+                int link = connected ? OK : ready[i] && ready[i + 1] ? ACCENT : INK4;
+                Object lt = pathLink[i].getTag();
+                if (!(lt instanceof Integer) || (Integer) lt != link) {
+                    pathLink[i].setTag(link);
+                    pathLink[i].setBackgroundColor(link);
+                }
+            }
+        }
+    }
 
     private void buildRemotePage(LinearLayout main) {
         LinearLayout cols = row();
@@ -1672,7 +1730,8 @@ public class MainActivity extends Activity {
         ringBox.addView(remoteRing, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout inner = column();
         inner.setGravity(Gravity.CENTER);
-        inner.addView(cap("CODE · 45 S"));
+        remoteCap = cap("CODE · 45 S");
+        inner.addView(remoteCap);
         remoteCodeText = label("", 38, TEXT, true);
         remoteCodeText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         remoteCodeText.setLetterSpacing(0.04f);
@@ -1699,6 +1758,7 @@ public class MainActivity extends Activity {
         remoteMsg.setPadding(0, dp(6), 0, 0);
         c.addView(remoteMsg, new LinearLayout.LayoutParams(-1, -2));
         c.addView(spacer(), new LinearLayout.LayoutParams(0, 0, 1f));
+        c.addView(buildRemotePath());
         LinearLayout buttons = row();
         remoteStart = button("Start", true);
         remoteStart.setOnClickListener(v -> {
@@ -1723,11 +1783,80 @@ public class MainActivity extends Activity {
         p.addView(permRow("Files", "adb push / pull (sync)", permFiles, "files", true));
         p.addView(divider());
         p.addView(permRow("Install APK", "adb install · also needs Files", permInstall, "install", true));
+        p.addView(divider());
+        p.addView(sessionLimitRow());
         TextView note = label("Changes apply to the next connection. Turning Files or Install on asks for the PIN.", 12, MUTED, false);
         note.setPadding(0, dp(12), 0, 0);
         p.addView(note);
         cols.addView(p, withMarginLeft(0, -1, 1f, 16));
         main.addView(cols, new LinearLayout.LayoutParams(-1, 0, 1f));
+    }
+
+    /**
+     * Session length slider, one tick label under every step. The track is inset by half a label cell so each thumb
+     * stop sits exactly over its label. Saved at once; applies to the next connection.
+     */
+    private LinearLayout sessionLimitRow() {
+        final int steps = RemoteLimit.MINUTES.length;
+        LinearLayout box = column();
+        box.setPadding(0, dp(18), 0, dp(6));
+        LinearLayout head = row();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(label("Session limit", 16, TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        final TextView value = label("", 16, ACCENT, true);
+        head.addView(value);
+        box.addView(head);
+        int minutes = remotePerms().getInt("limit", RemoteLimit.DEFAULT_MINUTES);
+        final android.widget.SeekBar bar = new android.widget.SeekBar(this);
+        bar.setMax(steps - 1);
+        GradientDrawable track = rounded(LINE, LINE, 5);
+        track.setSize(-1, dp(6));
+        GradientDrawable fill = rounded(ACCENT, ACCENT, 5);
+        fill.setSize(-1, dp(6));
+        android.graphics.drawable.LayerDrawable layers = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+                track, new android.graphics.drawable.ClipDrawable(fill, Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL)});
+        layers.setId(0, android.R.id.background);
+        layers.setId(1, android.R.id.progress);
+        bar.setProgressDrawable(layers);
+        GradientDrawable thumb = new GradientDrawable();
+        thumb.setShape(GradientDrawable.OVAL);
+        thumb.setColor(ACCENT);
+        thumb.setStroke(dp(2), BG);
+        thumb.setSize(dp(22), dp(22));
+        bar.setThumb(thumb);
+        bar.setThumbOffset(0);   // thumb centre on the track end, so the end stops line up with the end labels
+        bar.setSplitTrack(false);
+        bar.setPadding(0, dp(4), 0, dp(4));
+        box.addView(bar, new LinearLayout.LayoutParams(-1, dp(30)));
+        final TextView[] ticks = new TextView[steps];
+        LinearLayout labels = row();
+        for (int k = 0; k < steps; k++) {
+            int m = RemoteLimit.MINUTES[k];
+            ticks[k] = label(m == 0 ? "Off" : m == 90 ? "1 h 30" : m >= 60 ? m / 60 + " h" : m + " min", 11, INK3, false);
+            ticks[k].setGravity(Gravity.CENTER);
+            labels.addView(ticks[k], new LinearLayout.LayoutParams(0, -2, 1f));
+        }
+        box.addView(labels);
+        box.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int inset = (r - l) / (2 * steps);   // half a label cell on each side
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) bar.getLayoutParams();
+            // margins, not padding: a SeekBar only recomputes its track when its size changes
+            if (lp.leftMargin != inset) { lp.leftMargin = inset; lp.rightMargin = inset; bar.setLayoutParams(lp); }
+        });
+        android.widget.SeekBar.OnSeekBarChangeListener change = new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar b, int progress, boolean fromUser) {
+                int m = RemoteLimit.MINUTES[progress];
+                value.setText(RemoteLimit.label(m));
+                for (int k = 0; k < steps; k++) ticks[k].setTextColor(k == progress ? TEXT : INK3);
+                if (fromUser) remotePerms().edit().putInt("limit", m).apply();
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar b) { }
+            @Override public void onStopTrackingTouch(android.widget.SeekBar b) { }
+        };
+        bar.setOnSeekBarChangeListener(change);
+        bar.setProgress(RemoteLimit.stepOf(minutes));
+        change.onProgressChanged(bar, bar.getProgress(), false);
+        return box;
     }
 
     private void startRemote() {
@@ -1746,7 +1875,8 @@ public class MainActivity extends Activity {
                 if (fe != null) { remoteMsg.setText(fe); return; }
                 remoteHost = h;
                 remoteCode = rc;
-                remoteEnd = System.currentTimeMillis() + REMOTE_MS;
+                remoteEnd = RemoteLimit.endMs(System.currentTimeMillis(), remotePerms().getInt("limit", RemoteLimit.DEFAULT_MINUTES));
+                remoteNoLimit = remotePerms().getInt("limit", RemoteLimit.DEFAULT_MINUTES) <= 0;
                 remoteMsg.setText(REMOTE_HINT);
                 addHistory("Remote on");
                 paintRemote();
@@ -1770,21 +1900,45 @@ public class MainActivity extends Activity {
         if (h != null && System.currentTimeMillis() >= remoteEnd) { stopRemote(true); h = null; }
         if (h == null || h.address() == null || remoteCode == null) {
             remoteStatus.setText("Off");
+            remoteStatus.setTextColor(MUTED);
             remoteDot.setVisibility(View.GONE);
             remoteIdText.setText("");
             setCodeText("");
             remoteLeft.setText("");
+            remoteRing.setConnected(false);
             remoteRing.setRemaining(0);
             remoteStart.setText("Start");
+            remotePair.setAlpha(0.4f);   // nothing to pair with while Remote is off
+            paintRemotePath(false, false);
             return;
         }
         long now = System.currentTimeMillis();
-        long min = Math.max(1, (remoteEnd - now + 59999) / 60000);
-        remoteStatus.setText("On \u00b7 " + min + " min");
+        long min = remoteNoLimit ? 0 : Math.max(1, (remoteEnd - now + 59999) / 60000);   // MAX_VALUE + slack would overflow
+        String timeText = remoteNoLimit ? "no limit" : min + " min";
+        RemoteGate.Session session = h.session();
+        boolean connected = session != null;
+        remoteStatus.setText(connected ? "Connected \u00b7 " + (session.name == null ? "PC" : session.name) : "On \u00b7 " + timeText);
+        remoteStatus.setTextColor(connected ? OK : MUTED);
+        remoteDot.setBackground(rounded(connected ? OK : ACCENT, connected ? OK : ACCENT, 5));
         remoteDot.setVisibility(View.VISIBLE);
         remoteStart.setText("Stop");
+        remotePair.setAlpha(1f);
+        paintRemotePath(connected, true);
         if (currentPage != P_REMOTE) return;
         remoteIdText.setText("ID " + RemoteIdentity.deviceId(h.address()));
+        remoteRing.setConnected(connected);
+        boolean hint = remoteMsg.getText().toString().equals(REMOTE_HINT) || remoteMsg.getText().toString().equals(REMOTE_LIVE);
+        if (hint) remoteMsg.setText(connected ? REMOTE_LIVE : REMOTE_HINT);
+        if (connected) {   // the code is hidden while a PC is connected; the ring turns green
+            remoteCap.setText("SESSION");
+            remoteCodeText.setTextSize(28);
+            setCodeText("Connected");
+            remoteLeft.setText(remoteNoLimit ? "no limit" : min + " min left");
+            remoteRing.setRemaining(0);
+            return;
+        }
+        remoteCap.setText("CODE \u00b7 45 S");
+        remoteCodeText.setTextSize(38);
         String code = remoteCode.current(now);
         setCodeText(code.substring(0, 3) + " " + code.substring(3));
         long left = remoteCode.expiresInMs(now);
@@ -2618,6 +2772,7 @@ public class MainActivity extends Activity {
     private StatsRunner taskRunner;
     private TaskStats.Sample taskCur;
     private Map<Integer, Float> taskPcts = new HashMap<>();
+    private volatile TaskStats.Names taskNames;
     private Map<String, Long> taskDu;
     private final Map<String, TaskStats.AppInfo> appInfoCache = Collections.synchronizedMap(new HashMap<>());
     private TaskStats.Filter taskFilter = TaskStats.Filter.ALL;
@@ -2971,6 +3126,7 @@ public class MainActivity extends Activity {
         taskActionMsg = false;
         appInfoCache.clear();
         taskDu = null;
+        taskNames = null;
         taskOpenMs = System.currentTimeMillis();
         taskCur = null;
         taskPcts = new HashMap<>();
@@ -3005,11 +3161,18 @@ public class MainActivity extends Activity {
             String text = runner.beat();
             TaskStats.Sample s = text == null ? null : TaskStats.parse(text);
             Map<String, Long> du = needDu ? TaskStats.parseDu(runner.readSide(TaskStats.DU_REPORT, taskOpenMs)) : null;
+            String dsText = runner.readSide(TaskStats.DS_REPORT, taskOpenMs);
+            final TaskStats.Names ns = dsText != null ? TaskStats.parseDs(dsText) : null;
             // warm the app-info cache on this worker thread so PackageManager lookups don't block the UI
-            if (s != null) for (TaskStats.Proc p : s.procs) appInfo(p.pkg);
-            if (s != null || (du != null && !du.isEmpty())) runOnUiThread(() -> {
+            final TaskStats.Names toWarm = ns != null ? ns : taskNames;
+            if (toWarm != null) for (String pkg : new java.util.HashSet<>(toWarm.pidPkg.values())) appInfo(pkg);
+            if (s != null || (du != null && !du.isEmpty()) || ns != null) runOnUiThread(() -> {
                 if (!tasksVisible) return;
                 if (du != null && !du.isEmpty()) taskDu = du;
+                if (ns != null) {
+                    taskNames = ns;
+                    if (taskCur != null) TaskStats.enrich(taskCur, ns);   // re-enrich existing sample with new names
+                }
                 if (s != null) applyTaskSample(s);
                 if (taskCollapsing == 0) paintTasks();   // a stopped row is still fading out: its end rebuilds
             });
@@ -3022,6 +3185,7 @@ public class MainActivity extends Activity {
     }
 
     private void applyTaskSample(TaskStats.Sample s) {
+        if (taskNames != null) TaskStats.enrich(s, taskNames);
         taskPcts = TaskStats.cpuPcts(taskCur, s);
         taskCur = s;
         taskReportMs = SystemClock.elapsedRealtime();
@@ -3111,7 +3275,7 @@ public class MainActivity extends Activity {
             taskAdapter.notifyDataSetChanged();
             return;
         }
-        TaskStats.Table t = TaskStats.build(taskCur, taskPcts, this::appInfo, taskDu, taskFilter, getPackageName());
+        TaskStats.Table t = TaskStats.build(taskCur, taskPcts, taskNames, this::appInfo, taskDu, taskFilter, getPackageName());
         taskCpuKnown = t.cpuKnown;
         taskCpuTotal.setText(t.cpuKnown ? String.format(Locale.US, "%.0f %%", t.cpu) : "…");
         ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
@@ -3385,6 +3549,7 @@ public class MainActivity extends Activity {
 
     private void paint(boolean adbOn, boolean gmwUp, List<String> ips) {
         this.gmwUp = gmwUp;
+        this.adbListening = adbOn;
         if (gmwUp && fileNoGmw) { fileSay("", MUTED); if (fileDir != null) openDir(fileDir); }
         statAdb.setText(adbOn ? "ON" : "OFF");
         statAdb.setTextColor(adbOn ? ACCENT : TEXT);
@@ -3815,6 +3980,27 @@ public class MainActivity extends Activity {
     }
 
     /** 60 s area graph like Windows Task Manager: series a = accent line + fill, b = muted line; NaN = gap. */
+    /** Every System graph, redrawn together by one clock (see {@link #drawGraphFrame()}). */
+    private final List<GraphView> graphs = new ArrayList<>();
+    private final Handler graphClock = new Handler(Looper.getMainLooper());
+    private final Runnable graphFrame = this::drawGraphFrame;
+
+    /** Restart the System graph clock; it stops itself when the page is hidden or the activity paused. */
+    private void startGraphFrames() {
+        graphClock.removeCallbacks(graphFrame);
+        graphClock.post(graphFrame);
+    }
+
+    /**
+     * One clock for all graphs at ~30 fps. Each graph used to post its own 33 ms redraw, so ten timers drifted out of
+     * phase and the page ran near 60 fps (522 frames in 5 s on the car, app at ~33 % CPU).
+     */
+    private void drawGraphFrame() {
+        if (!(animsOn() && resumed && currentPage == P_SYS)) return;
+        for (GraphView g : graphs) g.invalidate();
+        graphClock.postDelayed(graphFrame, 33);
+    }
+
     final class GraphView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
@@ -3825,7 +4011,7 @@ public class MainActivity extends Activity {
         private long sampleMs;   // uptime of the last set(): the line glides one step left over the next second
         private float glide = 1f;
 
-        GraphView(Context context) { super(context); }
+        GraphView(Context context) { super(context); graphs.add(this); }
 
         void set(float[] a, float[] b, float max) {
             this.a = a;
@@ -3839,7 +4025,6 @@ public class MainActivity extends Activity {
             float w = getWidth(), h = getHeight(), r = dp(6);
             boolean live = animsOn() && resumed && currentPage == P_SYS;
             glide = live ? Motion.glideFraction(SystemClock.uptimeMillis(), sampleMs, 1000) : 1f;
-            if (glide < 1f) postInvalidateDelayed(33);   // cap at ~30 fps; stops at 1 or when hidden
             canvas.save();
             canvas.clipRect(0, 0, w, h);
             paint.setStyle(Paint.Style.FILL);
@@ -3899,6 +4084,7 @@ public class MainActivity extends Activity {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
         private long remaining;
+        private boolean connected;
 
         RingView(Context context) {
             super(context);
@@ -3908,6 +4094,10 @@ public class MainActivity extends Activity {
         }
 
         private long setAtMs;
+
+        void setConnected(boolean value) {
+            if (connected != value) { connected = value; invalidate(); }
+        }
 
         void setRemaining(long ms) {
             setAtMs = SystemClock.uptimeMillis();
@@ -3919,6 +4109,11 @@ public class MainActivity extends Activity {
             rect.set(pad, pad, getWidth() - pad, getHeight() - pad);
             paint.setColor(LINE);
             canvas.drawOval(rect, paint);
+            if (connected) {   // full green ring while a PC is connected
+                paint.setColor(OK);
+                canvas.drawOval(rect, paint);
+                return;
+            }
             // continuous sweep: count down between the 1 s ticks, one frame at a time, only while the page is on screen
             boolean live = animsOn() && resumed && currentPage == P_REMOTE && remoteHost != null && remaining > 0;
             long elapsed = Math.min(1000, Math.max(0, SystemClock.uptimeMillis() - setAtMs));

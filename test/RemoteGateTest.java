@@ -88,6 +88,25 @@ public final class RemoteGateTest {
         byte[] back = new byte[m.length];
         new java.io.DataInputStream(a.getInputStream()).readFully(back);
         check("echo through proxy", java.util.Arrays.equals(m, back));
+        // who is connected: name from the first line, cleared when the PC leaves
+        check("session visible while connected", gate.session() != null && gate.session().name == null);
+        a.close();
+        Thread.sleep(300);
+        check("session cleared after the PC disconnects", gate.session() == null);
+        Socket named = open(port);
+        named.getOutputStream().write((code.get() + " Office-PC_2\n").getBytes());
+        check("code + name -> OK", line(named).equals("OK"));
+        Thread.sleep(100);
+        check("PC name reported", gate.session() != null && "Office-PC_2".equals(gate.session().name));
+        named.close();
+        Thread.sleep(300);
+        check("name parse: code only", RemoteGate.codePart("123456").equals("123456") && RemoteGate.namePart("123456") == null);
+        check("name parse: split", RemoteGate.codePart("123456 PC").equals("123456") && "PC".equals(RemoteGate.namePart("123456 PC")));
+        check("name parse: unsafe characters dropped", "ab".equals(RemoteGate.namePart("123456 a<b>")) && RemoteGate.namePart("123456 <>") == null);
+        check("name parse: capped at 20", RemoteGate.namePart("123456 " + "x".repeat(40)).length() == 20);
+        a = open(port);
+        a.getOutputStream().write((code.get() + "\n").getBytes());
+        check("reconnect after name test -> OK", line(a).equals("OK"));
         // concurrent session
         Socket b2 = open(port);
         b2.getOutputStream().write((code.get() + "\n").getBytes());
