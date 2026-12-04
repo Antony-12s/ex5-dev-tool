@@ -4342,11 +4342,11 @@ public class MainActivity extends Activity {
         LinearLayout detailCol = column();
         ScrollView detailScroll = new ScrollView(this);
         appsDetailBox = column();
-        appsDetailBox.setPadding(dp(20), dp(16), dp(20), dp(8));
+        appsDetailBox.setPadding(dp(20), dp(10), dp(20), dp(4));
         detailScroll.addView(appsDetailBox);
         detailCol.addView(detailScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         appsActionsBox = column();
-        appsActionsBox.setPadding(dp(20), 0, dp(20), dp(4));
+        appsActionsBox.setPadding(dp(20), 0, dp(20), dp(2));
         detailCol.addView(appsActionsBox, new LinearLayout.LayoutParams(-1, -2));
         split.addView(detailCol, new LinearLayout.LayoutParams(0, -1, 1f));
         wt.addView(split, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -4848,37 +4848,48 @@ public class MainActivity extends Activity {
         final boolean self = e.pkg.equals(getPackageName());
         final AppDetail.Info info = appsDetail;
 
+        // compact header: one line (small letter icon, title, package and signer); the car's own bars leave little height
         LinearLayout head = row();
         head.setGravity(Gravity.CENTER_VERTICAL);
         String title = appTitle(e.pkg);
-        TextView icon = label(title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(Locale.ROOT), 18, TEXT, true);
+        TextView icon = label(title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(Locale.ROOT), 13, TEXT, true);
         icon.setGravity(Gravity.CENTER);
-        icon.setBackground(rounded(RAISED, LINE, 12));
-        head.addView(icon, new LinearLayout.LayoutParams(dp(46), dp(46)));
-        LinearLayout headText = column();
-        headText.setPadding(dp(14), 0, 0, 0);
-        headText.addView(label(title + "  ·  user " + e.user, 18, TEXT, true));
+        icon.setBackground(rounded(RAISED, LINE, 8));
+        head.addView(icon, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        TextView headTitle = label(title + "  ·  user " + e.user, 16, TEXT, true);
+        headTitle.setSingleLine(true);
+        headTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        headTitle.setMaxWidth(dp(280));
+        headTitle.setPadding(dp(10), 0, 0, 0);
+        head.addView(headTitle, new LinearLayout.LayoutParams(-2, -2));
         TextView sub = label(e.pkg + "  ·  signer " + (appsSigner.isEmpty() ? "…" : appsSigner), 12, MUTED, false);
         sub.setTypeface(Typeface.MONOSPACE);
-        headText.addView(sub);
-        head.addView(headText, new LinearLayout.LayoutParams(0, -2, 1f));
+        sub.setSingleLine(true);
+        sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        sub.setPadding(dp(12), 0, 0, 0);
+        head.addView(sub, new LinearLayout.LayoutParams(0, -2, 1f));
         appsDetailBox.addView(head);
 
+        // facts: one inset strip, four cells (key and value on one line, the sub-text under them)
         LinearLayout tiles = row();
-        tiles.setPadding(0, dp(14), 0, dp(14));
+        tiles.setBackground(rounded(INSET, LINE, 10));
+        tiles.setPadding(dp(12), dp(6), dp(12), dp(6));
         tiles.addView(detailTile("Version",
                 info == null ? "…" : (info.versionName.isEmpty() ? "—" : info.versionName),
-                info == null ? "" : info.versionCode >= 0 ? "code " + info.versionCode : ""), tileParams(0));
+                info == null ? "" : info.versionCode >= 0 ? "code " + info.versionCode : ""), tileParams(0, 1.3f));
         tiles.addView(detailTile("Updated",
                 info == null ? "…" : shortDate(info.lastUpdate),
-                info == null ? "" : "installed " + shortDate(info.firstInstall)), tileParams(8));
+                info == null ? "" : "installed " + shortDate(info.firstInstall)), tileParams(10, 1.1f));
         tiles.addView(detailTile("Data",
                 info == null ? "…" : AppList.size(info.dataBytes),
-                info == null ? "" : "cache " + AppList.size(info.cacheBytes)), tileParams(8));
+                info == null ? "" : "cache " + AppList.size(info.cacheBytes)), tileParams(10, 0.8f));
         tiles.addView(detailTile("State",
                 info == null ? "…" : info.disabled ? "Disabled" : "Enabled",
-                info == null ? "" : e.system ? "system app" : "user app"), tileParams(8));
-        appsDetailBox.addView(tiles);
+                info == null ? "" : e.system ? "system app" : "user app"), tileParams(10, 0.8f));
+        LinearLayout.LayoutParams tilesLp = new LinearLayout.LayoutParams(-1, -2);
+        tilesLp.topMargin = dp(8);
+        tilesLp.bottomMargin = dp(4);
+        appsDetailBox.addView(tiles, tilesLp);
 
         if (appsDetailError != null) appsDetailBox.addView(label(appsDetailError, 13, WARN, false));
         if (info != null && !info.found) appsDetailBox.addView(label("Not installed for user " + e.user + ".", 13, WARN, false));
@@ -4886,11 +4897,13 @@ public class MainActivity extends Activity {
         // permissions: filter by granted or denied
         LinearLayout permHead = row();
         permHead.setGravity(Gravity.CENTER_VERTICAL);
-        permHead.setPadding(0, dp(8), 0, dp(6));
+        permHead.setPadding(0, dp(2), 0, dp(2));
         permHead.addView(cap("Permissions"), new LinearLayout.LayoutParams(0, -2, 1f));
         String[] permNames = {"All", "Granted", "Denied"};
         for (int i = 0; i < permNames.length; i++) {
             TextView t = pill(permNames[i] + (info == null ? "" : " " + (i == 0 ? info.permissions.size() : i == 1 ? info.granted() : info.denied())));
+            t.setPadding(dp(12), dp(4), dp(12), dp(4));
+            t.setMinHeight(dp(32));
             final int which = i;
             t.setOnClickListener(v -> { appsPermFilter = which; paintAppsDetail(); });
             stylePill(t, i == appsPermFilter);
@@ -4902,8 +4915,12 @@ public class MainActivity extends Activity {
                 boolean granted = en.getValue();
                 if (appsPermFilter == 1 && !granted || appsPermFilter == 2 && granted) continue;
                 LinearLayout pr = row();
-                pr.setPadding(0, dp(6), 0, dp(6));
-                pr.addView(label(en.getKey().replace("android.permission.", ""), 13, TEXT, false), new LinearLayout.LayoutParams(0, -2, 1f));
+                pr.setGravity(Gravity.CENTER_VERTICAL);
+                pr.setPadding(0, dp(4), 0, dp(4));
+                TextView pn = label(en.getKey().replace("android.permission.", ""), 13, TEXT, false);
+                pn.setSingleLine(true);
+                pn.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+                pr.addView(pn, new LinearLayout.LayoutParams(0, -2, 1f));
                 pr.addView(label(granted ? "granted" : "denied", 12, granted ? OK : BAD, false));
                 appsDetailBox.addView(pr);
                 appsDetailBox.addView(divider());
@@ -4911,7 +4928,7 @@ public class MainActivity extends Activity {
         }
 
         LinearLayout acts = row();
-        acts.setPadding(0, dp(10), 0, 0);
+        acts.setPadding(0, dp(6), 0, 0);
         TextView stop = button("Force stop", false);
         stop.setOnClickListener(v -> appAction(e, AppAdmin.Action.FORCE_STOP));
         acts.addView(stop, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -4925,6 +4942,11 @@ public class MainActivity extends Activity {
         if (!enable) toggle.setTextColor(BAD);
         toggle.setOnClickListener(v -> appAction(e, enable ? AppAdmin.Action.ENABLE : AppAdmin.Action.DISABLE));
         acts.addView(toggle, withMarginLeft(0, -2, 1f, 8));
+        for (int i = 0; i < acts.getChildCount(); i++) {
+            TextView b = (TextView) acts.getChildAt(i);
+            b.setMinHeight(dp(40));
+            b.setPadding(dp(14), dp(6), dp(14), dp(6));
+        }
         if (self || info == null) {
             for (int i = 0; i < acts.getChildCount(); i++) {
                 acts.getChildAt(i).setEnabled(false);
@@ -4934,21 +4956,29 @@ public class MainActivity extends Activity {
         appsActionsBox.addView(divider());
         appsActionsBox.addView(acts);
         TextView hint = riskyHint(self ? "Dev Tool cannot stop, clear or disable itself."
-                : "Clear data and Disable: confirm + PIN, gear P only. Force stop needs no PIN. Now: " + drive.describe() + ".");
-        hint.setPadding(0, dp(6), 0, dp(2));
+                : "Clear data / Disable: confirm + PIN, gear P only. Force stop: no PIN. Now: " + drive.describe() + ".");
+        hint.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 12 * density);
+        hint.setLineSpacing(0, 1f);
+        hint.setSingleLine(true);
+        hint.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        hint.setPadding(0, dp(4), 0, dp(2));
         appsActionsBox.addView(hint);
     }
 
     private View detailTile(String key, String value, String sub) {
         LinearLayout t = column();
-        t.setBackground(rounded(INSET, LINE, 14));
-        t.setPadding(dp(14), dp(10), dp(14), dp(10));
-        t.addView(label(key, 12, MUTED, false));
-        TextView v = label(value, 17, TEXT, true);
+        LinearLayout line = row();
+        line.setGravity(Gravity.BOTTOM);
+        TextView k = label(key, 11, MUTED, false);
+        k.setSingleLine(true);
+        line.addView(k, new LinearLayout.LayoutParams(-2, -2));
+        TextView v = label(value, 13, TEXT, true);
         v.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         v.setSingleLine(true);
         v.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        t.addView(v);
+        v.setPadding(dp(6), 0, 0, 0);
+        line.addView(v, new LinearLayout.LayoutParams(0, -2, 1f));
+        t.addView(line);
         TextView s = label(sub, 11, MUTED, false);
         s.setSingleLine(true);
         s.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -4956,8 +4986,8 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    private LinearLayout.LayoutParams tileParams(int leftDp) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+    private LinearLayout.LayoutParams tileParams(int leftDp, float weight) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, weight);
         lp.leftMargin = dp(leftDp);
         return lp;
     }
