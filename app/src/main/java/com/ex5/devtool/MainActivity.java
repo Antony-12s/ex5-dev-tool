@@ -82,8 +82,9 @@ public class MainActivity extends Activity {
     private static final int ACCENT = Color.parseColor("#ff7a1a");
     private static final int RAISED_LINE = Color.parseColor("#3a3a34");
     private static final int ON_ACCENT = Color.parseColor("#1d0e03");
+    private static final int KOFI = Color.parseColor("#6fcdf5");   // Ko-fi button text; border is KOFI at ~0.53
     /** Rail pages, top to bottom. */
-    private static final int P_ADB = 0, P_SYS = 1, P_TASKS = 2, P_SIGNALS = 3, P_FILES = 4, P_LOG = 5, P_REMOTE = 6, P_APPS = 7, P_RISKY = 8;
+    private static final int P_ADB = 0, P_SYS = 1, P_TASKS = 2, P_SIGNALS = 3, P_FILES = 4, P_LOG = 5, P_REMOTE = 6, P_APPS = 7, P_RISKY = 8, P_ABOUT = 9;
     private static final int INSET = Color.parseColor("#0d0d0c");
     private static final int RAISED = Color.parseColor("#24241f");
     private static final int INK3 = Color.parseColor("#77746b");
@@ -120,7 +121,7 @@ public class MainActivity extends Activity {
     private final SimpleDateFormat fmtDate = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
 
     // pages and live state
-    private final TextView[] navs = new TextView[9];
+    private final TextView[] navs = new TextView[10];
     private View filesPage;
     private View adbPage, remotePage, logPage;
     private View statusPage, tasksPage;
@@ -308,6 +309,11 @@ public class MainActivity extends Activity {
         riskyMain.setVisibility(View.GONE);
         riskyPage = riskyMain;
         buildRiskyPage(riskyMain);
+        LinearLayout aboutMain = row();
+        pages.addView(aboutMain, new FrameLayout.LayoutParams(-1, -1));
+        aboutMain.setVisibility(View.GONE);
+        aboutPage = aboutMain;
+        buildAboutPage(aboutMain);
 
         // driver side (right-hand drive): the rail sits on the right
         LinearLayout rail = column();
@@ -329,7 +335,8 @@ public class MainActivity extends Activity {
         navs[P_REMOTE] = navItem("Remote", false, null);
         navs[P_APPS] = navItem("Apps", false, null);
         navs[P_RISKY] = navItem("Risky actions", false, null);
-        int[] railOrder = {P_ADB, P_SYS, P_TASKS, P_APPS, P_SIGNALS, P_FILES, P_LOG, P_REMOTE, P_RISKY};
+        navs[P_ABOUT] = navItem("About", false, null);
+        int[] railOrder = {P_ADB, P_SYS, P_TASKS, P_APPS, P_SIGNALS, P_FILES, P_LOG, P_REMOTE, P_RISKY, P_ABOUT};
         for (int i : railOrder) {
             final int page = i;
             navs[i].setOnClickListener(v -> showPage(page));
@@ -1176,7 +1183,7 @@ public class MainActivity extends Activity {
     // ---- pages, timer, persist ---------------------------------------------------------
 
     /** Page views in rail order (index = P_* constant). */
-    private View[] pageViews() { return new View[] {adbPage, statusPage, tasksPage, signalPage, filesPage, logPage, remotePage, appsPage, riskyPage}; }
+    private View[] pageViews() { return new View[] {adbPage, statusPage, tasksPage, signalPage, filesPage, logPage, remotePage, appsPage, riskyPage, aboutPage}; }
 
     private void showPage(int page) {
         int previous = currentPage;
@@ -1203,6 +1210,7 @@ public class MainActivity extends Activity {
         if (page == P_LOG) logOpen(); else logClose();
         if (page == P_APPS) appsOpen(); else appsClose();
         if (page == P_RISKY) riskyOpen();
+        if (page == P_ABOUT) aboutOpen();
         if (page == P_SIGNALS) updateSignalPage();
         if (page == P_SIGNALS && adaptMode) startAdapt(); else stopAdapt();
     }
@@ -6749,6 +6757,356 @@ public class MainActivity extends Activity {
         try { Thread.sleep(ms); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
     }
 
+    // ---- About page (design/ui/about/about-C-combined.html) ---------------------------
+
+    private static final String ABOUT_GITHUB = "https://github.com/Antony-12s/ex5-dev-tool";
+    private static final String ABOUT_KOFI = "https://ko-fi.com/catfishfarm";
+    private View aboutPage;
+    private TextView aboutVersion, aboutBuilt, aboutDebug, aboutMsg;
+    private TextView aboutProduct, aboutModel, aboutAndroid, aboutSlot, aboutUser, aboutGmw, aboutSelinux, aboutAdb;
+    private String aboutDebugText;
+    private int aboutGen;
+
+    private void buildAboutPage(LinearLayout main) {
+        main.setPadding(dp(18), dp(16), dp(18), dp(16));
+        // left: identity column
+        LinearLayout id = column();
+        id.setGravity(Gravity.CENTER);
+        id.setBackground(rounded(PANEL, LINE, 16));
+        id.setPadding(dp(18), dp(16), dp(18), dp(16));
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.mipmap.ic_launcher);
+        id.addView(logo, new LinearLayout.LayoutParams(dp(96), dp(96)));
+        TextView name = label("EX5 Dev Tool", 26, TEXT, true);
+        id.addView(name, aboutGap(12));
+        aboutVersion = label("…", 14, MUTED, false);
+        aboutVersion.setTypeface(Typeface.MONOSPACE);
+        id.addView(aboutVersion, aboutGap(10));
+        aboutBuilt = label("", 11, MUTED, false);
+        id.addView(aboutBuilt, aboutGap(8));
+        try {
+            ImageView qr = qrImage(qrBitmap(ABOUT_GITHUB, 330));
+            qr.setPadding(dp(8), dp(8), dp(8), dp(8));
+            qr.setContentDescription("QR for " + ABOUT_GITHUB);
+            LinearLayout.LayoutParams qp = new LinearLayout.LayoutParams(dp(138), dp(138));
+            qp.topMargin = dp(12);
+            id.addView(qr, qp);
+        } catch (WriterException e) {
+            id.addView(label("QR failed", 12, BAD, false), aboutGap(12));
+        }
+        TextView url = label("github.com/Antony-12s/ex5-dev-tool", 12, MUTED, false);
+        url.setTypeface(Typeface.MONOSPACE);
+        id.addView(url, aboutGap(6));
+        TextView kofi = button("\u2615 Support on Ko-fi", false);
+        kofi.setTextColor(KOFI);
+        kofi.setBackground(rounded(RAISED, alpha(KOFI, 0x88), 12));
+        kofi.setOnClickListener(v -> showKofi());
+        LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(-1, -2);
+        kp.topMargin = dp(12);
+        id.addView(kofi, kp);
+        TextView kofiUrl = label("ko-fi.com/catfishfarm", 12, MUTED, false);
+        kofiUrl.setTypeface(Typeface.MONOSPACE);
+        id.addView(kofiUrl, aboutGap(6));
+        TextView lic = button("Licenses", false);
+        lic.setOnClickListener(v -> showLicenses());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(12);
+        id.addView(lic, lp);
+        main.addView(id, new LinearLayout.LayoutParams(dp(330), -1));
+
+        // right: car facts over the debug report
+        LinearLayout right = column();
+        main.addView(right, withMarginLeft(0, -1, 1f, 14));
+        LinearLayout car = card("This car \u00b7 read-only");
+        aboutProduct = aboutRow(car, "Product");
+        aboutModel = aboutRow(car, "Model");
+        aboutAndroid = aboutRow(car, "Android");
+        aboutSlot = aboutRow(car, "Active slot");
+        aboutUser = aboutRow(car, "This app runs as");
+        aboutGmw = aboutRow(car, "Root (GMW)");
+        aboutSelinux = aboutRow(car, "SELinux");
+        aboutAdb = aboutRow(car, "Wireless ADB");
+        TextView never = label("Never shown here: VIN, GPS, Wi-Fi names, IP addresses.", 11, MUTED, false);
+        never.setPadding(0, dp(10), 0, 0);
+        car.addView(never);
+        right.addView(car, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout dbg = column();
+        dbg.setBackground(rounded(PANEL, LINE, 16));
+        dbg.setPadding(dp(20), dp(14), dp(20), dp(14));
+        LinearLayout head = row();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(cap("DEBUG INFO"), new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView save = smallButton("Save as .txt", false);
+        save.setOnClickListener(v -> saveAboutDebug());
+        head.addView(save);
+        TextView copy = smallButton("Copy", true);
+        copy.setOnClickListener(v -> copyAboutDebug());
+        head.addView(copy, marginLeft(8));
+        dbg.addView(head);
+        ScrollView sc = new ScrollView(this);
+        sc.setBackground(rounded(INSET, LINE, 10));
+        sc.setPadding(dp(12), dp(10), dp(12), dp(10));
+        aboutDebug = label("Reading…", 12, MUTED, false);
+        aboutDebug.setTypeface(Typeface.MONOSPACE);
+        aboutDebug.setLineSpacing(0, 1.3f);
+        aboutDebug.setTextIsSelectable(true);
+        sc.addView(aboutDebug, new FrameLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams scp = new LinearLayout.LayoutParams(-1, 0, 1f);
+        scp.topMargin = dp(10);
+        dbg.addView(sc, scp);
+        aboutMsg = label("Masked by pattern; check before you send it to anyone.", 11, MUTED, false);
+        aboutMsg.setPadding(0, dp(8), 0, 0);
+        dbg.addView(aboutMsg);
+        LinearLayout.LayoutParams dp2 = new LinearLayout.LayoutParams(-1, 0, 1f);
+        dp2.topMargin = dp(14);
+        right.addView(dbg, dp2);
+    }
+
+    private LinearLayout.LayoutParams aboutGap(int topDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.topMargin = dp(topDp);
+        return lp;
+    }
+
+    /** One key/value line of the car card: key 150 dp MUTED, value monospace. */
+    private TextView aboutRow(LinearLayout card, String key) {
+        LinearLayout r = row();
+        r.setPadding(0, dp(4), 0, dp(4));
+        r.addView(label(key, 14, MUTED, false), new LinearLayout.LayoutParams(dp(150), -2));
+        TextView v = label("\u2026", 14, TEXT, false);
+        v.setTypeface(Typeface.MONOSPACE);
+        r.addView(v, new LinearLayout.LayoutParams(0, -2, 1f));
+        card.addView(r);
+        return v;
+    }
+
+    /** Hidden android.os.SystemProperties.get by reflection; null when empty or not allowed. Never runs su. */
+    private static String sysProp(String key) {
+        try {
+            Object v = Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, key);
+            String t = v == null ? "" : v.toString().trim();
+            return t.isEmpty() ? null : t;
+        } catch (Exception | LinkageError e) {
+            return null;
+        }
+    }
+
+    /** Text asset from the APK root (no subfolders: aapt2 on Windows breaks them); null when missing. */
+    private String readAsset(String name) {
+        try (InputStream in = getAssets().open(name)) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return new String(out.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            return null;
+        }
+    }
+
+    /** "debug key" when the APK is signed with the SDK debug keystore (CN=Android Debug) or is debuggable. */
+    private String signerKind() {
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) return "debug key";
+        try {
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(),
+                    android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
+            android.content.pm.Signature[] sigs = pi.signingInfo == null ? null : pi.signingInfo.getApkContentsSigners();
+            if (sigs != null && sigs.length > 0) {
+                java.security.cert.X509Certificate cert = (java.security.cert.X509Certificate)
+                        java.security.cert.CertificateFactory.getInstance("X.509")
+                                .generateCertificate(new java.io.ByteArrayInputStream(sigs[0].toByteArray()));
+                if (cert.getSubjectX500Principal().getName().contains("CN=Android Debug")) return "debug key";
+            }
+        } catch (Exception e) {
+            return "key unknown";
+        }
+        return "release key";
+    }
+
+    /** Reads every value once when the page opens (no timer); the socket checks run off the UI thread. */
+    private void aboutOpen() {
+        final int gen = ++aboutGen;
+        String vName = "?";
+        long vCode = 0;
+        try {
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            vName = pi.versionName;
+            vCode = pi.getLongVersionCode();
+        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) { }
+        String info = readAsset("build_info.txt");
+        final String commit = AboutInfo.buildValue(info, "commit");
+        final String built = AboutInfo.buildValue(info, "built");
+        final String versionName = vName;
+        final long versionCode = vCode;
+        aboutVersion.setText(versionName + " \u00b7 code " + versionCode + " \u00b7 " + commit);
+        aboutBuilt.setText("Built " + built + " \u00b7 " + signerKind());
+        final String user = "user " + (android.os.Process.myUid() / 100000);   // UserHandle.PER_USER_RANGE
+        final long[] storage = appsStorage;
+        final String history = History.read(this);
+        new Thread(() -> {
+            String product = Build.PRODUCT;
+            if (product == null || product.isEmpty() || "unknown".equals(product)) product = sysProp("ro.build.product");
+            if (product == null) product = "not available";
+            String slot = sysProp("ro.boot.slot_suffix");
+            String selinux = sysProp("ro.boot.selinux");
+            String persist = sysProp("persist.adb.tcp.port");
+            boolean gmw = GmwClient.isListening(GmwClient.HOST, GmwClient.PORT, 600);
+            boolean adb = GmwClient.isListening(GmwClient.HOST, WirelessAdb.PORT, 600);
+            final String fProduct = product;
+            final String fSlot = slot == null ? "not available" : slot;
+            final String fSelinux = selinux == null ? "not available" : selinux;
+            final String android = Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + ") \u00b7 " + Build.TYPE;
+            final String adbText = (adb ? "on \u00b7 port " + WirelessAdb.PORT : "off")
+                    + (persist == null ? "" : " \u00b7 persist " + persist);
+            final String text = AboutInfo.debugText("EX5 Dev Tool", versionName, versionCode, commit, built,
+                    fProduct, Build.VERSION.RELEASE + " SDK " + Build.VERSION.SDK_INT + " " + Build.TYPE, fSlot, user,
+                    gmw ? "ready" : "not found", fSelinux, adbText,
+                    storage == null ? null : AboutInfo.storagePercent(storage[0], storage[1]), history);
+            runOnUiThread(() -> {
+                if (gen != aboutGen || isDestroyed()) return;
+                aboutProduct.setText(fProduct);
+                aboutModel.setText(Build.MODEL);
+                aboutAndroid.setText(android);
+                aboutSlot.setText(fSlot);
+                aboutUser.setText(user);
+                aboutGmw.setText(gmw ? "\u25cf ready \u00b7 localhost:" + GmwClient.PORT : "not found");
+                aboutGmw.setTextColor(gmw ? OK : MUTED);
+                aboutSelinux.setText(fSelinux);
+                aboutAdb.setText(adbText);
+                aboutDebugText = text;
+                aboutDebug.setText(text);
+                aboutDebug.setTextColor(TEXT);
+            });
+        }).start();
+    }
+
+    private void aboutSay(String text, int color) {
+        aboutMsg.setText(text);
+        aboutMsg.setTextColor(color);
+    }
+
+    private void copyAboutDebug() {
+        if (aboutDebugText == null) { aboutSay("Still reading, try again in a moment", WARN); return; }
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(ClipData.newPlainText("EX5 Dev Tool debug info", aboutDebugText));
+        aboutSay("Copied (masked). Check it before you send it to anyone.", OK);
+    }
+
+    private void saveAboutDebug() {
+        if (aboutDebugText == null) { aboutSay("Still reading, try again in a moment", WARN); return; }
+        File base = getExternalFilesDir(null);
+        if (base == null) { aboutSay("No storage to save to", BAD); return; }
+        File dir = new File(base, "export");
+        File f = new File(dir, "devtool-debug-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".txt");
+        try {
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException("mkdirs");
+            Files.write(f.toPath(), aboutDebugText.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            aboutSay("Saved: " + f.getAbsolutePath(), OK);
+        } catch (java.io.IOException e) {
+            aboutSay("Save failed: " + e.getClass().getSimpleName(), BAD);
+        }
+    }
+
+    /** QR of the Ko-fi page and a button that hands the link to the browser; the app itself sends nothing. */
+    private void showKofi() {
+        final Bitmap bitmap;
+        try { bitmap = qrBitmap(ABOUT_KOFI, 720); } catch (WriterException e) { aboutSay("QR failed", BAD); return; }
+        Dialog dialog = newDialog();
+        LinearLayout box = dialogBox("Support on Ko-fi");
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(320), dp(320));
+        ip.topMargin = dp(14);
+        box.addView(qrImage(bitmap), ip);
+        TextView url = label("ko-fi.com/catfishfarm", 16, MUTED, false);
+        url.setTypeface(Typeface.MONOSPACE);
+        url.setPadding(0, dp(12), 0, dp(4));
+        box.addView(url);
+        TextView note = label("Scan with your phone, or open it in the car's browser.", 12, MUTED, false);
+        note.setPadding(0, 0, 0, dp(14));
+        box.addView(note);
+        LinearLayout buttons = row();
+        TextView close = button("Close", false);
+        close.setOnClickListener(v -> dismissAnimated(dialog));
+        buttons.addView(close, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView open = button("Open in browser", true);
+        open.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(ABOUT_KOFI)));
+                dismissAnimated(dialog);
+            } catch (android.content.ActivityNotFoundException e) {
+                note.setText("No browser");
+                note.setTextColor(WARN);
+            }
+        });
+        buttons.addView(open, withMarginLeft(0, -2, 1f, 10));
+        box.addView(buttons, new LinearLayout.LayoutParams(-1, -2));
+        showDialog(dialog, box, 460);
+    }
+
+    /** Licenses dialog (design/ui/about/about-C-licenses.html): parts on the left, the text from assets on the right. */
+    private void showLicenses() {
+        final String[] titles = {"tailcat v0.8.0", "ZXing core 3.5.3", "EX5 Dev Tool", "Thanks"};
+        final String[] subs = {"BSD-3-Clause \u00b7 Remote tunnel", "Apache-2.0 \u00b7 QR codes", "GPL-3.0 \u00b7 this app",
+                "Ideas, no code copied"};
+        final String[][] files = {{"license-tailcat-BSD-3-Clause.txt"},
+                {"license-zxing-Apache-2.0.txt", "license-zxing-NOTICE.txt"}, {"license-ex5-dev-tool-GPL-3.0.txt"}, {}};
+        Dialog dialog = newDialog();
+        LinearLayout box = dialogBox("Licenses");
+        box.addView(label("Open-source parts inside this app", 12, MUTED, false));
+        LinearLayout cols = row();
+        LinearLayout list = column();
+        cols.addView(list, new LinearLayout.LayoutParams(dp(280), -2));
+        ScrollView sc = new ScrollView(this);
+        sc.setBackground(rounded(INSET, LINE, 10));
+        sc.setPadding(dp(12), dp(10), dp(12), dp(10));
+        TextView body = label("", 12, TEXT, false);
+        body.setTypeface(Typeface.MONOSPACE);
+        body.setLineSpacing(0, 1.3f);
+        body.setTextIsSelectable(true);
+        sc.addView(body, new FrameLayout.LayoutParams(-1, -2));
+        cols.addView(sc, withMarginLeft(0, dp(330), 1f, 14));
+        final LinearLayout[] items = new LinearLayout[titles.length];
+        for (int i = 0; i < titles.length; i++) {
+            final int k = i;
+            LinearLayout it = column();
+            it.setPadding(dp(14), dp(10), dp(14), dp(10));
+            it.addView(label(titles[i], 14, TEXT, false));
+            TextView sub = label(subs[i], 12, MUTED, false);
+            sub.setTypeface(Typeface.MONOSPACE);
+            it.addView(sub);
+            items[i] = it;
+            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(-1, -2);
+            if (i > 0) ip.topMargin = dp(6);
+            list.addView(it, ip);
+            it.setOnClickListener(v -> {
+                for (int j = 0; j < items.length; j++) {
+                    items[j].setBackground(j == k ? rounded(RAISED, alpha(ACCENT, 0x66), 10) : rounded(RAISED, LINE, 10));
+                }
+                StringBuilder t = new StringBuilder();
+                if (files[k].length == 0) t.append("Ideas from Geely Custom Profiles and EVCC; no code was copied.");
+                for (String f : files[k]) {
+                    String txt = readAsset(f);
+                    if (t.length() > 0) t.append("\n\n");
+                    t.append(txt == null ? "(" + f + " is missing from this APK)" : txt.trim());
+                }
+                body.setText(t);
+                sc.scrollTo(0, 0);
+            });
+        }
+        items[0].performClick();
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
+        cp.topMargin = dp(14);
+        box.addView(cols, cp);
+        TextView hint = label("The full texts ship inside the APK (assets) and are read from there.", 11, MUTED, false);
+        hint.setPadding(0, dp(10), 0, dp(10));
+        box.addView(hint);
+        TextView close = button("Close", true);
+        close.setOnClickListener(v -> dismissAnimated(dialog));
+        box.addView(close, new LinearLayout.LayoutParams(-1, -2));
+        showDialog(dialog, box, 860);
+    }
+
     // ---- view helpers ------------------------------------------------------------------
 
     private int dp(int value) { return Math.round(value * density); }
@@ -6815,7 +7173,7 @@ public class MainActivity extends Activity {
     private TextView navItem(String value, boolean active, String tag) {
         TextView t = label(value + (tag == null ? "" : "  ·  " + tag), 15, active ? TEXT : tag == null ? MUTED : INK3, false);
         t.setPadding(dp(14), 0, dp(14), 0);
-        t.setMinHeight(dp(58));
+        t.setMinHeight(dp(52));   // 10 rail items in the 522 dp that 9 x 58 dp used (car screen ~665 dp tall)
         t.setGravity(Gravity.CENTER_VERTICAL);
         if (active) {
             t.setBackground(rounded(PANEL, LINE, 12));
