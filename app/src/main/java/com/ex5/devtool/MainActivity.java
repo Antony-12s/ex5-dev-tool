@@ -1377,6 +1377,215 @@ public class MainActivity extends Activity {
         showDialog(dialog, box, 560);
     }
 
+    /** Confirm dialog whose yes button must be held for 3 seconds: the destructive steps. */
+    private void confirmHold(String title, String body, Runnable onHeld) {
+        Dialog dialog = newDialog();
+        LinearLayout box = dialogBox(title);
+        TextView text = label(body, 14, MUTED, false);
+        text.setPadding(0, dp(10), 0, 0);
+        box.addView(text);
+        LinearLayout buttons = row();
+        buttons.setGravity(Gravity.END);
+        TextView cancel = button("Cancel", false);
+        cancel.setOnClickListener(v -> dismissAnimated(dialog));
+        final TextView hold = button("Hold 3 s to continue", false);
+        hold.setTextColor(BAD);
+        hold.setBackground(rounded(RAISED, BAD, 12));
+        final Runnable fire = () -> { dismissAnimated(dialog); onHeld.run(); };
+        hold.setOnTouchListener((v, ev) -> {
+            switch (ev.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    hold.setText("Keep holding…");
+                    ticker.postDelayed(fire, REBOOT_HOLD_MS);
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    ticker.removeCallbacks(fire);
+                    hold.setText("Hold 3 s to continue");
+                    return true;
+                default:
+                    return false;
+            }
+        });
+        buttons.addView(cancel);
+        buttons.addView(hold, marginLeft(10));
+        LinearLayout.LayoutParams buttonsParams = new LinearLayout.LayoutParams(-1, -2);
+        buttonsParams.topMargin = dp(16);
+        box.addView(buttons, buttonsParams);
+        showDialog(dialog, box, 560);
+    }
+
+    /** Full SHA-256 of the signer of an installed package, or null when it is not visible here. */
+    private String installedSignerFull(String pkg) {
+        try {
+            android.content.pm.PackageInfo p = getPackageManager().getPackageInfo(pkg,
+                    android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
+            return ApkInstall.fingerprint(p.signingInfo.getApkContentsSigners()[0].toByteArray(), 32);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Full SHA-256 of an APK's signer, or null when the file has no readable signature. */
+    private String apkSignerFull(File f) {
+        try {
+            android.content.pm.PackageInfo p = getPackageManager().getPackageArchiveInfo(f.getPath(),
+                    android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
+            return ApkInstall.fingerprint(p.signingInfo.getApkContentsSigners()[0].toByteArray(), 32);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Install of an update signed with another key: offer the clean uninstall first, in one chain. */
+    private void offerCleanInstall(File apk, android.content.pm.PackageInfo info, String body, String installedFull, String apkFull) {
+        final String pkg = info.packageName;
+        AppAdmin.Verdict v = cleanVerdict(pkg);
+        if (v != AppAdmin.Verdict.OK) { apkSay(refusalText(v), BAD); return; }
+        String text = body + "\n\n⚠ Different signer. Installed: " + installedFull.substring(0, 17) + "…  This file: "
+                + apkFull.substring(0, 17) + "…\nAndroid refuses an update signed with another key. Clean uninstall first: "
+                + "removes the app from users 0 and 11 with all its data, then installs this file.";
+        confirmHold("Clean uninstall, then install?", text,
+                () -> requirePin(() -> cleanThenInstall(apk, info), msg -> apkSay(msg, BAD)));
+    }
+
+    /** Clean uninstall, confirm it from the list, then install. Stops when the package is still listed. */
+    private void cleanThenInstall(final File apk, final android.content.pm.PackageInfo info) {
+        final String pkg = info.packageName;
+        AppAdmin.Verdict v = cleanVerdict(pkg);
+        if (v != AppAdmin.Verdict.OK) { apkSay(refusalText(v), BAD); return; }
+        final String cmd = AppAdmin.cleanUninstallCommand(pkg);
+        if (cmd == null) { apkSay("Refused: unsafe package name", BAD); return; }
+        apkSay("Clean uninstall of " + pkg + " sent…", MUTED);
+        History.add(this, "→ clean uninstall " + pkg + " sent (before install)");
+        new Thread(() -> {
+            boolean sentNow = false;
+            String error = null;
+            try {
+                sentNow = GmwClient.send(cmd);
+            } catch (Exception ex) {
+                error = ex.getClass().getSimpleName();
+            }
+            final boolean sent = sentNow;
+            final boolean gone = sent && removalVerified(pkg, 0, true);
+            final String why = error == null ? "GMW refused" : "GMW " + error;
+            runOnUiThread(() -> {
+                if (!sent) {
+                    apkSay("Clean uninstall not sent: " + why, BAD);
+                    History.add(this, "✗ clean uninstall " + pkg + " · " + why);
+                } else if (!gone) {
+                    apkSay("Still installed after the clean uninstall: install stopped", BAD);
+                    History.add(this, "✗ clean uninstall " + pkg + " not confirmed · install stopped");
+                } else {
+                    History.add(this, "✓ clean uninstall " + pkg + " verified");
+                    runInstall(apk, info);
+                }
+            });
+        }).start();
+    }
+
+    private AppAdmin.Verdict cleanVerdict(String pkg) {
+        TaskStats.AppInfo ai = appInfo(pkg);
+        return AppAdmin.check(AppAdmin.Action.CLEAN_UNINSTALL, pkg, ai != null && ai.system,
+                pkg.equals(getPackageName()), drive.parked());
+    }
+
+    private String refusalText(AppAdmin.Verdict v) {
+        switch (v) {
+            case DENY_SELF: return "Dev Tool cannot change itself";
+            case DENY_SYSTEM_REMOVE: return "System apps cannot be uninstalled from here";
+            case DENY_SYSTEM_DISABLE: return "System apps cannot be disabled from here";
+            case DENY_NOT_PARKED: return "Gear P needed for this (now: " + drive.describe() + ")";
+            default: return "Refused: unsafe package name";
+        }
+    }
+
+    /** After a removal: true when the car's list no longer has the package (for that user, or for any user). */
+    private boolean removalVerified(String pkg, int user, boolean anyUser) {
+        String tag = newReportTag();
+        try {
+            GmwClient.send(AppList.listCommand(rootFilesDir(), tag));
+        } catch (Exception ex) {
+            return false;
+        }
+        for (int i = 0; i < APPS_LIST_WAIT_MS / 200; i++) {
+            String text = readReport(AppList.listReport(tag));
+            if (text != null) {
+                for (AppList.Entry x : AppList.parseList(text)) {
+                    if (x.pkg.equals(pkg) && (anyUser || x.user == user)) return false;
+                }
+                return true;
+            }
+            sleep(200);
+        }
+        return false;
+    }
+
+    /** Runtime permission switch: confirm, PIN, send, then read the details back. */
+    private void confirmPermission(final AppList.Entry e, final String perm, final boolean grant) {
+        AppAdmin.Action a = grant ? AppAdmin.Action.GRANT : AppAdmin.Action.REVOKE;
+        if (!allowed(checkFor(e, a), e)) return;
+        final String cmd = PermCommand.build(grant, e.user, e.pkg, perm);
+        if (cmd == null) { appsSay("Refused: unsafe permission name", BAD); return; }
+        String shortName = perm.replace("android.permission.", "").replace("android.car.permission.", "car.");
+        confirm((grant ? "Grant " : "Revoke ") + shortName + "?",
+                (grant ? "The app gets this permission" : "The app loses this permission until it is granted again")
+                + " for user " + e.user + ".\n" + perm + "\nNothing else changes. The app sees it the next time it asks.",
+                () -> requirePin(() -> sendPermission(e, perm, grant, cmd), msg -> appsSay(msg, BAD)));
+    }
+
+    private void sendPermission(final AppList.Entry e, final String perm, final boolean grant, final String cmd) {
+        final String what = (grant ? "grant " : "revoke ") + perm.replace("android.permission.", "") + " " + e.pkg + " u" + e.user;
+        History.add(this, "→ " + what + " sent");
+        appsSay("Sent: " + what + "…", MUTED);
+        new Thread(() -> {
+            boolean sent = false;
+            String error = null;
+            try {
+                sent = GmwClient.send(cmd);
+            } catch (Exception ex) {
+                error = ex.getClass().getSimpleName();
+            }
+            final boolean fSent = sent;
+            final String why = error == null ? "GMW refused" : "GMW " + error;
+            runOnUiThread(() -> {
+                if (!fSent) {
+                    appsSay("Could not send " + what + ": " + why, BAD);
+                    History.add(this, "✗ " + what + " · " + why);
+                    return;
+                }
+                appsPermCheck = perm;
+                appsPermWhat = what;
+                appsPermExpect = grant;
+                selectApp(e);   // re-reads the details; selectApp checks the switch when they arrive
+            });
+        }).start();
+    }
+
+    /** Copy: the same text as Export, to the clipboard. */
+    private void copyAppInfo(AppList.Entry e) {
+        AppDetail.Info info = appsDetail;
+        if (info == null || info.pkg.isEmpty()) { appsSay("Wait for the details to load first", WARN); return; }
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(ClipData.newPlainText("app info", AppExport.text(info, installedSignerFull(e.pkg))));
+        appsSay("Copied: " + e.pkg + " · " + info.permissions.size() + " permissions", OK);
+    }
+
+    /** Export: the same text as Copy, written to the export folder (shown on the Files page). */
+    private void exportAppInfo(AppList.Entry e) {
+        AppDetail.Info info = appsDetail;
+        if (info == null || info.pkg.isEmpty()) { appsSay("Wait for the details to load first", WARN); return; }
+        File dir = getExternalFilesDir("export");
+        if (dir == null) { appsSay("No storage for the export", BAD); return; }
+        File f = new File(dir, AppExport.fileName(e.pkg, e.user));
+        try {
+            Files.write(f.toPath(), AppExport.text(info, installedSignerFull(e.pkg)).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            appsSay("Saved: " + f.getName() + " (Files page, export folder)", OK);
+        } catch (java.io.IOException ex) {
+            appsSay("Export failed: " + ex.getClass().getSimpleName(), BAD);
+        }
+    }
+
     /** Interface of the active network via ConnectivityManager (apps cannot read /proc/net/route on Android 10+). */
     private String activeInterface() {
         try {
@@ -2885,6 +3094,12 @@ public class MainActivity extends Activity {
                 + "\nThe app gets the permissions it asks for. Install only files you trust."
                 + (older ? "\n⚠ Older than installed: Android will refuse (downgrade)" : "")
                 + (self ? "\n⚠ This is DEV Tool itself: it will close during the update, reopen it after" : "");
+        String installedFull = installedSignerFull(info.packageName);
+        String apkFull = apkSignerFull(apk);
+        if (installedFull != null && apkFull != null && !installedFull.equals(apkFull)) {
+            offerCleanInstall(apk, info, body, installedFull, apkFull);
+            return;
+        }
         confirm("Install APK?", body, () -> requirePin(() -> runInstall(apk, info), msg -> apkSay(msg, BAD)));
     }
 
@@ -4236,7 +4451,10 @@ public class MainActivity extends Activity {
     private EditText appsSearch;
     private ScrollView appsListScroll;
     private View appsSelectedRow;
-    private boolean appsScrollToSelected;   // set when Tasks opened this page on one app
+    private boolean appsScrollToSelected;
+    private String appsPermCheck, appsPermWhat;   // a permission change waiting for its read-back
+    private boolean appsPermExpect;
+    private TextView appsInline;   // the last message, shown above the action buttons (the bottom line can sit under the car bar)   // set when Tasks opened this page on one app
     private TextView appsMsg, appsSortButton, appsSortName, appsSortSize, storageText, storageSub, storageToggle, riskyMsg, riskyGear, riskyRemote;
     private boolean storageOpen;   // legend of the storage card; collapsed by default to keep the app list tall
     private TextView riskyAdbdWireless, riskyAdbdPort, riskyUptime, riskyBootAdb, riskyAdbdButton, riskyRebootButton;
@@ -4522,6 +4740,11 @@ public class MainActivity extends Activity {
     private void appsSay(String value, int color) {
         appsMsg.setText(value);
         appsMsg.setTextColor(color);
+        if (appsInline != null) {
+            appsInline.setText(value);
+            appsInline.setTextColor(color);
+            appsInline.setVisibility(value == null || value.isEmpty() ? View.GONE : View.VISIBLE);
+        }
         appsMsgFromLoad = false;
     }
 
@@ -4964,6 +5187,17 @@ public class MainActivity extends Activity {
                 appsDetail = info;
                 appsSigner = sig;
                 appsDetailError = why;
+                if (appsPermCheck != null && info != null) {
+                    Boolean now = info.runtime.get(appsPermCheck);
+                    if (now != null && now == appsPermExpect) {
+                        appsSay("Verified: " + appsPermWhat, OK);
+                        History.add(this, "✓ " + appsPermWhat + " · verified");
+                    } else {
+                        appsSay("Sent, but the car still shows the old state: " + appsPermWhat, WARN);
+                        History.add(this, "? " + appsPermWhat + " · not verified");
+                    }
+                    appsPermCheck = null;
+                }
                 paintApps();
             });
         }).start();
@@ -4989,6 +5223,14 @@ public class MainActivity extends Activity {
     private void paintAppsDetail() {
         appsDetailBox.removeAllViews();
         appsActionsBox.removeAllViews();
+        if (appsInline == null) {
+            appsInline = label("", 12, MUTED, false);
+            appsInline.setSingleLine(true);
+            appsInline.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            appsInline.setPadding(0, 0, 0, dp(4));
+            appsInline.setVisibility(View.GONE);
+        }
+        appsActionsBox.addView(appsInline);
         final AppList.Entry e = appsSelected;
         if (e == null) {
             appsDetailBox.addView(label("Pick an app on the left. Its details and actions show here.", 15, MUTED, false));
@@ -5017,6 +5259,12 @@ public class MainActivity extends Activity {
         sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
         sub.setPadding(dp(12), 0, 0, 0);
         head.addView(sub, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView copyBtn = pill("⧉ Copy");
+        copyBtn.setOnClickListener(v -> copyAppInfo(e));
+        head.addView(copyBtn, marginLeft(6));
+        TextView exportBtn = pill("⇩ Export");
+        exportBtn.setOnClickListener(v -> exportAppInfo(e));
+        head.addView(exportBtn, marginLeft(6));
         appsDetailBox.addView(head);
 
         // facts: one inset strip, four cells (key and value on one line, the sub-text under them)
@@ -5070,7 +5318,17 @@ public class MainActivity extends Activity {
                 pn.setSingleLine(true);
                 pn.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
                 pr.addView(pn, new LinearLayout.LayoutParams(0, -2, 1f));
-                pr.addView(label(granted ? "granted" : "denied", 12, granted ? OK : BAD, false));
+                if (info.isRuntime(en.getKey())) {
+                    final String perm = en.getKey();
+                    TextView sw = label(granted ? "● on" : "○ off", 12, granted ? OK : BAD, true);
+                    sw.setGravity(Gravity.CENTER);
+                    sw.setMinHeight(dp(40));
+                    sw.setPadding(dp(12), 0, 0, 0);
+                    sw.setOnClickListener(v -> confirmPermission(e, perm, !granted));
+                    pr.addView(sw);
+                } else {
+                    pr.addView(label("fixed · " + (granted ? "granted" : "denied"), 12, MUTED, false));
+                }
                 appsDetailBox.addView(pr);
                 appsDetailBox.addView(divider());
             }
@@ -5102,10 +5360,34 @@ public class MainActivity extends Activity {
                 acts.getChildAt(i).setAlpha(0.4f);
             }
         }
+        LinearLayout acts2 = row();
+        acts2.setPadding(0, dp(6), 0, 0);
+        TextView keep = button("Uninstall, keep data…", false);
+        keep.setTextColor(BAD);
+        keep.setBackground(rounded(RAISED, alpha(BAD, 0x88), 12));
+        keep.setOnClickListener(v -> appAction(e, AppAdmin.Action.UNINSTALL_KEEP));
+        acts2.addView(keep, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView clean = button("Clean uninstall…", false);
+        clean.setTextColor(BAD);
+        clean.setBackground(rounded(RAISED, BAD, 12));
+        clean.setOnClickListener(v -> appAction(e, AppAdmin.Action.CLEAN_UNINSTALL));
+        acts2.addView(clean, withMarginLeft(0, -2, 1f, 8));
+        for (int i = 0; i < acts2.getChildCount(); i++) {
+            TextView b = (TextView) acts2.getChildAt(i);
+            b.setMinHeight(dp(40));
+            b.setPadding(dp(14), dp(6), dp(14), dp(6));
+        }
+        if (self || info == null) {
+            for (int i = 0; i < acts2.getChildCount(); i++) {
+                acts2.getChildAt(i).setEnabled(false);
+                acts2.getChildAt(i).setAlpha(0.4f);
+            }
+        }
         appsActionsBox.addView(divider());
         appsActionsBox.addView(acts);
+        appsActionsBox.addView(acts2);
         TextView hint = riskyHint(self ? "Dev Tool cannot stop, clear or disable itself."
-                : "Clear data / Disable: confirm + PIN, gear P only. Force stop: no PIN. Now: " + drive.describe() + ".");
+                : "Clear data, Disable, Uninstall: gear P + PIN. Clean uninstall: gear P, hold 3 s, PIN. Force stop: no PIN. Now: " + drive.describe() + ".");
         hint.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 12 * density);
         hint.setLineSpacing(0, 1f);
         hint.setSingleLine(true);
@@ -5164,13 +5446,22 @@ public class MainActivity extends Activity {
                 title = "Clear all data of " + e.pkg + "?";
                 body = "Deletes the app's data and cache for user " + e.user + ": logins, settings and saved files. The app starts like new.";
                 break;
+            case UNINSTALL_KEEP:
+                title = "Uninstall " + e.pkg + " for user " + e.user + "?";
+                body = "Removes the app from user " + e.user + " only. Its data is kept: installing the same key again brings it back.";
+                break;
+            case CLEAN_UNINSTALL:
+                title = "Clean uninstall " + e.pkg + "?";
+                body = "Removes the app from users 0 AND 11, with its data and its folders on shared storage. Android then forgets the old signer, so an APK with another key can install. Hold for 3 s, then PIN.";
+                break;
             default:
                 title = "Disable " + e.pkg + "?";
                 body = "Turns the app off for user " + e.user + ". It stops and leaves the launcher until enabled. Enable needs no PIN.";
                 break;
         }
         if (e.system) body += "\n\nSYSTEM APP: this is part of the car. Changing it can break car features until it recreates its data or the car reboots.";
-        confirm(title, body, () -> requirePin(() -> gateAndSend(e, a), msg -> appsSay(msg, BAD)));
+        Runnable go = () -> requirePin(() -> gateAndSend(e, a), msg -> appsSay(msg, BAD));
+        if (AppAdmin.needsHold(a)) confirmHold(title, body, go); else confirm(title, body, go);
     }
 
     /** Re-checks the rules after the PIN, since the gear may have changed while the dialog was open. */
@@ -5188,6 +5479,7 @@ public class MainActivity extends Activity {
             case OK: return true;
             case DENY_SELF: appsSay("Dev Tool cannot change itself", BAD); break;
             case DENY_SYSTEM_DISABLE: appsSay("System apps cannot be disabled from here", BAD); break;
+            case DENY_SYSTEM_REMOVE: appsSay("System apps cannot be uninstalled from here", BAD); break;
             case DENY_NOT_PARKED: appsSay("Gear P needed for this (now: " + drive.describe() + ")", BAD); break;
             default: appsSay("Refused: unsafe package name", BAD); break;
         }
@@ -5199,6 +5491,10 @@ public class MainActivity extends Activity {
             case FORCE_STOP: return TaskStats.forceStopCommand(e.user, e.pkg);
             case CLEAR_DATA: return AppAdmin.clearDataCommand(e.user, e.pkg);
             case DISABLE: return AppAdmin.disableCommand(e.user, e.pkg);
+            case UNINSTALL_KEEP: return AppAdmin.uninstallKeepCommand(e.user, e.pkg);
+            case CLEAN_UNINSTALL: return AppAdmin.cleanUninstallCommand(e.pkg);
+            case GRANT:
+            case REVOKE: return null;   // permissions go through confirmPermission
             default: return AppAdmin.enableCommand(e.user, e.pkg);
         }
     }
@@ -5208,6 +5504,8 @@ public class MainActivity extends Activity {
             case FORCE_STOP: return "force-stop";
             case CLEAR_DATA: return "clear data";
             case DISABLE: return "disable";
+            case UNINSTALL_KEEP: return "uninstall (keep data)";
+            case CLEAN_UNINSTALL: return "clean uninstall";
             default: return "enable";
         }
     }
@@ -5216,6 +5514,7 @@ public class MainActivity extends Activity {
     private void sendAppCommand(final AppList.Entry e, final AppAdmin.Action a, final String cmd) {
         final String what = actionWord(a) + " " + e.pkg + " u" + e.user;
         final boolean toggle = a == AppAdmin.Action.DISABLE || a == AppAdmin.Action.ENABLE;
+        final boolean removal = a == AppAdmin.Action.UNINSTALL_KEEP || a == AppAdmin.Action.CLEAN_UNINSTALL;
         History.add(this, "→ " + what + " sent");
         appsSay("Sent: " + what + "…", MUTED);
         new Thread(() -> {
@@ -5244,6 +5543,7 @@ public class MainActivity extends Activity {
                     }
                 }
             }
+            if (sent && removal) verified = removalVerified(e.pkg, e.user, a == AppAdmin.Action.CLEAN_UNINSTALL);
             final boolean fSent = sent, fVerified = verified;
             final String why = error == null ? "GMW refused" : "GMW " + error;
             runOnUiThread(() -> {
@@ -5259,6 +5559,16 @@ public class MainActivity extends Activity {
                     } else {
                         appsSay("Sent, but the list did not show the change in 8 s", WARN);
                         History.add(this, "? " + what + " · sent, not verified");
+                    }
+                } else if (removal) {
+                    if (fVerified) {
+                        appsSay("Verified: " + what + " is gone from the list", OK);
+                        History.add(this, "✓ " + what + " · verified in the list");
+                        appsSelected = null;
+                        appsDetail = null;
+                    } else {
+                        appsSay("Sent: " + what + ", but the list still shows it. Check again in a moment.", WARN);
+                        History.add(this, "? " + what + " · sent, still listed");
                     }
                 } else {
                     appsSay("Sent: " + what + ". Not read back: this page has no check for it.", MUTED);

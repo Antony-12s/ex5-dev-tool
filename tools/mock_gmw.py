@@ -53,6 +53,19 @@ APPS_TAG = re.compile(r"_(\d{1,19})\.txt\) </dev/null")
 APPS_DETAIL_RE = re.compile(r"\(echo \"pkg ([A-Za-z0-9._]+) user (0|11)\"")
 
 
+# Clean uninstall (AppAdmin.cleanUninstallCommand); {P} = package.
+CLEAN_TEMPLATE = '(pm uninstall --user 0 {P};pm uninstall --user 11 {P};rm -rf /data/media/0/Android/data/{P} /data/media/11/Android/data/{P} /data/media/0/Android/obb/{P} /data/media/11/Android/obb/{P}) </dev/null >/dev/null 2>&1 &'
+CLEAN_PKG = re.compile(r"\(pm uninstall --user 0 ([A-Za-z0-9._]+);")
+
+
+def clean_pkg(command):
+    """Package of a clean-uninstall script the app builds exactly, else None."""
+    m = CLEAN_PKG.match(command)
+    if m and command == CLEAN_TEMPLATE.replace("{P}", m.group(1)):
+        return m.group(1)
+    return None
+
+
 def apps_script(command):
     """Name of the Apps page report script when the command is exactly one the app builds, else None."""
     d, t = APPS_DIR.match(command), APPS_TAG.search(command)
@@ -88,6 +101,10 @@ def apply(command):
         print("mock: apps", apps_script(command), "->", adb("shell", command) or "started", flush=True)
     elif re.fullmatch(r"pm (clear|disable-user|enable) --user (0|11) [A-Za-z0-9._]+", command.strip()):
         print("mock: app ->", adb("shell", *command.split()) or command, flush=True)
+    elif re.fullmatch(r"pm uninstall -k --user (0|11) [A-Za-z0-9._]+", command.strip()) or re.fullmatch(r"pm (grant|revoke) --user (0|11) [A-Za-z0-9._]+ [A-Za-z0-9._]+", command.strip()):
+        print("mock: app ->", adb("shell", command) or command, flush=True)
+    elif clean_pkg(command):
+        print("mock: clean uninstall", clean_pkg(command), "->", adb("shell", command) or "started", flush=True)
     elif command.strip() in ("setprop ctl.restart adbd", "reboot"):
         print("mock: ->", command.strip(), adb("shell", *command.split()) or "sent", flush=True)
     elif log_script(command):

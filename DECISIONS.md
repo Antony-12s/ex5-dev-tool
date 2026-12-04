@@ -153,3 +153,12 @@
 - Car viewer works only when the car's RemoteFilter lets scrcpy's socket through (added in PR #1); not yet tried on the car.
 - Icon: circular exchange arrows, orange on dark (`design/logo/`), embedded as Windows resource 1 so the exe and the Gio window both show it.
 - CLI `pair` from a QR file or the clipboard (`qr.go`, from main) shares the GUI's `decodeQR`/`decodeImage`, so both get the same size caps.
+
+## Apps: copy/export, runtime permission switches, uninstall, clean uninstall (2026-12-04)
+- Copy and Export write the same text (package, user, version, full SHA-256 signer, APK path, every permission with granted/denied and fixed/runtime). Export goes to files/export.
+- Runtime permissions (dumpsys "runtime permissions:" of the asked user only) get an on/off switch: confirm, PIN, `pm grant|revoke --user U`, then the details are read back and the result is shown as verified or not. No gear P (owner's choice, 2026-12-04). Fixed (install) permissions stay read-only.
+- "Uninstall, keep data": `pm uninstall -k --user U`, removes the app from that user only. Verified from the package list. Needs gear P and PIN.
+- "Clean uninstall": removes the app from users 0 and 11 with its data and its folders in Android/data and Android/obb, then the list is read again. Needs gear P, a 3-second hold and PIN. System apps are refused for both uninstall kinds.
+- Files: an APK whose signer differs from the installed app now offers "Clean uninstall, then install" as one chain: hold, PIN, gear P; the install starts only after the list no longer shows the package.
+- Parser: dumpsys permissions are read per user section (the car nests runtime permissions under each user). Verified on the car dump of com.catfish.battery.
+- Not verified yet: the send paths for uninstall, clean uninstall and grant/revoke (gear-gated, and the emulator has no gear signal); the Files chain on a real different-key APK.

@@ -15,8 +15,9 @@ public final class AppDetailTest {
         check("marker gives package and user", "com.android.settings".equals(info.pkg) && info.user == 0);
         check("block found and version read", info.found && "11".equals(info.versionName) && info.versionCode == 30);
         check("install and update times kept as text", "2023-05-04 23:16:28".equals(info.firstInstall) && "2023-05-04 23:16:28".equals(info.lastUpdate));
+        check("code path read", "/system_ext/priv-app/Settings".equals(info.codePath));
         check("user 0 installed and enabled", info.installed && !info.disabled);
-        check("permissions counted (granted only here)", info.granted() > 20 && info.denied() == 0);
+        check("install permissions counted (granted only here)", info.fixed.size() > 20 && info.granted() > 20 && info.denied() == 0);
         check("permission names parsed", info.permissions.containsKey("android.permission.INTERNET") && info.permissions.get("android.permission.INTERNET"));
         check("data = user dir + de dir minus cache", info.dataBytes == (18432 + 2048 - 512) * 1024L && info.cacheBytes == 512 * 1024L);
 
@@ -24,16 +25,30 @@ public final class AppDetailTest {
         String disabled = "pkg com.x.app user 11\n" + "Packages:\n  Package [com.x.app] (abc):\n    versionName=2.0\n    versionCode=7 minSdk=30\n"
                 + "    User 0: ceDataInode=1 installed=true hidden=false enabled=3 instant=false\n"
                 + "    User 11: ceDataInode=2 installed=true hidden=false enabled=2 instant=false\n"
-                + "      android.permission.CAMERA: granted=false\n";
+                + "    install permissions:\n      android.permission.CAMERA: granted=false\n";
         AppDetail.Info d = AppDetail.parse(disabled);
         check("enabled=2 for the asked user is disabled", d.disabled && d.installed && d.versionCode == 7);
-        check("denied permission counted", d.denied() == 1 && d.granted() == 0);
-        // the marker picks the user: user 0 is disabled-user (3) in this text, user 11 is enabled (0)
+        check("denied install permission counted", d.denied() == 1 && d.granted() == 0 && d.fixed.size() == 1);
         String enabled11 = "pkg com.x.app user 11\n" + "Packages:\n  Package [com.x.app] (abc):\n    versionName=2.0\n"
                 + "    User 0: ceDataInode=1 installed=true hidden=false enabled=3 instant=false\n"
                 + "    User 11: ceDataInode=2 installed=true hidden=false enabled=0 instant=false\n";
         check("other user's disabled state ignored", !AppDetail.parse(enabled11).disabled
                 && AppDetail.parse(enabled11.replace("user 11", "user 0")).disabled);
+
+        // runtime permissions: only the asked user's section is changeable; another user's runtime lines are ignored
+        String runtime = "pkg com.x.app user 11\n" + "Packages:\n  Package [com.x.app] (abc):\n    versionName=3.0\n"
+                + "    install permissions:\n      android.permission.INTERNET: granted=true\n"
+                + "    User 0: ceDataInode=1 installed=true hidden=false enabled=0 instant=false\n"
+                + "      runtime permissions:\n        android.permission.CAMERA: granted=true, flags=[ USER_SET]\n"
+                + "    User 11: ceDataInode=2 installed=true hidden=false enabled=0 instant=false\n"
+                + "      runtime permissions:\n        android.permission.ACCESS_FINE_LOCATION: granted=false\n"
+                + "        android.car.permission.CAR_ENERGY: granted=true, flags=[ USER_SET]\n"
+                + "    overlay paths:\n      /product/overlay/x.apk\n";
+        AppDetail.Info r = AppDetail.parse(runtime);
+        check("runtime map holds only the asked user's entries", r.runtime.size() == 2 && r.isRuntime("android.permission.ACCESS_FINE_LOCATION")
+                && !r.isRuntime("android.permission.CAMERA") && !r.isRuntime("android.permission.INTERNET"));
+        check("runtime granted flags parsed", !r.runtime.get("android.permission.ACCESS_FINE_LOCATION") && r.runtime.get("android.car.permission.CAR_ENERGY"));
+        check("install permissions stay fixed", r.fixed.size() == 1 && r.fixed.get("android.permission.INTERNET") && r.permissions.size() == 3);
 
         // another package's block must not leak in
         String other = "pkg com.wanted user 0\nPackages:\n  Package [com.other] (x):\n    versionName=9\n    versionCode=9\n"
@@ -51,6 +66,15 @@ public final class AppDetailTest {
         check("command refuses injection, other users and a bad tag", AppDetail.command("/x", "com.a;reboot", 0, "7") == null
                 && AppDetail.command("/x", "com.a.b", 10, "7") == null && AppDetail.command("/x", "com.a.b", 0, "7 x") == null);
         check("report name carries the tag", cmd.contains("app_detail_7.txt") && "app_detail_7.txt".equals(AppDetail.report("7")));
+
+        // export text
+        String text = AppExport.text(r, "AA:BB");
+        check("export has package, user, version, signer and APK path",
+              text.contains("Package: com.x.app\n") && text.contains("User: 11\n") && text.contains("Version: 3.0\n")
+              && text.contains("Signer SHA-256: AA:BB\n") && text.contains("APK path: unknown\n"));
+        check("export lists each permission with granted/denied and its kind",
+              text.contains("  android.permission.INTERNET granted (fixed)\n") && text.contains("  android.permission.ACCESS_FINE_LOCATION denied (runtime)\n"));
+        check("export without signer says unknown", AppExport.text(r, "").contains("Signer SHA-256: unknown\n"));
 
         if (failures > 0) { System.out.println(failures + " failed"); System.exit(1); }
         System.out.println("all passed");

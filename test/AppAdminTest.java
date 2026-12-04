@@ -62,6 +62,32 @@ public final class AppAdminTest {
         bar = AppAdmin.storageSegments(1000, 400, new ArrayList<>(), "Used");
         check("nothing measured yet: all used space is the remainder", bar.size() == 2 && "Used".equals(bar.get(0).name) && bar.get(0).bytes == 600);
 
+        // removal, copy and permission actions
+        check("keep-data uninstall command", "pm uninstall -k --user 11 com.a.b".equals(AppAdmin.uninstallKeepCommand(11, "com.a.b")));
+        check("keep-data uninstall refuses injection", AppAdmin.uninstallKeepCommand(11, "com.a;reboot") == null);
+        String clean = AppAdmin.cleanUninstallCommand("com.a.b");
+        check("clean uninstall covers both users, the shared folders and runs in the background",
+              clean.contains("pm uninstall --user 0 com.a.b;") && clean.contains("pm uninstall --user 11 com.a.b;")
+              && clean.contains("/data/media/0/Android/data/com.a.b") && clean.contains("/data/media/11/Android/obb/com.a.b")
+              && clean.endsWith("&") && clean.length() < 1000);
+        check("clean uninstall refuses unsafe names", AppAdmin.cleanUninstallCommand("com.a/../x") == null && AppAdmin.cleanUninstallCommand("com.a;id") == null);
+        check("clean uninstall needs gear P, hold, PIN", AppAdmin.needsPark(AppAdmin.Action.CLEAN_UNINSTALL) && AppAdmin.needsHold(AppAdmin.Action.CLEAN_UNINSTALL)
+              && AppAdmin.needsPin(AppAdmin.Action.CLEAN_UNINSTALL) && !AppAdmin.needsHold(AppAdmin.Action.UNINSTALL_KEEP));
+        check("keep-data uninstall needs gear P and PIN, no hold", AppAdmin.needsPark(AppAdmin.Action.UNINSTALL_KEEP) && AppAdmin.needsPin(AppAdmin.Action.UNINSTALL_KEEP)
+              && !AppAdmin.needsHold(AppAdmin.Action.UNINSTALL_KEEP));
+        check("grant and revoke need PIN, not gear P", !AppAdmin.needsPark(AppAdmin.Action.GRANT) && !AppAdmin.needsPark(AppAdmin.Action.REVOKE)
+              && AppAdmin.needsPin(AppAdmin.Action.GRANT));
+        v = AppAdmin.check(AppAdmin.Action.UNINSTALL_KEEP, "com.a.b", false, false, false);
+        check("uninstall while driving refused", v == AppAdmin.Verdict.DENY_NOT_PARKED);
+        v = AppAdmin.check(AppAdmin.Action.CLEAN_UNINSTALL, "com.android.systemui", true, false, true);
+        check("system app cannot be uninstalled", v == AppAdmin.Verdict.DENY_SYSTEM_REMOVE);
+        v = AppAdmin.check(AppAdmin.Action.CLEAN_UNINSTALL, "com.ex5.devtool", false, true, true);
+        check("Dev Tool cannot uninstall itself", v == AppAdmin.Verdict.DENY_SELF);
+        v = AppAdmin.check(AppAdmin.Action.GRANT, "com.a.b", false, false, false);
+        check("grant allowed while driving (not gear-gated)", v == AppAdmin.Verdict.OK);
+        v = AppAdmin.check(AppAdmin.Action.REVOKE, "com.android.systemui", true, false, false);
+        check("revoke on a system app allowed", v == AppAdmin.Verdict.OK);
+
         DriveState drive = new DriveState();
         check("unknown before the stream", !drive.parked() && "Gear unknown".equals(drive.describe()));
         drive.onConnected(true);
