@@ -77,7 +77,7 @@ USB_MOVE_RE = re.compile(r"D=(/data/media/\d+/Android/data/com\.ex5\.devtool/fil
 
 def usb_script(command):
     """Kind of USB script when the command is exactly one the app builds, else None."""
-    d, t = APPS_DIR.match(command), APPS_TAG.search(command)
+    d, t = APPS_DIR.match(command), re.search(r"/usb_(\d{1,19})\.txt 2>&1 </dev/null &$", command)
     if d and t and command == USB_STATUS.replace("{D}", d.group(1)).replace("{T}", t.group(1)):
         return "status"
     m = USB_MOVE_RE.match(command)
