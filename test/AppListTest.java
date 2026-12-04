@@ -66,6 +66,23 @@ public final class AppListTest {
         check("disabled filter shows the disabled one", AppList.view(rows, AppList.Filter.DISABLED, "", AppList.Sort.NAME).size() == 1);
         check("search is case-insensitive on the package name", AppList.view(rows, AppList.Filter.ALL, "CATFISH", AppList.Sort.NAME).size() == 1);
 
+        // main app rows: one group per package, users inside
+        List<AppList.Entry> two = new java.util.ArrayList<>();
+        AppList.Entry a0 = new AppList.Entry("com.a.app", 0); a0.bytes = 48 * 1024L;
+        AppList.Entry a11 = new AppList.Entry("com.a.app", 11); a11.bytes = 24 * 1024L; a11.disabled = true;
+        AppList.Entry b11 = new AppList.Entry("com.b.app", 11); b11.bytes = 60 * 1024L;
+        AppList.Entry c0 = new AppList.Entry("com.c.app", 0);
+        two.add(a0); two.add(b11); two.add(a11); two.add(c0);
+        List<AppList.Group> groups = AppList.group(two, AppList.Sort.NAME);
+        check("one group per package, first-seen order", groups.size() == 3 && groups.get(0).pkg.equals("com.a.app") && groups.get(0).entries.size() == 2);
+        check("group total sums the known sizes, unknown stays -1", groups.get(0).totalBytes() == 72 * 1024L && groups.get(2).totalBytes() == -1);
+        check("group is disabled when any user's entry is", groups.get(0).anyDisabled() && !groups.get(1).anyDisabled());
+        check("primary is user 11 when present, else the first", groups.get(0).primary() == a11 && groups.get(2).primary() == c0);
+        List<AppList.Group> bySizeGroups = AppList.group(two, AppList.Sort.SIZE);
+        check("size sort orders groups by their total", bySizeGroups.get(0).pkg.equals("com.a.app") && bySizeGroups.get(1).pkg.equals("com.b.app")
+                && bySizeGroups.get(2).pkg.equals("com.c.app"));
+        check("empty input gives no groups", AppList.group(new java.util.ArrayList<>(), AppList.Sort.NAME).isEmpty());
+
         check("size text", "512 B".equals(AppList.size(512)) && "2 KB".equals(AppList.size(2048)) && "18 MB".equals(AppList.size(18L * 1024 * 1024))
                 && "1.2 GB".equals(AppList.size((long) (1.2 * 1024 * 1024 * 1024))) && "\u2026".equals(AppList.size(-1)));
 

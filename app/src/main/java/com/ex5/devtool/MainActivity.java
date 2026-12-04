@@ -4246,6 +4246,7 @@ public class MainActivity extends Activity {
     private AppList.Sort appsSort = AppList.Sort.NAME;
     private int appsPermFilter;             // 0 all, 1 granted, 2 denied
     private AppList.Entry appsSelected;
+    private final java.util.Set<String> appsExpanded = new java.util.HashSet<>();   // packages whose users are shown
     private AppDetail.Info appsDetail;      // null until the report for appsSelected arrives
     private String appsDetailError;
     private String appsSigner = "";
@@ -4625,7 +4626,7 @@ public class MainActivity extends Activity {
             appsPendingKey = null;
             boolean found = false;
             for (AppList.Entry e : appsAll) {
-                if (e.key().equals(key)) { found = true; appsScrollToSelected = true; selectApp(e); break; }
+                if (e.key().equals(key)) { found = true; appsScrollToSelected = true; appsExpanded.add(e.pkg); selectApp(e); break; }
             }
             if (!found) appsSay("Not an installed package for user " + key.substring(key.lastIndexOf(':') + 1) + ": "
                     + key.substring(0, key.lastIndexOf(':')) + " (Tasks shows process names too)", WARN);
@@ -4798,10 +4799,18 @@ public class MainActivity extends Activity {
         if (shown.isEmpty()) {
             appsRows.addView(label(appsAll.isEmpty() ? "Reading the app list…" : "No app matches", 14, MUTED, false));
         }
-        for (AppList.Entry e : shown) {
-            View r = appRow(e);
-            if (appsSelected != null && appsSelected.key().equals(e.key())) appsSelectedRow = r;
-            appsRows.addView(r);
+        for (AppList.Group g : AppList.group(shown, appsSort)) {
+            if (g.entries.size() == 1) {
+                AppList.Entry e = g.entries.get(0);
+                View r = appRow(e);
+                if (appsSelected != null && appsSelected.key().equals(e.key())) appsSelectedRow = r;
+                appsRows.addView(r);
+                continue;
+            }
+            View head = groupRow(g);
+            if (appsSelected != null && appsSelected.pkg.equals(g.pkg)) appsSelectedRow = head;
+            appsRows.addView(head);
+            if (appsExpanded.contains(g.pkg)) for (AppList.Entry e : g.entries) appsRows.addView(userRow(e));
         }
         if (appsScrollToSelected && appsSelectedRow != null) {
             // after the next layout: rows have real positions then, and a repaint in the same frame is already in
@@ -4823,6 +4832,7 @@ public class MainActivity extends Activity {
         line.setGravity(Gravity.CENTER_VERTICAL);
         line.setPadding(dp(10), dp(9), dp(10), dp(9));
         if (selected) line.setBackground(rounded(RAISED, LINE, 10));
+        line.addView(new View(this), new LinearLayout.LayoutParams(dp(22), 1));   // same left edge as rows with a chevron
         LinearLayout text = column();
         TextView name = label(appTitle(e.pkg), 14, TEXT, true);
         name.setSingleLine(true);
@@ -4836,6 +4846,66 @@ public class MainActivity extends Activity {
         line.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
         if (e.disabled) line.addView(badgeText("Disabled", BAD, RAISED), marginLeft(6));
         line.addView(badgeText("U" + e.user, e.user == 11 ? ACCENT : MUTED, RAISED), marginLeft(6));
+        TextView size = label(AppList.size(e.bytes), 12, MUTED, false);
+        size.setTypeface(Typeface.MONOSPACE);
+        size.setPadding(dp(10), 0, 0, 0);
+        line.addView(size);
+        line.setOnClickListener(v -> selectApp(e));
+        LinearLayout col = column();
+        col.addView(line);
+        col.addView(divider());
+        return col;
+    }
+
+    /** Main app row for a package installed for several users: name, user badges, total size, and a chevron. */
+    private View groupRow(final AppList.Group g) {
+        boolean open = appsExpanded.contains(g.pkg);
+        boolean selected = appsSelected != null && appsSelected.pkg.equals(g.pkg);
+        LinearLayout line = row();
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setPadding(dp(10), dp(9), dp(10), dp(9));
+        if (selected) line.setBackground(rounded(RAISED, LINE, 10));
+        TextView chevron = label(open ? "▾" : "▸", 14, selected ? ACCENT : MUTED, true);
+        chevron.setGravity(Gravity.CENTER);
+        line.addView(chevron, new LinearLayout.LayoutParams(dp(22), -2));
+        LinearLayout text = column();
+        TextView name = label(appTitle(g.pkg), 14, TEXT, true);
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        TextView pkg = label(g.pkg, 11, MUTED, false);
+        pkg.setTypeface(Typeface.MONOSPACE);
+        pkg.setSingleLine(true);
+        pkg.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        text.addView(name);
+        text.addView(pkg);
+        line.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (g.anyDisabled()) line.addView(badgeText("Disabled", BAD, RAISED), marginLeft(6));
+        for (AppList.Entry e : g.entries) line.addView(badgeText("U" + e.user, e.user == 11 ? ACCENT : MUTED, RAISED), marginLeft(6));
+        TextView size = label(AppList.size(g.totalBytes()), 12, MUTED, false);
+        size.setTypeface(Typeface.MONOSPACE);
+        size.setPadding(dp(10), 0, 0, 0);
+        line.addView(size);
+        // one tap opens the detail of the main user and folds the users in or out
+        line.setOnClickListener(v -> {
+            if (!appsExpanded.remove(g.pkg)) appsExpanded.add(g.pkg);
+            selectApp(g.primary());
+        });
+        LinearLayout col = column();
+        col.addView(line);
+        col.addView(divider());
+        return col;
+    }
+
+    /** One user's entry under an opened main app row. */
+    private View userRow(final AppList.Entry e) {
+        boolean selected = appsSelected != null && appsSelected.key().equals(e.key());
+        LinearLayout line = row();
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setPadding(dp(32), dp(7), dp(10), dp(7));
+        if (selected) line.setBackground(rounded(RAISED, LINE, 10));
+        line.addView(label("User " + e.user + (e.user == 0 ? " (system)" : e.user == 11 ? " (car driver)" : ""), 13, TEXT, false),
+                new LinearLayout.LayoutParams(0, -2, 1f));
+        if (e.disabled) line.addView(badgeText("Disabled", BAD, RAISED), marginLeft(6));
         TextView size = label(AppList.size(e.bytes), 12, MUTED, false);
         size.setTypeface(Typeface.MONOSPACE);
         size.setPadding(dp(10), 0, 0, 0);

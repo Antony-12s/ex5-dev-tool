@@ -198,6 +198,44 @@ public final class AppList {
         }
     }
 
+    /** One package with every user's entry: the main app row of the list. */
+    public static final class Group {
+        public final String pkg;
+        public final List<Entry> entries = new ArrayList<>();   // user order as in the input
+
+        Group(String pkg) { this.pkg = pkg; }
+
+        /** Sum of the known sizes, -1 when no entry has a size yet. */
+        public long totalBytes() {
+            long sum = 0;
+            boolean any = false;
+            for (Entry e : entries) if (e.bytes >= 0) { sum += e.bytes; any = true; }
+            return any ? sum : -1;
+        }
+
+        public boolean anyDisabled() { for (Entry e : entries) if (e.disabled) return true; return false; }
+
+        /** The entry the detail opens on: the car's driving user (11) when present, else the first. */
+        public Entry primary() {
+            for (Entry e : entries) if (e.user == 11) return e;
+            return entries.get(0);
+        }
+    }
+
+    /**
+     * Groups an already filtered and sorted list by package. Groups keep the order of their first entry; with
+     * Sort.SIZE they are re-sorted by their total (unknown last), so two small entries of one app can outrank a bigger single one.
+     */
+    public static List<Group> group(List<Entry> rows, Sort sort) {
+        Map<String, Group> byPkg = new LinkedHashMap<>();
+        for (Entry e : rows) byPkg.computeIfAbsent(e.pkg, Group::new).entries.add(e);
+        List<Group> out = new ArrayList<>(byPkg.values());
+        if (sort == Sort.SIZE) {
+            out.sort(Comparator.<Group>comparingLong(g -> -g.totalBytes()).thenComparing(g -> g.pkg));
+        }
+        return out;
+    }
+
     /** Human size: "512 B", "18 MB", "1.2 GB". Unknown (-1) is "…". */
     public static String size(long bytes) {
         if (bytes < 0) return "\u2026";
