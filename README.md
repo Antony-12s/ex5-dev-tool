@@ -106,7 +106,7 @@ before they were added; keep any new capture out of git until it has been checke
 ## License
 
 EX5 Dev Tool is licensed under the GNU General Public License v3.0 (`LICENSE`).
-Bundled third-party code keeps its own license; the texts ship in the APK under `app/assets/licenses/`:
+Bundled third-party code keeps its own license; the texts ship in the APK as `app/assets/license-*.txt`:
 
 - tailcat v0.8.0 (Tailscale), BSD-3-Clause, used for the Remote tunnel.
 - ZXing core 3.5.3, Apache-2.0 (with its NOTICE), used for QR codes.
