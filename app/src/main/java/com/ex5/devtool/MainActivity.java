@@ -79,9 +79,9 @@ public class MainActivity extends Activity {
     private static final int OK = Color.parseColor("#8fbf8a");
     private static final int BAD = Color.parseColor("#e5484d");
     private static final int WARN = Color.parseColor("#d29922");
-    private static final int ACCENT = Color.parseColor("#ff7a1a");
+    private static final int ACCENT = Color.parseColor("#5aa2ff");
     private static final int RAISED_LINE = Color.parseColor("#3a3a34");
-    private static final int ON_ACCENT = Color.parseColor("#1d0e03");
+    private static final int ON_ACCENT = Color.parseColor("#131312");   // same dark text as the blue mock
     private static final int KOFI = Color.parseColor("#6fcdf5");   // Ko-fi button text; border is KOFI at ~0.53
     /** Rail pages, top to bottom. */
     private static final int P_ADB = 0, P_SYS = 1, P_TASKS = 2, P_SIGNALS = 3, P_FILES = 4, P_LOG = 5, P_REMOTE = 6, P_APPS = 7, P_RISKY = 8, P_ABOUT = 9;

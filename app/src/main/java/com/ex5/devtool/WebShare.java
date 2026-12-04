@@ -270,9 +270,9 @@ public final class WebShare {
                 + "body{margin:0;background:#141413;color:#ece9e1;font:16px system-ui,sans-serif}main{max-width:760px;margin:auto;padding:16px}"
                 + "h1{font-size:20px}.card{background:#1c1c1a;border:1px solid #2e2e2a;border-radius:14px;padding:14px;margin:12px 0}"
                 + "button,label.b{background:#24241f;color:#ece9e1;border:1px solid #3a3a34;border-radius:10px;padding:10px 14px;font-size:15px;cursor:pointer}"
-                + ".p{background:#ff7a1a;color:#1d0e03;border:0;font-weight:700}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}"
+                + ".p{background:#5aa2ff;color:#131312;border:0;font-weight:700}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}"
                 + "a{color:#ece9e1;text-decoration:none}.it{display:flex;justify-content:space-between;padding:10px 4px;border-top:1px solid #2e2e2a}"
-                + ".m{color:#9b978d;font-size:13px}.on{border-color:#ff7a1a}progress{width:100%}</style></head><body><main>"
+                + ".m{color:#9b978d;font-size:13px}.on{border-color:#5aa2ff}progress{width:100%}</style></head><body><main>"
                 + "<h1>" + title + "</h1>"
                 + "<div class=card><b>" + up + "</b><p class=m>" + saved + "</p><div class=row><label class='b p'>" + pick
                 + "<input id=f type=file multiple hidden></label></div><div id=up></div></div>"
