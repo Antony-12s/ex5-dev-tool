@@ -4237,7 +4237,7 @@ public class MainActivity extends Activity {
     private ScrollView appsListScroll;
     private View appsSelectedRow;
     private boolean appsScrollToSelected;   // set when Tasks opened this page on one app
-    private TextView appsMsg, appsSortButton, storageText, storageLegend, riskyMsg, riskyGear, riskyRemote;
+    private TextView appsMsg, appsSortButton, appsSortName, appsSortSize, storageText, storageLegend, riskyMsg, riskyGear, riskyRemote;
     private TextView riskyAdbdWireless, riskyAdbdPort, riskyUptime, riskyBootAdb, riskyAdbdButton, riskyRebootButton;
     private final TextView[] appsFilterPills = new TextView[5];
     private final TextView[] appsPermPills = new TextView[3];
@@ -4286,7 +4286,8 @@ public class MainActivity extends Activity {
         wt.addView(tb);
         wt.addView(divider());
 
-        // storage card: used %, bar, legend, and Manage (sort the list by size, biggest first)
+        // storage card: used %, bar, legend, and Manage (show the biggest apps first; the A-Z | Size pills above the
+        // list always show the current order)
         LinearLayout store = row();
         store.setGravity(Gravity.CENTER_VERTICAL);
         store.setPadding(dp(18), dp(12), dp(18), dp(12));
@@ -4303,11 +4304,7 @@ public class MainActivity extends Activity {
         storeLeft.addView(storageLegend);
         store.addView(storeLeft, new LinearLayout.LayoutParams(0, -2, 1f));
         appsSortButton = button("Manage", false);
-        appsSortButton.setOnClickListener(v -> {
-            appsSort = appsSort == AppList.Sort.SIZE ? AppList.Sort.NAME : AppList.Sort.SIZE;
-            paintApps();
-            appsListScroll.scrollTo(0, 0);   // the biggest (or first by name) app is at the top
-        });
+        appsSortButton.setOnClickListener(v -> setAppsSort(AppList.Sort.SIZE));
         store.addView(appsSortButton);
         wt.addView(store);
         wt.addView(divider());
@@ -4328,7 +4325,17 @@ public class MainActivity extends Activity {
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) { paintApps(); appsListScroll.scrollTo(0, 0); }
             @Override public void afterTextChanged(Editable text) { }
         });
-        listCol.addView(appsSearch, new LinearLayout.LayoutParams(-1, -2));
+        // search box, then the current sort order as a two-state pill pair (lit = current, tap = switch)
+        LinearLayout searchRow = row();
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        searchRow.addView(appsSearch, new LinearLayout.LayoutParams(0, -2, 1f));
+        appsSortName = pill("A–Z");
+        appsSortName.setOnClickListener(v -> setAppsSort(AppList.Sort.NAME));
+        searchRow.addView(appsSortName, marginLeft(8));
+        appsSortSize = pill("Size");
+        appsSortSize.setOnClickListener(v -> setAppsSort(AppList.Sort.SIZE));
+        searchRow.addView(appsSortSize, marginLeft(4));
+        listCol.addView(searchRow, new LinearLayout.LayoutParams(-1, -2));
         ScrollView listScroll = new ScrollView(this);
         appsListScroll = listScroll;
         appsRows = column();
@@ -4467,6 +4474,13 @@ public class MainActivity extends Activity {
         line.addView(value);
         parent.addView(line);
         return value;
+    }
+
+    /** Sets the list order (Manage and the A-Z | Size pills) and scrolls back to the first row. */
+    private void setAppsSort(AppList.Sort sort) {
+        appsSort = sort;
+        paintApps();
+        appsListScroll.scrollTo(0, 0);   // the biggest (or first by name) app is at the top
     }
 
     private TextView riskyHint(String text) {
@@ -4701,7 +4715,8 @@ public class MainActivity extends Activity {
     private void paintApps() {
         if (appsRows == null) return;
         for (int i = 0; i < appsFilterPills.length; i++) stylePill(appsFilterPills[i], i == appsFilter.ordinal());
-        appsSortButton.setText(appsSort == AppList.Sort.SIZE ? "By name" : "Manage");
+        stylePill(appsSortName, appsSort == AppList.Sort.NAME);
+        stylePill(appsSortSize, appsSort == AppList.Sort.SIZE);
         appsRows.removeAllViews();
         appsSelectedRow = null;
         List<AppList.Entry> shown = AppList.view(appsAll, appsFilter, appsSearch.getText().toString(), appsSort);
