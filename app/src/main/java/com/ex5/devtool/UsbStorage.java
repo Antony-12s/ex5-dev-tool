@@ -65,6 +65,12 @@ public final class UsbStorage {
 
     public static boolean moveSucceeded(String report) { return report != null && report.trim().equals("Success"); }
 
+    /** The move report exists (empty) from the start; pm writes one result line at the end. */
+    public static boolean moveFinished(String report) {
+        if (report == null || report.trim().isEmpty()) return false;
+        return report.contains("Success") || report.contains("Failure") || report.contains("Error") || report.contains("Exception");
+    }
+
     // ---- report ---------------------------------------------------------------------------------------------
 
     public static final class Report {

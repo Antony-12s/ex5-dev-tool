@@ -88,6 +88,7 @@ public class MainActivity extends Activity {
     private static final int RAISED = Color.parseColor("#24241f");
     private static final int INK3 = Color.parseColor("#77746b");
     private static final int INK4 = Color.parseColor("#4d4b45");
+    private static final int USB_OK = Color.parseColor("#7fe0a0");   // USB drive: used space, badge, move button
     /** Motion (design/ui/motion/motion-v1.html): ease-out curve shared by every UI animation. */
     private static final TimeInterpolator EASE = new PathInterpolator(0.2f, 0.8f, 0.2f, 1f);
     private static final int FLASH = alpha(ACCENT, 0x73); // value-changed flash, accent at ~0.45
@@ -4478,6 +4479,32 @@ public class MainActivity extends Activity {
     private String riskyRecentShown;       // null until the first paint, so "Nothing yet" shows too
     private final Map<String, String> signerCache = Collections.synchronizedMap(new HashMap<>());
     private final DriveState drive = new DriveState();
+    private static final long USB_STATUS_WAIT_MS = 10000, USB_STABLE_MS = 1500, USB_MOVE_WAIT_MS = 90000, USB_SETUP_WAIT_MS = 120000;
+    private UsbStorage.Report usbReport;    // null until the first usb_<tag>.txt arrives
+    private int usbGen;
+    private boolean usbBusy;                // a move, set-up or undo runs: no status read (the status script deletes usb_move_*.txt)
+    private String usbRebootCheck;          // what Check after reboot found; null until pressed
+    private String usbGearMsg;              // the gear-P message on screen, cleared once the car is in P
+    private boolean usbGearWatching;
+    private LinearLayout usbRow, usbBarBox, usbInternalBarBox;
+    private TextView usbPct, usbSub;
+    private Dialog usbDialog;
+    private LinearLayout usbDialogBody;
+    private TextView usbDialogMsg;
+    /** While a gear-P message or a gear-dimmed button shows: re-reads the cached gear (no car request) and clears them in P. */
+    private final Runnable usbGearWatch = new Runnable() {
+        @Override public void run() {
+            if (!appsVisible) { usbGearWatching = false; return; }
+            if (!drive.parked()) { ticker.postDelayed(this, 1000); return; }
+            usbGearWatching = false;
+            if (usbGearMsg != null) {
+                if (usbGearMsg.contentEquals(appsMsg.getText())) appsSay("", MUTED);
+                if (usbDialogMsg != null && usbGearMsg.contentEquals(usbDialogMsg.getText())) usbDialogSay("", MUTED);
+                usbGearMsg = null;
+            }
+            paintAppsDetail();
+        }
+    };
     private final Runnable riskyHold = () -> {
         riskyHoldFired = true;
         riskyHolding = false;
@@ -4506,32 +4533,35 @@ public class MainActivity extends Activity {
         wt.addView(tb);
         wt.addView(divider());
 
-        // storage card (mock A): gauge bar of every part, ticks in GB, legend in two columns, Biggest first
+        // storage card (mock storage-A): caption + Details, USB drive… and Biggest first; then one labelled row per drive
+        // (Internal: gauge of every part with GB ticks; USB drive: thin used bar or its state), legend in two columns
         LinearLayout store = column();
         store.setPadding(dp(18), dp(12), dp(18), dp(14));
         LinearLayout head = row();
         head.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout headLeft = column();
-        headLeft.addView(cap("Internal storage"));
-        LinearLayout pct = row();
-        pct.setGravity(Gravity.BOTTOM);
-        storageText = label("…", 24, TEXT, true);
-        storageSub = label("", 14, MUTED, false);
-        storageSub.setPadding(dp(10), 0, 0, dp(3));
-        pct.addView(storageText);
-        pct.addView(storageSub);
+        head.addView(cap("STORAGE"));
         storageToggle = label("Details ▾", 12, MUTED, false);
         storageToggle.setPadding(dp(12), dp(6), dp(12), dp(6));
         storageToggle.setOnClickListener(v -> { storageOpen = !storageOpen; paintStorage(); });
-        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(-2, -2);
-        toggleParams.leftMargin = dp(12);
-        pct.addView(storageToggle, toggleParams);
-        headLeft.addView(pct);
-        head.addView(headLeft, new LinearLayout.LayoutParams(0, -2, 1f));
+        head.addView(storageToggle, marginLeft(6));
+        head.addView(spacer());
+        TextView usbButton = button("USB drive…", false);
+        usbButton.setOnClickListener(v -> usbShowDialog());
+        head.addView(usbButton);
         appsSortButton = button("Biggest first", true);
         appsSortButton.setOnClickListener(v -> setAppsSort(AppList.Sort.SIZE));
-        head.addView(appsSortButton);
+        head.addView(appsSortButton, marginLeft(10));
         store.addView(head);
+        storageText = label("…", 24, TEXT, true);
+        storageSub = label("", 14, MUTED, false);
+        usbInternalBarBox = column();
+        store.addView(usbDriveRow("Internal", storageText, storageSub, usbInternalBarBox), topMargin(8));
+        usbPct = label("", 24, TEXT, true);
+        usbSub = label("", 14, MUTED, false);
+        usbBarBox = column();
+        usbRow = usbDriveRow("USB drive", usbPct, usbSub, usbBarBox);
+        usbRow.setVisibility(View.GONE);
+        store.addView(usbRow, topMargin(6));
         appsStorageRows = column();
         appsStorageRows.setPadding(0, dp(8), 0, 0);
         store.addView(appsStorageRows);
@@ -4807,6 +4837,7 @@ public class MainActivity extends Activity {
         final int gen = ++appsGen;
         final String dir = rootFilesDir();
         final String tag = newReportTag();
+        usbRefresh(null);   // the USB drive status comes with every list refresh, on its own thread
         new Thread(() -> {
             boolean sentList = false, sentDu = false;
             String error = null;
@@ -4898,16 +4929,18 @@ public class MainActivity extends Activity {
         if (storageText == null) return;
         long[] s = appsStorage;
         appsStorageRows.removeAllViews();
+        usbInternalBarBox.removeAllViews();
+        usbPaintRow();
         if (s == null || s[0] <= 0) {
             storageText.setText("…");
             storageSub.setText("");
-            appsStorageRows.addView(label("Reading storage…", 13, MUTED, false));
+            usbInternalBarBox.addView(label("Reading storage…", 13, MUTED, false));
             return;
         }
         long total = s[0], free = s[1];
         long used = total - Math.max(0, Math.min(free, total));
-        storageText.setText(AppAdmin.usedPercent(total, free) + "% used");
-        storageSub.setText("· " + AppList.size(used) + " of " + AppList.size(total));
+        storageText.setText(AppAdmin.usedPercent(total, free) + "%");
+        storageSub.setText(AppList.size(used) + " of " + AppList.size(total));
         // Before du arrives nothing is measured: the whole used space is one part called "Used".
         List<AppAdmin.Seg> parts = new ArrayList<>();
         if (appsDu != null) {
@@ -4925,7 +4958,7 @@ public class MainActivity extends Activity {
             piece.setBackgroundColor(storageColor(g.name));
             bar.addView(piece, new LinearLayout.LayoutParams(0, -1, (float) g.bytes));
         }
-        appsStorageRows.addView(bar, new LinearLayout.LayoutParams(-1, dp(12)));
+        usbInternalBarBox.addView(bar, new LinearLayout.LayoutParams(-1, dp(12)));
 
         // ticks every 5 GB, each tick label sits on its own stretch of the bar
         double gb = total / (double) GB_BYTES;
@@ -4939,7 +4972,7 @@ public class MainActivity extends Activity {
             TextView t = label(i == 0 ? "0" : (int) start + " GB", 11, MUTED, false);
             ticks.addView(t, new LinearLayout.LayoutParams(0, -2, (float) (end - start)));
         }
-        appsStorageRows.addView(ticks, new LinearLayout.LayoutParams(-1, -2));
+        usbInternalBarBox.addView(ticks, new LinearLayout.LayoutParams(-1, -2));
 
         storageToggle.setText(storageOpen ? "Hide ▴" : "Details ▾");
         if (!storageOpen) return;
@@ -5057,6 +5090,7 @@ public class MainActivity extends Activity {
         text.addView(pkg);
         line.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
         if (e.disabled) line.addView(badgeText("Disabled", BAD, RAISED), marginLeft(6));
+        if (usbOnDrive(e.pkg)) line.addView(badgeText("USB", USB_OK, RAISED), marginLeft(6));
         line.addView(badgeText("U" + e.user, e.user == 11 ? ACCENT : MUTED, RAISED), marginLeft(6));
         TextView size = label(AppList.size(e.bytes), 12, MUTED, false);
         size.setTypeface(Typeface.MONOSPACE);
@@ -5092,6 +5126,7 @@ public class MainActivity extends Activity {
         text.addView(pkg);
         line.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
         if (g.anyDisabled()) line.addView(badgeText("Disabled", BAD, RAISED), marginLeft(6));
+        if (usbOnDrive(g.pkg)) line.addView(badgeText("USB", USB_OK, RAISED), marginLeft(6));
         for (AppList.Entry e : g.entries) line.addView(badgeText("U" + e.user, e.user == 11 ? ACCENT : MUTED, RAISED), marginLeft(6));
         TextView size = label(AppList.size(g.totalBytes()), 12, MUTED, false);
         size.setTypeface(Typeface.MONOSPACE);
@@ -5238,6 +5273,8 @@ public class MainActivity extends Activity {
         }
         final boolean self = e.pkg.equals(getPackageName());
         final AppDetail.Info info = appsDetail;
+        final boolean onUsb = usbOnDrive(e.pkg);
+        final UsbStorage.Verdict usbV = usbVerdict(e.pkg, e.system, onUsb, true);   // what the app allows; the gear comes on top
 
         // compact header: one line (small letter icon, title, package and signer); the car's own bars leave little height
         LinearLayout head = row();
@@ -5273,10 +5310,14 @@ public class MainActivity extends Activity {
         tiles.setPadding(dp(12), dp(6), dp(12), dp(6));
         tiles.addView(detailTile("Version",
                 info == null ? "…" : (info.versionName.isEmpty() ? "—" : info.versionName),
-                info == null ? "" : info.versionCode >= 0 ? "code " + info.versionCode : ""), tileParams(0, 1.3f));
+                info == null ? "" : info.versionCode >= 0 ? "code " + info.versionCode : ""), tileParams(0, 1.1f));
+        tiles.addView(detailTile("Location",
+                usbReport == null ? "…" : onUsb ? "USB drive" : "Internal",
+                usbReport == null ? "" : usbReason(usbV == UsbStorage.Verdict.OK && !drive.parked() ? UsbStorage.Verdict.DENY_NOT_PARKED : usbV, onUsb)),
+                tileParams(10, 1.1f));
         tiles.addView(detailTile("Updated",
                 info == null ? "…" : shortDate(info.lastUpdate),
-                info == null ? "" : "installed " + shortDate(info.firstInstall)), tileParams(10, 1.1f));
+                info == null ? "" : "installed " + shortDate(info.firstInstall)), tileParams(10, 1.0f));
         tiles.addView(detailTile("Data",
                 info == null ? "…" : AppList.size(info.dataBytes),
                 info == null ? "" : "cache " + AppList.size(info.cacheBytes)), tileParams(10, 0.8f));
@@ -5349,6 +5390,17 @@ public class MainActivity extends Activity {
         if (!enable) toggle.setTextColor(BAD);
         toggle.setOnClickListener(v -> appAction(e, enable ? AppAdmin.Action.ENABLE : AppAdmin.Action.DISABLE));
         acts.addView(toggle, withMarginLeft(0, -2, 1f, 8));
+        // Move to USB / internal: hidden for Dev Tool, system apps and root services; dimmed while the drive or the gear is not ready
+        TextView usbMove = null;
+        if (usbReport != null && usbV != UsbStorage.Verdict.DENY_SELF && usbV != UsbStorage.Verdict.DENY_SYSTEM
+                && usbV != UsbStorage.Verdict.DENY_ROOT_SERVICE && usbV != UsbStorage.Verdict.DENY_BAD_NAME
+                && (onUsb || usbState() != UsbStorage.State.NO_DRIVE)) {
+            usbMove = button(onUsb ? "Move to internal…" : "Move to USB…", false);
+            usbMove.setTextColor(USB_OK);
+            usbMove.setBackground(rounded(RAISED, alpha(USB_OK, 0x88), 12));
+            usbMove.setOnClickListener(v -> usbMoveAction(e.pkg, e.system, onUsb));
+            acts.addView(usbMove, withMarginLeft(0, -2, 1f, 8));
+        }
         for (int i = 0; i < acts.getChildCount(); i++) {
             TextView b = (TextView) acts.getChildAt(i);
             b.setMinHeight(dp(40));
@@ -5358,6 +5410,16 @@ public class MainActivity extends Activity {
             for (int i = 0; i < acts.getChildCount(); i++) {
                 acts.getChildAt(i).setEnabled(false);
                 acts.getChildAt(i).setAlpha(0.4f);
+            }
+        }
+        if (usbMove != null) {
+            usbMove.setPadding(dp(6), dp(6), dp(6), dp(6));   // the longest label of the row
+            if (usbV == UsbStorage.Verdict.DENY_NOT_READY) {
+                usbMove.setEnabled(false);
+                usbMove.setAlpha(0.4f);
+            } else if (!drive.parked()) {
+                usbMove.setAlpha(0.4f);   // stays tappable: a tap re-checks the gear and says why
+                usbWatchGear();
             }
         }
         LinearLayout acts2 = row();
@@ -5394,6 +5456,526 @@ public class MainActivity extends Activity {
         hint.setEllipsize(android.text.TextUtils.TruncateAt.END);
         hint.setPadding(0, dp(4), 0, dp(2));
         appsActionsBox.addView(hint);
+    }
+
+    // ---- Apps page: USB drive as app storage (UsbStorage) -------------------------------------
+
+    /** One labelled storage row: name, big percent, "X of Y", then the bar box (weight 1). */
+    private LinearLayout usbDriveRow(String name, TextView pct, TextView sub, LinearLayout barBox) {
+        LinearLayout line = row();
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.addView(label(name, 13, MUTED, false), new LinearLayout.LayoutParams(dp(84), -2));
+        pct.setSingleLine(true);
+        line.addView(pct, new LinearLayout.LayoutParams(dp(78), -2));
+        sub.setSingleLine(true);
+        sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        line.addView(sub, new LinearLayout.LayoutParams(dp(150), -2));
+        line.addView(barBox, new LinearLayout.LayoutParams(0, -2, 1f));
+        return line;
+    }
+
+    private UsbStorage.State usbState() {
+        UsbStorage.Report r = usbReport;
+        return r == null ? UsbStorage.State.NO_DRIVE : r.state();
+    }
+
+    private boolean usbOnDrive(String pkg) {
+        UsbStorage.Report r = usbReport;
+        return r != null && r.appsOnDrive.containsKey(pkg);
+    }
+
+    private UsbStorage.Verdict usbVerdict(String pkg, boolean system, boolean onUsb, boolean parked) {
+        return UsbStorage.check(onUsb ? UsbStorage.Action.MOVE_BACK : UsbStorage.Action.MOVE_TO_USB, pkg, system,
+                pkg.equals(getPackageName()), parked, usbState());
+    }
+
+    /** Set-up rules: a drive with adoptable storage off is a plain drive too (set-up turns adoptable storage on first). */
+    private UsbStorage.Verdict usbSetUpVerdict() {
+        UsbStorage.State st = usbState();
+        return UsbStorage.check(UsbStorage.Action.SET_UP, null, false, false, drive.parked(),
+                st == UsbStorage.State.ADOPTABLE_OFF ? UsbStorage.State.PLAIN_DRIVE : st);
+    }
+
+    /** Short sub-text for the Location tile. */
+    private String usbReason(UsbStorage.Verdict v, boolean onUsb) {
+        switch (v) {
+            case OK: return onUsb ? "can move back" : "can move to USB";
+            case DENY_SELF: return "Dev Tool stays here";
+            case DENY_SYSTEM: return "system app stays";
+            case DENY_ROOT_SERVICE: return "root service stays";
+            case DENY_NOT_PARKED: return "move needs gear P";
+            case DENY_NOT_READY: return onUsb ? "drive not mounted" : usbState() == UsbStorage.State.NO_DRIVE ? "no USB drive" : "drive not set up";
+            default: return "unsafe name";
+        }
+    }
+
+    /** USB row of the storage card: hidden without a drive, a used bar when ready, else a short state text. */
+    private void usbPaintRow() {
+        if (usbRow == null) return;
+        UsbStorage.Report r = usbReport;
+        UsbStorage.State st = usbState();
+        usbRow.setVisibility(st == UsbStorage.State.NO_DRIVE ? View.GONE : View.VISIBLE);
+        usbBarBox.removeAllViews();
+        if (st == UsbStorage.State.NO_DRIVE) return;
+        if (st == UsbStorage.State.READY && r.totalKb > 0) {
+            long total = r.totalKb;
+            long used = Math.max(0, Math.min(r.usedKb, total));
+            usbPct.setText(Math.round(used * 100.0 / total) + "%");
+            usbSub.setText(AppList.size(used * 1024) + " of " + AppList.size(total * 1024));
+            LinearLayout bar = row();
+            View usedPart = new View(this);
+            usedPart.setBackgroundColor(USB_OK);
+            bar.addView(usedPart, new LinearLayout.LayoutParams(0, -1, (float) Math.max(used, total / 200)));   // a sliver stays visible
+            View freePart = new View(this);
+            freePart.setBackgroundColor(RAISED_LINE);
+            bar.addView(freePart, new LinearLayout.LayoutParams(0, -1, (float) Math.max(0, total - used)));
+            usbBarBox.addView(bar, new LinearLayout.LayoutParams(-1, dp(8)));
+            return;
+        }
+        usbPct.setText("—");
+        usbSub.setText("");
+        String text;
+        int color = MUTED;
+        switch (st) {
+            case PLAIN_DRIVE: text = "Plain drive · tap USB drive… to set up"; break;
+            case ADOPTABLE_OFF: text = "Adoptable storage off"; break;
+            case NOT_MOUNTED: text = "Not mounted"; color = WARN; break;
+            default: text = "Ready · size not read"; break;
+        }
+        TextView t = label(text, 13, color, false);
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        usbBarBox.addView(t);
+    }
+
+    /** Asks root for usb_<tag>.txt and repaints the card, list, detail and dialog. Never while a USB job runs. */
+    private void usbRefresh(java.util.function.Consumer<UsbStorage.Report> done) {
+        if (usbBusy) return;
+        final int gen = ++usbGen;
+        final String dir = rootFilesDir();
+        new Thread(() -> {
+            final UsbStorage.Report r = usbFetch(dir);
+            runOnUiThread(() -> {
+                if (gen != usbGen) return;
+                if (r != null) usbReport = r;
+                paintStorage();
+                paintApps();
+                usbPaintDialog();
+                if (done != null) done.accept(r);
+            });
+        }).start();
+    }
+
+    /**
+     * Worker thread: sends the status script and reads its report. The script writes the file while it runs, so the
+     * text counts only once it stops changing for USB_STABLE_MS. Null when GMW refused or nothing came in time.
+     */
+    private UsbStorage.Report usbFetch(String dir) {
+        String tag = newReportTag();
+        String cmd = UsbStorage.statusCommand(dir, tag);
+        try {
+            if (cmd == null || !GmwClient.send(cmd)) return null;
+        } catch (Exception e) {
+            return null;
+        }
+        String last = null;
+        long since = 0, t0 = SystemClock.elapsedRealtime();
+        while (SystemClock.elapsedRealtime() - t0 < USB_STATUS_WAIT_MS) {
+            String text = readReport(UsbStorage.reportName(tag));
+            long now = SystemClock.elapsedRealtime();
+            if (text != null && !text.isEmpty()) {
+                if (!text.equals(last)) { last = text; since = now; }
+                else if (now - since >= USB_STABLE_MS) return UsbStorage.parse(text);
+            }
+            sleep(300);
+        }
+        return last == null ? null : UsbStorage.parse(last);
+    }
+
+    private void usbSay(String value, int color) {
+        appsSay(value, color);
+        usbDialogSay(value, color);
+    }
+
+    private void usbDialogSay(String value, int color) {
+        if (usbDialogMsg == null) return;
+        usbDialogMsg.setText(value);
+        usbDialogMsg.setTextColor(color);
+        usbDialogMsg.setVisibility(value == null || value.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    /** Gear-P refusal; it clears itself once the car is in P. */
+    private void usbGearSay() {
+        String m = "Gear P needed for this (now: " + drive.describe() + ")";
+        usbSay(m, BAD);
+        usbGearMsg = m;
+        usbWatchGear();
+    }
+
+    private void usbWatchGear() {
+        if (usbGearWatching) return;
+        usbGearWatching = true;
+        ticker.postDelayed(usbGearWatch, 1000);
+    }
+
+    private boolean usbAllowed(UsbStorage.Verdict v) {
+        switch (v) {
+            case OK: return true;
+            case DENY_NOT_PARKED: usbGearSay(); break;
+            case DENY_SELF: usbSay("Dev Tool cannot move itself", BAD); break;
+            case DENY_SYSTEM: usbSay("System apps stay on internal storage", BAD); break;
+            case DENY_ROOT_SERVICE: usbSay("Root services stay on internal storage: they repair the car when the drive is missing", BAD); break;
+            case DENY_NOT_READY: usbSay(usbNotReadyText(), BAD); break;
+            default: usbSay("Refused: unsafe package name", BAD); break;
+        }
+        return false;
+    }
+
+    private String usbNotReadyText() {
+        switch (usbState()) {
+            case NO_DRIVE: return "No USB drive found";
+            case NOT_MOUNTED: return "The USB drive is not mounted";
+            case READY: return "The drive is already set up for apps";
+            default: return "The USB drive is not set up for apps yet: USB drive… > Use for apps…";
+        }
+    }
+
+    /** Move one app to the drive or back: rules, confirm, PIN, then the gear is checked again right before sending. */
+    private void usbMoveAction(final String pkg, final boolean system, final boolean onUsb) {
+        if (usbBusy) { usbSay("A USB job is still running", WARN); return; }
+        if (!usbAllowed(usbVerdict(pkg, system, onUsb, drive.parked()))) return;
+        String name = appTitle(pkg);
+        String title = onUsb ? "Move " + name + " to internal storage?" : "Move " + name + " to the USB drive?";
+        String body = onUsb
+                ? "Moves the app and its data back to internal storage. The app is stopped while it moves; this can take a minute."
+                : "Moves the app and its data to the USB drive. The app is stopped while it moves, and it does not start while the drive is unplugged. This can take a minute.";
+        confirm(title, body, () -> requirePin(() -> usbSendMove(pkg, system, onUsb), msg -> usbSay(msg, BAD)));
+    }
+
+    private void usbSendMove(final String pkg, final boolean system, final boolean onUsb) {
+        if (usbBusy) { usbSay("A USB job is still running", WARN); return; }
+        if (!usbAllowed(usbVerdict(pkg, system, onUsb, drive.parked()))) return;   // the gear may have changed during the PIN
+        String target = onUsb ? "internal" : usbReport.privateUuid;
+        final String tag = newReportTag();
+        final String cmd = UsbStorage.moveCommand(rootFilesDir(), pkg, target, tag);
+        if (cmd == null) { usbSay("Refused: unsafe package name or drive id", BAD); return; }
+        final String what = (onUsb ? "move to internal " : "move to USB ") + pkg;
+        usbBusy = true;
+        History.add(this, "→ " + what + " sent");
+        usbSay("Moving " + pkg + "… up to 90 s", MUTED);
+        new Thread(() -> {
+            boolean sent = false;
+            String error = null;
+            try {
+                sent = GmwClient.send(cmd);
+            } catch (Exception ex) {
+                error = ex.getClass().getSimpleName();
+            }
+            String report = null;
+            long t0 = SystemClock.elapsedRealtime();
+            while (sent && SystemClock.elapsedRealtime() - t0 < USB_MOVE_WAIT_MS) {
+                String text = readReport(UsbStorage.moveReportName(tag));
+                if (UsbStorage.moveFinished(text)) { report = text; break; }
+                sleep(1000);
+            }
+            final boolean fSent = sent;
+            final String fReport = report;
+            final String why = error == null ? "GMW refused" : "GMW " + error;
+            runOnUiThread(() -> {
+                usbBusy = false;
+                if (!fSent) {
+                    usbSay("Could not send " + what + ": " + why, BAD);
+                    History.add(this, "✗ " + what + " · " + why);
+                } else if (UsbStorage.moveSucceeded(fReport)) {
+                    usbSay("Done: " + what, OK);
+                    History.add(this, "✓ " + what + " · pm said Success");
+                } else if (fReport == null) {
+                    usbSay("No answer from pm in 90 s: " + what + ". Check the list in a moment.", WARN);
+                    History.add(this, "? " + what + " · no answer in 90 s");
+                } else {
+                    String first = fReport.trim().split("\\r?\\n")[0];
+                    usbSay("Move failed: " + first, BAD);
+                    History.add(this, "✗ " + what + " · " + first);
+                }
+                reloadApps();   // list and USB status (badges, Location, dialog)
+            });
+        }).start();
+    }
+
+    /** The USB drive dialog (mock storage-B): Setup on the left, apps on the drive on the right. */
+    private void usbShowDialog() {
+        if (usbDialog != null && usbDialog.isShowing()) return;
+        final Dialog d = newDialog();
+        LinearLayout box = dialogBox("USB drive");
+        usbDialogBody = column();
+        box.addView(usbDialogBody);
+        usbDialogMsg = label("", 13, MUTED, false);
+        usbDialogMsg.setPadding(0, dp(10), 0, 0);
+        usbDialogMsg.setVisibility(View.GONE);
+        box.addView(usbDialogMsg);
+        TextView close = button("Close", false);
+        close.setOnClickListener(v -> dismissAnimated(d));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2);
+        cl.topMargin = dp(14);
+        cl.gravity = Gravity.END;
+        box.addView(close, cl);
+        d.setOnDismissListener(x -> {
+            if (usbDialog == d) { usbDialog = null; usbDialogBody = null; usbDialogMsg = null; }
+        });
+        usbDialog = d;
+        usbPaintDialog();
+        showDialog(d, box, 820);
+        usbRefresh(null);   // a fresh read each time it opens
+    }
+
+    private void usbPaintDialog() {
+        if (usbDialogBody == null) return;
+        LinearLayout body = usbDialogBody;
+        body.removeAllViews();
+        UsbStorage.Report r = usbReport;
+        UsbStorage.State st = usbState();
+        String subText = r == null ? "Reading the drive…"
+                : (r.disks.isEmpty() ? (r.privateUuid != null ? "adopted drive" : "no disk") : r.disks.get(0))
+                + (r.totalKb > 0 ? " · " + AppList.size(r.totalKb * 1024) : "");
+        TextView sub = label(subText, 12, MUTED, false);
+        sub.setTypeface(Typeface.MONOSPACE);
+        sub.setPadding(0, dp(2), 0, 0);
+        body.addView(sub);
+        if (r == null) return;
+        if (st == UsbStorage.State.NO_DRIVE) {
+            body.addView(label("No USB drive found. Plug one into the car's USB port, then open this again.", 14, MUTED, false), topMargin(12));
+            return;
+        }
+        boolean plain = st == UsbStorage.State.PLAIN_DRIVE || st == UsbStorage.State.ADOPTABLE_OFF;
+
+        LinearLayout left = column();
+        left.setBackground(rounded(INSET, LINE, 12));
+        left.setPadding(dp(16), dp(12), dp(16), dp(14));
+        left.addView(cap("SETUP"));
+        left.addView(usbKv("1 · Adoptable storage", r.adoptable ? "on" : "off", r.adoptable ? USB_OK : MUTED));
+        left.addView(divider());
+        String format = r.privateUuid != null ? "app storage (encrypted)" : r.publicUuid != null ? "plain drive" : "not readable";
+        left.addView(usbKv("2 · Drive format", format, r.privateUuid != null ? USB_OK : MUTED));
+        left.addView(divider());
+        String mounted = st == UsbStorage.State.READY ? "yes" + (r.freeKb >= 0 ? " · " + AppList.size(r.freeKb * 1024) + " free" : "")
+                : st == UsbStorage.State.NOT_MOUNTED ? "no · " + r.privateState : "—";
+        left.addView(usbKv("3 · Mounted", mounted, st == UsbStorage.State.READY ? USB_OK : st == UsbStorage.State.NOT_MOUNTED ? WARN : MUTED));
+        left.addView(divider());
+        left.addView(usbKv("Survives reboot", usbRebootCheck == null ? "not checked yet" : usbRebootCheck, usbRebootCheck == null ? INK3 : TEXT));
+        LinearLayout buttons = row();
+        buttons.setPadding(0, dp(12), 0, 0);
+        if (plain) {
+            TextView use = button("Use for apps…", false);
+            use.setTextColor(BAD);
+            use.setBackground(rounded(RAISED, alpha(BAD, 0x88), 12));
+            use.setOnClickListener(v -> usbSetUpAction());
+            buttons.addView(use, new LinearLayout.LayoutParams(0, -2, 1f));
+        } else {
+            TextView check = button("Check after reboot", false);
+            check.setOnClickListener(v -> usbCheckAfterReboot());
+            buttons.addView(check, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView undo = button("Undo all…", false);
+            undo.setTextColor(BAD);
+            undo.setBackground(rounded(RAISED, alpha(BAD, 0x88), 12));
+            undo.setOnClickListener(v -> usbUndoAction());
+            buttons.addView(undo, withMarginLeft(0, -2, 1f, 8));
+        }
+        left.addView(buttons, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout right = column();
+        right.setBackground(rounded(INSET, LINE, 12));
+        right.setPadding(dp(16), dp(12), dp(16), dp(14));
+        right.addView(cap("APPS ON THE DRIVE · " + r.appsOnDrive.size()));
+        if (r.appsOnDrive.isEmpty()) {
+            TextView none = label(plain ? "Set the drive up first." : "None yet. Pick an app and tap Move to USB…", 13, MUTED, false);
+            none.setPadding(0, dp(8), 0, 0);
+            right.addView(none);
+        }
+        for (final String pkg : r.appsOnDrive.keySet()) {
+            LinearLayout line = row();
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setPadding(0, dp(4), 0, dp(4));
+            AppList.Entry known = null;
+            for (AppList.Entry x : appsAll) if (x.pkg.equals(pkg)) { known = x; break; }
+            TextView name = label(appTitle(pkg) + " · " + pkg, 12, TEXT, false);
+            name.setTypeface(Typeface.MONOSPACE);
+            name.setSingleLine(true);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            line.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
+            if (known != null && known.bytes >= 0) {
+                TextView size = label(AppList.size(known.bytes), 12, MUTED, false);
+                size.setTypeface(Typeface.MONOSPACE);
+                line.addView(size, marginLeft(8));
+            }
+            final boolean system = known != null && known.system;
+            TextView back = pill("Move back");
+            back.setTextColor(TEXT);
+            back.setBackground(rounded(RAISED, LINE, 8));
+            back.setOnClickListener(v -> usbMoveAction(pkg, system, true));
+            line.addView(back, marginLeft(8));
+            right.addView(line);
+        }
+        TextView note = label("Apps on the drive do not start while it is unplugged. Do not pull it while one of them runs.", 12, MUTED, false);
+        note.setPadding(0, dp(8), 0, 0);
+        right.addView(note);
+
+        LinearLayout cols = row();
+        cols.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));
+        cols.addView(right, withMarginLeft(0, -2, 1f, 12));
+        body.addView(cols, topMargin(12));
+        if (plain) {
+            TextView warn = label("Use for apps… ERASES everything on this drive and locks it to this car (encrypted; a PC cannot read it). "
+                    + "Hold 3 s, then PIN. Gear P only.", 13, BAD, false);
+            warn.setBackground(rounded(alpha(BAD, 0x22), alpha(BAD, 0x88), 12));
+            warn.setPadding(dp(14), dp(10), dp(14), dp(10));
+            body.addView(warn, topMargin(12));
+        }
+    }
+
+    private LinearLayout usbKv(String key, String value, int color) {
+        LinearLayout line = row();
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setPadding(0, dp(6), 0, dp(6));
+        TextView k = label(key, 13, TEXT, false);
+        k.setTypeface(Typeface.MONOSPACE);
+        line.addView(k, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView v = label(value, 13, color, false);
+        v.setTypeface(Typeface.MONOSPACE);
+        v.setSingleLine(true);
+        line.addView(v, marginLeft(8));
+        return line;
+    }
+
+    /** Re-reads the status report and says what it found. Never reboots: the owner reboots, then taps this. */
+    private void usbCheckAfterReboot() {
+        if (usbBusy) { usbDialogSay("A USB job is still running", WARN); return; }
+        usbDialogSay("Reading the drive…", MUTED);
+        usbRefresh(r -> {
+            if (r == null) { usbDialogSay("No USB report from the car in 10 s. Is GMW running?", WARN); return; }
+            UsbStorage.State st = r.state();
+            long up = SystemClock.elapsedRealtime() / 60000;
+            String uptime = up / 60 + " h " + (up % 60) + " min";
+            if (st == UsbStorage.State.READY) {
+                usbRebootCheck = "yes · up " + uptime;
+                usbDialogSay("Drive mounted with " + r.appsOnDrive.size() + " app(s); head unit up " + uptime + ".", OK);
+            } else {
+                usbRebootCheck = "no · " + st.name().toLowerCase(Locale.ROOT).replace('_', ' ');
+                usbDialogSay("Drive not ready: " + usbNotReadyText() + " (head unit up " + uptime + ")", WARN);
+            }
+            usbPaintDialog();
+        });
+    }
+
+    /** Use for apps…: hold 3 s, PIN, gear P; then adoptable on (when off) and partition. */
+    private void usbSetUpAction() {
+        if (usbBusy) { usbSay("A USB job is still running", WARN); return; }
+        if (!usbAllowed(usbSetUpVerdict())) return;
+        confirmHold("Use this drive for apps?",
+                "This ERASES everything on the USB drive and formats it as encrypted app storage. The drive is then locked to this car: "
+                        + "a PC or another car cannot read it. Takes about a minute; do not unplug it. Hold 3 s, then PIN.",
+                () -> requirePin(this::usbSendSetUp, msg -> usbSay(msg, BAD)));
+    }
+
+    private void usbSendSetUp() {
+        if (usbBusy) { usbSay("A USB job is still running", WARN); return; }
+        if (!usbAllowed(usbSetUpVerdict())) return;
+        UsbStorage.Report r = usbReport;
+        final String disk = r.disks.isEmpty() ? null : r.disks.get(0);
+        final String part = UsbStorage.partitionCommand(disk);
+        if (part == null) { usbSay("No valid disk id in the report: open USB drive… again", BAD); return; }
+        final boolean needAdoptable = !r.adoptable;
+        final String dir = rootFilesDir();
+        usbBusy = true;
+        History.add(this, "→ USB set up (erase) " + disk + " sent");
+        usbSay("Formatting the drive… up to 2 min. Do not unplug it.", WARN);
+        new Thread(() -> {
+            boolean sent = false;
+            String error = null;
+            try {
+                sent = !needAdoptable || GmwClient.send(UsbStorage.forceAdoptableCommand(true));
+                if (sent) sent = GmwClient.send(part);
+            } catch (Exception ex) {
+                error = ex.getClass().getSimpleName();
+            }
+            UsbStorage.Report last = null;
+            long t0 = SystemClock.elapsedRealtime();
+            while (sent && SystemClock.elapsedRealtime() - t0 < USB_SETUP_WAIT_MS) {
+                sleep(3000);
+                UsbStorage.Report x = usbFetch(dir);
+                if (x != null) last = x;
+                if (x != null && x.ready()) break;
+            }
+            final boolean fSent = sent;
+            final UsbStorage.Report fLast = last;
+            final String why = error == null ? "GMW refused" : "GMW " + error;
+            runOnUiThread(() -> {
+                usbBusy = false;
+                if (fLast != null) usbReport = fLast;
+                if (!fSent) {
+                    usbSay("Could not send the set-up: " + why, BAD);
+                    History.add(this, "✗ USB set up · " + why);
+                } else if (fLast != null && fLast.ready()) {
+                    usbSay("Drive ready for apps" + (fLast.totalKb > 0 ? ": " + AppList.size(fLast.totalKb * 1024) : ""), OK);
+                    History.add(this, "✓ USB set up · drive ready");
+                } else {
+                    usbSay("Drive not ready after 2 min" + (fLast == null ? "" : " (" + fLast.state().name().toLowerCase(Locale.ROOT).replace('_', ' ') + ")")
+                            + ". Open USB drive… again in a moment.", WARN);
+                    History.add(this, "? USB set up · not ready after 2 min");
+                }
+                reloadApps();
+            });
+        }).start();
+    }
+
+    /** Undo all…: hold 3 s, PIN, gear P; refused while apps are on the drive; then forget the drive and adoptable off. */
+    private void usbUndoAction() {
+        if (usbBusy) { usbSay("A USB job is still running", WARN); return; }
+        if (!usbAllowed(UsbStorage.check(UsbStorage.Action.UNDO, null, false, false, drive.parked(), usbState()))) return;
+        if (usbReport != null && !usbReport.appsOnDrive.isEmpty()) { usbSay("Move every app back first (" + usbReport.appsOnDrive.size() + " on the drive)", BAD); return; }
+        confirmHold("Undo USB app storage?",
+                "Forgets the drive's key and turns adoptable storage off. Anything left on the drive can no longer be read; "
+                        + "format it on a PC to use it again. Hold 3 s, then PIN.",
+                () -> requirePin(this::usbSendUndo, msg -> usbSay(msg, BAD)));
+    }
+
+    private void usbSendUndo() {
+        if (usbBusy) { usbSay("A USB job is still running", WARN); return; }
+        if (!usbAllowed(UsbStorage.check(UsbStorage.Action.UNDO, null, false, false, drive.parked(), usbState()))) return;
+        UsbStorage.Report r = usbReport;
+        if (r != null && !r.appsOnDrive.isEmpty()) { usbSay("Move every app back first (" + r.appsOnDrive.size() + " on the drive)", BAD); return; }
+        final String forget = r == null || r.privateUuid == null ? null : UsbStorage.forgetCommand(r.privateUuid);
+        final String dir = rootFilesDir();
+        usbBusy = true;
+        History.add(this, "→ USB undo sent");
+        usbSay("Undoing USB app storage…", MUTED);
+        new Thread(() -> {
+            boolean sent = false;
+            String error = null;
+            try {
+                sent = forget == null || GmwClient.send(forget);
+                if (sent) sent = GmwClient.send(UsbStorage.forceAdoptableCommand(false));
+            } catch (Exception ex) {
+                error = ex.getClass().getSimpleName();
+            }
+            final UsbStorage.Report after = sent ? usbFetch(dir) : null;
+            final boolean fSent = sent;
+            final String why = error == null ? "GMW refused" : "GMW " + error;
+            runOnUiThread(() -> {
+                usbBusy = false;
+                if (after != null) usbReport = after;
+                if (!fSent) {
+                    usbSay("Could not send the undo: " + why, BAD);
+                    History.add(this, "✗ USB undo · " + why);
+                } else if (after != null && after.privateUuid == null && !after.adoptable) {
+                    usbSay("Undone: drive forgotten, adoptable storage off", OK);
+                    History.add(this, "✓ USB undo · verified");
+                } else {
+                    usbSay("Undo sent, but the report " + (after == null ? "did not come back" : "still shows the old state"), WARN);
+                    History.add(this, "? USB undo · not verified");
+                }
+                reloadApps();
+            });
+        }).start();
     }
 
     private View detailTile(String key, String value, String sub) {
