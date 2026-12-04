@@ -66,6 +66,31 @@ def clean_pkg(command):
     return None
 
 
+# USB app storage (UsbStorage). The emulator has no USB drive: the status report runs for real (it shows "no drive"),
+# every state-changing sm/pm move command is only logged, never run.
+USB_STATUS = 'D={D};rm -f $D/usb_*.txt;(echo adoptable $(sm has-adoptable);sm list-disks;sm list-volumes;df -k /mnt/expand/* 2>/dev/null;pm list packages -f --user 11 | grep /mnt/expand/) >$D/usb_{T}.txt 2>&1 </dev/null &'
+USB_MOVE = 'D={D};rm -f $D/usb_move_*.txt;(pm move-package {P} {V} >$D/usb_move_{T}.txt 2>&1) </dev/null >/dev/null 2>&1 &'
+USB_PARTITION = '(sm partition {K} private) </dev/null >/dev/null 2>&1 &'
+USB_SIMPLE = re.compile(r"sm set-force-adoptable (true|false)|sm forget [0-9A-Fa-f][0-9A-Fa-f-]{7,35}")
+USB_MOVE_RE = re.compile(r"D=(/data/media/\d+/Android/data/com\.ex5\.devtool/files);rm -f \$D/usb_move_\*\.txt;\(pm move-package ([A-Za-z0-9._]+) (internal|[0-9A-Fa-f][0-9A-Fa-f-]{7,35}) >\$D/usb_move_(\d{1,19})\.txt")
+
+
+def usb_script(command):
+    """Kind of USB script when the command is exactly one the app builds, else None."""
+    d, t = APPS_DIR.match(command), APPS_TAG.search(command)
+    if d and t and command == USB_STATUS.replace("{D}", d.group(1)).replace("{T}", t.group(1)):
+        return "status"
+    m = USB_MOVE_RE.match(command)
+    if m and command == USB_MOVE.replace("{D}", m.group(1)).replace("{P}", m.group(2)).replace("{V}", m.group(3)).replace("{T}", m.group(4)):
+        return "move"
+    m = re.fullmatch(r"\(sm partition (disk:\d{1,3},\d{1,3}) private\) </dev/null >/dev/null 2>&1 &", command)
+    if m:
+        return "partition"
+    if USB_SIMPLE.fullmatch(command.strip()):
+        return "simple"
+    return None
+
+
 def apps_script(command):
     """Name of the Apps page report script when the command is exactly one the app builds, else None."""
     d, t = APPS_DIR.match(command), APPS_TAG.search(command)
@@ -103,6 +128,10 @@ def apply(command):
         print("mock: app ->", adb("shell", *command.split()) or command, flush=True)
     elif re.fullmatch(r"pm uninstall -k --user (0|11) [A-Za-z0-9._]+", command.strip()) or re.fullmatch(r"pm (grant|revoke) --user (0|11) [A-Za-z0-9._]+ [A-Za-z0-9._]+", command.strip()):
         print("mock: app ->", adb("shell", command) or command, flush=True)
+    elif usb_script(command) == "status":
+        print("mock: usb status ->", adb("shell", command) or "started", flush=True)
+    elif usb_script(command):
+        print("mock: usb", usb_script(command), "(logged, not run: no USB drive on the emulator) ->", command, flush=True)
     elif clean_pkg(command):
         print("mock: clean uninstall", clean_pkg(command), "->", adb("shell", command) or "started", flush=True)
     elif command.strip() in ("setprop ctl.restart adbd", "reboot"):
