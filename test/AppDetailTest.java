@@ -76,6 +76,12 @@ public final class AppDetailTest {
               text.contains("  android.permission.INTERNET granted (fixed)\n") && text.contains("  android.permission.ACCESS_FINE_LOCATION denied (runtime)\n"));
         check("export without signer says unknown", AppExport.text(r, "").contains("Signer SHA-256: unknown\n"));
 
+        // readable permission names for the switch rows
+        check("permission label: known ones by meaning", "Location (precise)".equals(AppDetail.label("android.permission.ACCESS_FINE_LOCATION"))
+                && "Car energy".equals(AppDetail.label("android.car.permission.CAR_ENERGY")));
+        check("permission label: others from the last part", "Read thing".equals(AppDetail.label("com.x.permission.READ_THING"))
+                && "Internet".equals(AppDetail.label("android.permission.INTERNET")) && "".equals(AppDetail.label(null)));
+
         if (failures > 0) { System.out.println(failures + " failed"); System.exit(1); }
         System.out.println("all passed");
     }

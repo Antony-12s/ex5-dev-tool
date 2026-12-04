@@ -54,6 +54,45 @@ public final class AppDetail {
                 + report(tag) + ") </dev/null >/dev/null 2>&1 &";
     }
 
+    private static final Map<String, String> LABELS = new LinkedHashMap<>();
+    static {
+        String a = "android.permission.", c = "android.car.permission.";
+        LABELS.put(a + "ACCESS_FINE_LOCATION", "Location (precise)");
+        LABELS.put(a + "ACCESS_COARSE_LOCATION", "Location (approximate)");
+        LABELS.put(a + "ACCESS_BACKGROUND_LOCATION", "Location in the background");
+        LABELS.put(a + "CAMERA", "Camera");
+        LABELS.put(a + "RECORD_AUDIO", "Microphone");
+        LABELS.put(a + "POST_NOTIFICATIONS", "Notifications");
+        LABELS.put(a + "READ_EXTERNAL_STORAGE", "Read shared storage");
+        LABELS.put(a + "WRITE_EXTERNAL_STORAGE", "Write shared storage");
+        LABELS.put(a + "READ_MEDIA_IMAGES", "Photos");
+        LABELS.put(a + "READ_MEDIA_VIDEO", "Videos");
+        LABELS.put(a + "READ_MEDIA_AUDIO", "Music and audio");
+        LABELS.put(a + "READ_PHONE_STATE", "Phone state");
+        LABELS.put(a + "CALL_PHONE", "Make calls");
+        LABELS.put(a + "READ_CONTACTS", "Contacts");
+        LABELS.put(a + "BLUETOOTH_CONNECT", "Nearby devices (connect)");
+        LABELS.put(a + "BLUETOOTH_SCAN", "Nearby devices (scan)");
+        LABELS.put(c + "CAR_ENERGY", "Car energy");
+        LABELS.put(c + "CAR_SPEED", "Car speed");
+        LABELS.put(c + "CAR_POWERTRAIN", "Car gear and power");
+        LABELS.put(c + "CAR_INFO", "Car info");
+        LABELS.put(c + "CAR_EXTERIOR_ENVIRONMENT", "Outside temperature");
+    }
+
+    /**
+     * Readable name for a permission row: known ones by meaning ("Location (precise)"), any other from its last
+     * part ("com.x.permission.READ_THING" -> "Read thing"). The full id stays in the confirm and in Export.
+     */
+    public static String label(String perm) {
+        if (perm == null || perm.isEmpty()) return "";
+        String known = LABELS.get(perm);
+        if (known != null) return known;
+        String last = perm.substring(perm.lastIndexOf('.') + 1).replace('_', ' ').trim().toLowerCase(java.util.Locale.ROOT);
+        if (last.isEmpty()) return perm;
+        return Character.toUpperCase(last.charAt(0)) + last.substring(1);
+    }
+
     /** Per-request report name (see AppList.isTag for why each request gets a new name). */
     public static String report(String tag) { return PREFIX + tag + ".txt"; }
 

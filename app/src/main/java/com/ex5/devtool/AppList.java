@@ -197,11 +197,20 @@ public final class AppList {
 
     /** The rows the page shows: filter, then search text (package name, case-insensitive), then sort. */
     public static List<Entry> view(List<Entry> all, Filter filter, String search, Sort sort) {
+        return view(all, filter, search, sort, null);
+    }
+
+    /** Same, and the search also matches the app's label when {@code labelOf} gives one ("Search name or package"). */
+    public static List<Entry> view(List<Entry> all, Filter filter, String search, Sort sort,
+                                   java.util.function.Function<String, String> labelOf) {
         String query = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         List<Entry> out = new ArrayList<>();
         for (Entry e : all) {
             if (!matches(e, filter)) continue;
-            if (!query.isEmpty() && !e.pkg.toLowerCase(Locale.ROOT).contains(query)) continue;
+            if (!query.isEmpty() && !e.pkg.toLowerCase(Locale.ROOT).contains(query)) {
+                String label = labelOf == null ? null : labelOf.apply(e.pkg);
+                if (label == null || !label.toLowerCase(Locale.ROOT).contains(query)) continue;
+            }
             out.add(e);
         }
         if (sort == Sort.SIZE) {
@@ -259,6 +268,74 @@ public final class AppList {
             out.sort(Comparator.<Group>comparingLong(g -> -g.totalBytes()).thenComparing(g -> g.pkg));
         }
         return out;
+    }
+
+    /**
+     * Same grouping; with Sort.NAME and a label source the groups go A to Z by the app's label (then package), so the
+     * one-row-per-app list reads in the order its names show. Size order stays by total.
+     */
+    public static List<Group> group(List<Entry> rows, Sort sort, java.util.function.Function<String, String> labelOf) {
+        List<Group> out = group(rows, sort);
+        if (sort == Sort.NAME && labelOf != null) {
+            Map<String, String> labels = new HashMap<>();
+            for (Group g : out) {
+                String l = labelOf.apply(g.pkg);
+                labels.put(g.pkg, l == null ? g.pkg : l);
+            }
+            out.sort(Comparator.comparing((Group g) -> labels.get(g.pkg), String.CASE_INSENSITIVE_ORDER).thenComparing(g -> g.pkg));
+        }
+        return out;
+    }
+
+    /** Packages (one list row each) with at least one entry in the filter: the count beside each filter name. */
+    public static int countPackages(List<Entry> all, Filter filter) {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (Entry e : all) if (matches(e, filter)) seen.add(e.pkg);
+        return seen.size();
+    }
+
+    /** Every user the package is installed for, ascending: the User 0 / User 11 switch of the detail. */
+    public static List<Integer> usersOf(List<Entry> all, String pkg) {
+        List<Integer> out = new ArrayList<>();
+        for (Entry e : all) if (e.pkg.equals(pkg) && !out.contains(e.user)) out.add(e.user);
+        java.util.Collections.sort(out);
+        return out;
+    }
+
+    /** The entry of one package for one user, or null when it is not installed for that user. */
+    public static Entry entryFor(List<Entry> all, String pkg, int user) {
+        for (Entry e : all) if (e.pkg.equals(pkg) && e.user == user) return e;
+        return null;
+    }
+
+    /**
+     * The muted line under an app's name in the one-row-per-app list: "User 11", "Users 0 + 11",
+     * "System app · user 0", "System app · users 0 + 11", and " · this app" for Dev Tool.
+     */
+    public static String userLine(List<Integer> users, boolean system, boolean self) {
+        StringBuilder ids = new StringBuilder();
+        for (int i = 0; i < users.size(); i++) ids.append(i == 0 ? "" : " + ").append(users.get(i));
+        boolean many = users.size() > 1;
+        String text = system ? "System app \u00b7 " + (many ? "users " : "user ") + ids : (many ? "Users " : "User ") + ids;
+        return self ? text + " \u00b7 this app" : text;
+    }
+
+    private static final String[] MONTHS = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    private static final Pattern DAY = Pattern.compile("^(\\d{4})-(\\d{2})-(\\d{2}).*");
+
+    /** dumpsys date "2026-11-30 12:34:56" as "30 Nov 2026"; anything else comes back as it is ("—" when empty). */
+    public static String day(String text) { return day(text, true); }
+
+    /** The same date without the year ("12 Oct"), for the second line under Updated. */
+    public static String dayShort(String text) { return day(text, false); }
+
+    private static String day(String text, boolean year) {
+        if (text == null || text.trim().isEmpty()) return "\u2014";
+        Matcher m = DAY.matcher(text.trim());
+        if (!m.matches()) return text.trim();
+        int month = Integer.parseInt(m.group(2));
+        if (month < 1 || month > 12) return text.trim();
+        return Integer.parseInt(m.group(3)) + " " + MONTHS[month - 1] + (year ? " " + m.group(1) : "");
     }
 
     /** Human size: "512 B", "18 MB", "1.2 GB". Unknown (-1) is "…". */

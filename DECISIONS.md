@@ -180,3 +180,15 @@
   6. ADB "Recent activity" shows the existing history lines, limited to 5. No storage change.
 - Safety rules unchanged: gear P, PIN, 3 s hold. Only their wording and placement change.
 - Sample IPs in mocks use 192.0.2.x (repo leak rule).
+- Apps and Tasks as built (answers to the open questions in design/ui/v4/apps.md and tasks.md):
+  - Apps: storage = two header buttons (Internal %, USB drive %) opening the storage breakdown and the existing USB drive
+    dialog; detail split into Overview (4 facts, switchable permissions, Force stop, Move to USB / internal) and Manage
+    app (Clear data, Disable/Enable, Uninstall, Clean uninstall with the 3 s hold). Fixed permissions and the
+    All / Granted / Denied filter sit under the "Fixed at install" fold. The storage legend keeps its data colours.
+  - Risky confirm buttons are red: clear data, disable, uninstall, clean uninstall, plus stopping a system app (the
+    tasks-dlg-stop mock draws it red). Permission grant/revoke confirms are blue.
+  - The list's A-Z order now follows the app label (it followed the package name); search matches the label too.
+  - System apps: Disable, Uninstall and Clean uninstall rows show dimmed with the reason instead of a refusal after a tap.
+  - Tasks: Status column dropped; heat is a soft pill in 3 steps (5 / 20 / 50 % of the old full-scale values).
+  - Rail: grouped Connect / Look / Manage / About with the same page ids; items 48 dp so 10 items and 3 captions fit the
+    car's 668 dp window; the static "v0.1" footer line was dropped (the real version is on About).

@@ -482,6 +482,29 @@ public final class TaskStats {
         return Math.min(MAX_ALPHA, MAX_ALPHA * value / full);
     }
 
+    /**
+     * Muted line under a Tasks name (v4, no Status column): "User 11", "Users 0 + 11", "System · user 0",
+     * "System · users 0 + 11", and " · this app" for Dev Tool's own row.
+     */
+    public static String userLine(Row r) {
+        List<Integer> users = new ArrayList<>();
+        if (r.group) { for (Row c : r.children) if (!users.contains(c.user)) users.add(c.user); }
+        else users.add(r.user);
+        Collections.sort(users);
+        StringBuilder ids = new StringBuilder();
+        for (int i = 0; i < users.size(); i++) ids.append(i == 0 ? "" : " + ").append(users.get(i));
+        boolean many = users.size() > 1;
+        String text = r.system ? "System \u00b7 " + (many ? "users " : "user ") + ids : (many ? "Users " : "User ") + ids;
+        return r.self ? text + " \u00b7 this app" : text;
+    }
+
+    /** Soft heat step for a value cell, 0 (no pill) to 3: the v4 table shades with light pills, not solid columns. */
+    public static int heatStep(float value, float full) {
+        if (!(value > 0) || full <= 0) return 0;
+        float f = value / full;
+        return f < 0.05f ? 0 : f < 0.2f ? 1 : f < 0.5f ? 2 : 3;
+    }
+
     public static String pct(float v) { return String.format(Locale.US, "%.1f %%", v); }
 
     /** "317 MB", "1.2 GB". */

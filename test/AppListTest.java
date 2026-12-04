@@ -98,6 +98,39 @@ public final class AppListTest {
                 && bySizeGroups.get(2).pkg.equals("com.c.app"));
         check("empty input gives no groups", AppList.group(new java.util.ArrayList<>(), AppList.Sort.NAME).isEmpty());
 
+        // v4: one row per app, users in the detail
+        List<AppList.Entry> all4 = new java.util.ArrayList<>();
+        AppList.Entry hud0 = new AppList.Entry("com.catfish.hud", 0);
+        AppList.Entry hud11 = new AppList.Entry("com.catfish.hud", 11);
+        AppList.Entry radio0 = new AppList.Entry("com.car.radio", 0); radio0.system = true; radio0.disabled = true;
+        AppList.Entry maps11 = new AppList.Entry("com.google.maps", 11);
+        all4.add(hud11); all4.add(radio0); all4.add(maps11); all4.add(hud0);
+        check("package count per filter counts one row per app", AppList.countPackages(all4, AppList.Filter.ALL) == 3
+                && AppList.countPackages(all4, AppList.Filter.USER0) == 2 && AppList.countPackages(all4, AppList.Filter.USER11) == 2
+                && AppList.countPackages(all4, AppList.Filter.SYSTEM) == 1 && AppList.countPackages(all4, AppList.Filter.DISABLED) == 1);
+        check("users of a package are ascending and complete", AppList.usersOf(all4, "com.catfish.hud").equals(java.util.Arrays.asList(0, 11))
+                && AppList.usersOf(all4, "com.none").isEmpty());
+        check("entry for one user", AppList.entryFor(all4, "com.catfish.hud", 0) == hud0 && AppList.entryFor(all4, "com.google.maps", 0) == null);
+        check("user line: one user, two users, system, this app",
+                "User 11".equals(AppList.userLine(java.util.Arrays.asList(11), false, false))
+                && "Users 0 + 11".equals(AppList.userLine(java.util.Arrays.asList(0, 11), false, false))
+                && "System app \u00b7 user 0".equals(AppList.userLine(java.util.Arrays.asList(0), true, false))
+                && "System app \u00b7 users 0 + 11".equals(AppList.userLine(java.util.Arrays.asList(0, 11), true, false))
+                && "User 11 \u00b7 this app".equals(AppList.userLine(java.util.Arrays.asList(11), false, true)));
+        java.util.function.Function<String, String> labels = p -> p.equals("com.google.maps") ? "Google Maps" : null;
+        check("search matches the label too", AppList.view(all4, AppList.Filter.ALL, "maps", AppList.Sort.NAME, labels).size() == 1
+                && AppList.view(all4, AppList.Filter.ALL, "GOOGLE M", AppList.Sort.NAME, labels).size() == 1
+                && AppList.view(all4, AppList.Filter.ALL, "Google M", AppList.Sort.NAME, null).isEmpty()
+                && AppList.view(all4, AppList.Filter.ALL, "hud", AppList.Sort.NAME, labels).size() == 2);
+        java.util.function.Function<String, String> names = p -> p.equals("com.google.maps") ? "google Maps" : p.equals("com.car.radio") ? "Car Radio" : null;
+        List<AppList.Group> byLabel = AppList.group(AppList.view(all4, AppList.Filter.ALL, "", AppList.Sort.NAME), AppList.Sort.NAME, names);
+        check("name order follows the label, case-insensitive; no label = package", byLabel.size() == 3
+                && byLabel.get(0).pkg.equals("com.car.radio") && byLabel.get(1).pkg.equals("com.catfish.hud") && byLabel.get(2).pkg.equals("com.google.maps"));
+        check("size order ignores labels", AppList.group(all4, AppList.Sort.SIZE, names).size() == 3);
+        check("day text from a dumpsys date", "30 Nov 2026".equals(AppList.day("2026-11-30 12:34:56"))
+                && "12 Oct".equals(AppList.dayShort("2026-10-12 08:00:00")) && "\u2014".equals(AppList.day(""))
+                && "\u2014".equals(AppList.day(null)) && "soon".equals(AppList.day("soon")) && "2026-13-01".equals(AppList.day("2026-13-01")));
+
         check("size text", "512 B".equals(AppList.size(512)) && "2 KB".equals(AppList.size(2048)) && "18 MB".equals(AppList.size(18L * 1024 * 1024))
                 && "1.2 GB".equals(AppList.size((long) (1.2 * 1024 * 1024 * 1024))) && "\u2026".equals(AppList.size(-1)));
 

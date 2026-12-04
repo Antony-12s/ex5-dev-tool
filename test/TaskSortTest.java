@@ -78,6 +78,21 @@ public final class TaskSortTest {
         check("click re-ranks the visible rows", re.get("b") == 0 && re.get("a") == 1);
         check("hidden packages keep their relative order after", re.get("x") == 2 && re.get("y") == 3);
 
+        // v4 row text and soft heat pills
+        TaskStats.Row g = row("com.catfish.hud", "HUD", 1f, 1, 1);
+        g.group = true;
+        TaskStats.Row g11 = row("com.catfish.hud", "HUD", 1f, 1, 1); g11.user = 11; g11.child = true;
+        TaskStats.Row g0 = row("com.catfish.hud", "HUD", 1f, 1, 1); g0.user = 0; g0.child = true;
+        g.children.add(g11); g.children.add(g0);
+        check("group line lists its users ascending", "Users 0 + 11".equals(TaskStats.userLine(g)));
+        TaskStats.Row sys = row("com.android.bluetooth", "Bluetooth", 1f, 1, 1); sys.user = 0; sys.system = true;
+        check("system line", "System \u00b7 user 0".equals(TaskStats.userLine(sys)));
+        TaskStats.Row self = row("com.ex5.devtool", "EX5 Dev Tool", 1f, 1, 1); self.user = 11; self.self = true;
+        check("own row says this app", "User 11 \u00b7 this app".equals(TaskStats.userLine(self)));
+        check("heat steps: none, light, mid, strong", TaskStats.heatStep(0f, 10f) == 0 && TaskStats.heatStep(0.2f, 10f) == 0
+                && TaskStats.heatStep(1f, 10f) == 1 && TaskStats.heatStep(3f, 10f) == 2 && TaskStats.heatStep(9f, 10f) == 3
+                && TaskStats.heatStep(Float.NaN, 10f) == 0 && TaskStats.heatStep(5f, 0f) == 0);
+
         if (failures > 0) {
             System.out.println(failures + " FAILED");
             System.exit(1);

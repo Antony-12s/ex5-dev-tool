@@ -146,6 +146,7 @@ public class MainActivity extends Activity {
             if (currentPage == P_SIGNALS) updateSignalPage();
             if (currentPage == P_LOG) tickLog();
             if (currentPage == P_RISKY) paintRisky();
+            if (currentPage == P_APPS) paintAppsHead();   // gear words in the header follow the cached VHAL state
             checkShareIdle();
             if (currentPage == P_REMOTE || remoteHost != null) paintRemote();
             ticker.postDelayed(this, 1000);
@@ -321,16 +322,18 @@ public class MainActivity extends Activity {
         aboutPage = aboutMain;
         buildAboutPage(aboutMain);
 
-        // driver side (right-hand drive): the rail sits on the right
+        // driver side (right-hand drive): the rail sits on the right, grouped as in design/ui/v4/_rail.html.
+        // Height at the car's 668 dp window: 26 padding + 36 brand + 3 captions (~64) + 10 x 48 items + 8 gap + footer.
         LinearLayout rail = column();
-        rail.setPadding(dp(12), dp(18), dp(12), dp(18));
+        rail.setBackgroundColor(PANEL);
+        rail.setPadding(dp(12), dp(14), dp(12), dp(12));
         LinearLayout brandRow = row();
         brandRow.setGravity(Gravity.CENTER_VERTICAL);
-        brandRow.setPadding(dp(8), 0, 0, dp(18));
+        brandRow.setPadding(dp(8), 0, 0, dp(8));
         ImageView brand = new ImageView(this);
         brand.setImageResource(R.mipmap.ic_launcher);
-        brandRow.addView(brand, new LinearLayout.LayoutParams(dp(34), dp(34)));
-        brandRow.addView(label("  EX5 Dev Tool", 15, TEXT, true));
+        brandRow.addView(brand, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        brandRow.addView(label("EX5 Dev Tool", 17, TEXT, true), marginLeft(10));
         rail.addView(brandRow);
         navs[P_ADB] = navItem("ADB", true, null);
         navs[P_SYS] = navItem("System", false, null);
@@ -342,16 +345,21 @@ public class MainActivity extends Activity {
         navs[P_APPS] = navItem("Apps", false, null);
         navs[P_RISKY] = navItem("Risky actions", false, null);
         navs[P_ABOUT] = navItem("About", false, null);
-        int[] railOrder = {P_ADB, P_SYS, P_TASKS, P_APPS, P_SIGNALS, P_FILES, P_LOG, P_REMOTE, P_RISKY, P_ABOUT};
+        // groups Connect / Look / Manage, then About; the page ids stay as they are, only the order on screen changes
+        int[] railOrder = {P_ADB, P_REMOTE, P_SYS, P_TASKS, P_SIGNALS, P_LOG, P_APPS, P_FILES, P_RISKY, P_ABOUT};
         for (int i : railOrder) {
+            if (i == P_ADB) rail.addView(railCaption("Connect"), railCaptionLp(2));
+            else if (i == P_SYS) rail.addView(railCaption("Look"), railCaptionLp(8));
+            else if (i == P_APPS) rail.addView(railCaption("Manage"), railCaptionLp(8));
+            else if (i == P_ABOUT) rail.addView(new View(this), new LinearLayout.LayoutParams(1, dp(8)));
             final int page = i;
             navs[i].setOnClickListener(v -> showPage(page));
-            rail.addView(navs[i]);
+            rail.addView(navs[i], new LinearLayout.LayoutParams(-1, dp(48)));
         }
         rail.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
         railFoot = label(footText(false, false, -1), 12, INK3, false);
-        railFoot.setPadding(dp(8), 0, 0, 0);
-        railFoot.setLineSpacing(0, 1.4f);
+        railFoot.setPadding(dp(10), 0, 0, 0);
+        railFoot.setLineSpacing(0, 1.25f);
         rail.addView(railFoot);
         screen.addView(vline(), new LinearLayout.LayoutParams(1, -1));
         screen.addView(rail, new LinearLayout.LayoutParams(dp(212), -1));
@@ -1276,11 +1284,37 @@ public class MainActivity extends Activity {
 
     private void styleNav(TextView t, boolean active) {
         t.setTextColor(active ? TEXT : MUTED);
-        if (active) {
-            t.setBackground(rounded(PANEL, LINE, 12));
-        } else {
-            t.setBackground(null);
-        }
+        t.setBackground(active ? selBg(10) : null);
+    }
+
+    /** Group caption of the rail (CONNECT, LOOK, MANAGE). */
+    private TextView railCaption(String text) {
+        TextView t = label(text.toUpperCase(Locale.ROOT), 12, INK3, false);
+        t.setLetterSpacing(0.08f);
+        t.setPadding(dp(12), 0, 0, 0);
+        return t;
+    }
+
+    private LinearLayout.LayoutParams railCaptionLp(int topDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(topDp);
+        lp.bottomMargin = dp(2);
+        return lp;
+    }
+
+    /** Green dot at the end of the ADB rail item while wireless ADB listens (design/ui/v4/_rail.html). */
+    private void setRailAdbDot(boolean on) {
+        TextView t = navs[P_ADB];
+        if (t == null) return;
+        Object tag = t.getTag();
+        if (tag instanceof Boolean && (Boolean) tag == on) return;
+        t.setTag(on);
+        if (!on) { t.setCompoundDrawables(null, null, null, null); return; }
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(OK);
+        g.setBounds(0, 0, dp(8), dp(8));
+        t.setCompoundDrawables(null, null, g, null);
     }
 
     private void updateCountdown() {
@@ -1332,6 +1366,7 @@ public class MainActivity extends Activity {
             railFoot.setTextColor(pc != null ? OK : remoteHost != null ? ACCENT : INK3);
         }
         if (historyList != null) renderHistory();
+        setRailAdbDot(adbListening);
     }
 
     private TextView railFoot;
@@ -1342,7 +1377,7 @@ public class MainActivity extends Activity {
                 : remoteOn ? "Remote on · tunnel to PC open"
                 : "Offline · sends no data out";
         String rec = recBytes < 0 ? "" : String.format(Locale.US, "\u25cf Recording log · %.1f MB\n", recBytes / 1048576.0);
-        return rec + state + "\nv0.1";
+        return rec + state;
     }
 
     // ---- Switch row helper (D5) ------------------------------------------------
@@ -1791,10 +1826,11 @@ public class MainActivity extends Activity {
         if (!allowed(checkFor(e, a), e)) return;
         final String cmd = PermCommand.build(grant, e.user, e.pkg, perm);
         if (cmd == null) { appsSay("Refused: unsafe permission name", BAD); return; }
-        String shortName = perm.replace("android.permission.", "").replace("android.car.permission.", "car.");
-        confirm((grant ? "Grant " : "Revoke ") + shortName + "?",
+        String name = AppDetail.label(perm);
+        confirmNeeds((grant ? "Grant " : "Revoke ") + name + "?", perm, null,
                 (grant ? "The app gets this permission" : "The app loses this permission until it is granted again")
-                + " for user " + e.user + ".\n" + perm + "\nNothing else changes. The app sees it the next time it asks.",
+                        + " for user " + e.user + ". Nothing else changes; the app sees it the next time it asks.",
+                null, false, true, grant ? "Grant" : "Revoke", BTN_PRIMARY, false,
                 () -> requirePin(() -> sendPermission(e, perm, grant, cmd), msg -> appsSay(msg, BAD)));
     }
 
@@ -4188,7 +4224,7 @@ public class MainActivity extends Activity {
     // One self-exiting root script (TaskStats/StatsRunner) lists processes; PackageManager tells installed from system
     // apps and gives the APK size once per page open; app data sizes come from one du run per page open.
 
-    private static final float[] TASK_COLS = {3.2f, 1f, 1f, 1f, 1f, 1.25f};
+    private static final int TASK_COL = 132;   // CPU, Memory, Storage columns (design/ui/v4/tasks.html: 1fr 132 132 132)
     private StatsRunner taskRunner;
     private TaskStats.Sample taskCur;
     private Map<Integer, Float> taskPcts = new HashMap<>();
@@ -4196,12 +4232,13 @@ public class MainActivity extends Activity {
     private Map<String, Long> taskDu;
     private final Map<String, TaskStats.AppInfo> appInfoCache = Collections.synchronizedMap(new HashMap<>());
     private TaskStats.Filter taskFilter = TaskStats.Filter.ALL;
-    private final Set<String> collapsedTasks = new HashSet<>();
     private final List<PendingStop> pendingStops = new ArrayList<>();
     private boolean tasksVisible;
     private long taskReportMs;
-    private TextView[] taskPills;
-    private TextView[] taskHeads;                                  // Name, Status, CPU, Memory, Storage, action
+    private TextView[] taskPills;                                  // header selector: All, User 0, User 11, System
+    private TextView[] taskHeads;                                  // Name, CPU, Memory, Storage
+    private TextView taskHeadStatus;                               // "21 apps running · updates every 2 s"
+    private String taskSelected;                                   // package whose row is open (Stop, App info); null = none
     private TaskStats.SortBy taskSort;                             // column the owner last sorted by; null = busiest first at the start
     private Map<String, Integer> taskRank = new HashMap<>();       // package -> position, frozen so a refresh never moves a row
     private TextView taskCpuTotal, taskMemTotal, taskStoreTotal, taskMessage;
@@ -4219,93 +4256,86 @@ public class MainActivity extends Activity {
         PendingStop(String pkg, int user, long sentAtMs) { this.pkg = pkg; this.user = user; this.sentAtMs = sentAtMs; }
     }
 
+    /** One user's line inside an opened group row: its own CPU, memory and Stop. */
+    private static final class TaskSub {
+        TextView cpu, mem;
+        LinearLayout stop;
+    }
+
     private static final class TaskHolder {
-        TextView chev, name, detail, badge, status, cpu, mem, store, action;
-        LinearLayout nameCell;
-        String rowKey, stopKey;              // row last bound here; "pkg:user" of its Force stop (null when none)
+        LinearLayout main, exp, footStop, footInfo;
+        TextView name, detail, cpu, mem, store;
+        String rowKey, stopKey, expKey;      // row last bound here; "pkg:user" of a one-user row's Stop; shape of the open part
         TaskStats.Row item;
         float cpuShown = Float.NaN;
         double memShownMb = Double.NaN;
         Flash cpuFlash, memFlash;
-        SpinDrawable spin;
         ValueAnimator collapse;
-    }
-
-    private LinearLayout taskGrid(View... cells) { return taskGrid(false, cells); }
-
-    /** fill = cells match the row height (list rows, for the heat shading); header rows wrap their content. */
-    private LinearLayout taskGrid(boolean fill, View... cells) {
-        LinearLayout line = row();
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(dp(18), 0, dp(18), 0);
-        for (int i = 0; i < cells.length; i++) line.addView(cells[i], new LinearLayout.LayoutParams(0, fill ? -1 : -2, TASK_COLS[i]));
-        return line;
-    }
-
-    private TextView taskCell(String text, int sp, int color, boolean bold, int gravity) {
-        TextView t = label(text, sp, color, bold);
-        t.setGravity(gravity | Gravity.CENTER_VERTICAL);
-        return t;
+        final List<TaskSub> subs = new ArrayList<>();
     }
 
     private void buildTasksPage(LinearLayout main) {
-        main.setPadding(dp(18), dp(16), dp(18), dp(16));
-        LinearLayout wt = column();
-        wt.setBackground(rounded(PANEL, LINE, 16));
-        main.addView(wt, new LinearLayout.LayoutParams(-1, -1));
-        LinearLayout tb = row();
-        tb.setGravity(Gravity.CENTER_VERTICAL);
-        tb.setPadding(dp(18), dp(12), dp(18), dp(12));
-        tb.addView(label("Tasks", 18, TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
-        String[] names = {"All", "User 0", "User 11", "System"};
-        taskPills = new TextView[names.length];
-        for (int i = 0; i < names.length; i++) {
-            TextView t = label(names[i], 13, MUTED, false);
-            t.setGravity(Gravity.CENTER);
-            t.setPadding(dp(12), dp(6), dp(12), dp(6));
-            t.setMinHeight(dp(40));
-            final TaskStats.Filter f = TaskStats.Filter.values()[i];
-            t.setOnClickListener(v -> { taskFilter = f; paintTasks(); });
-            taskPills[i] = t;
-            tb.addView(t, marginLeft(6));
-        }
-        TextView every = label("Refresh 2 s", 13, MUTED, false);
-        every.setPadding(dp(12), dp(6), dp(12), dp(6));
-        tb.addView(every, marginLeft(18));
-        wt.addView(tb);
-        wt.addView(divider());
+        main.setPadding(dp(24), dp(16), dp(24), dp(20));
+        taskHeadStatus = label("", 15, MUTED, false);
+        LinearLayout head = pageHeader("Tasks", taskHeadStatus);
+        taskPills = new TextView[4];
+        head.addView(segControl(new String[] {"All", "User 0", "User 11", "System"}, taskPills, i -> {
+            taskFilter = TaskStats.Filter.values()[i];
+            paintTasks();
+        }), marginLeft(16));
+        main.addView(head);
 
-        taskCpuTotal = taskCell("…", 22, TEXT, true, Gravity.END);
-        taskMemTotal = taskCell("…", 22, TEXT, true, Gravity.END);
-        taskStoreTotal = taskCell("…", 22, TEXT, true, Gravity.END);
-        for (TextView t : new TextView[] {taskCpuTotal, taskMemTotal, taskStoreTotal}) {
-            t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-            t.setPadding(0, dp(12), dp(10), 0);
-        }
-        wt.addView(taskGrid(label("", 13, MUTED, false), label("", 13, MUTED, false), taskCpuTotal, taskMemTotal, taskStoreTotal, label("", 13, MUTED, false)), new LinearLayout.LayoutParams(-1, -2));
-        TextView[] heads = {taskCell("Name", 13, MUTED, false, Gravity.START), taskCell("Status", 13, MUTED, false, Gravity.START),
-                taskCell("CPU", 13, MUTED, false, Gravity.END), taskCell("Memory", 13, MUTED, false, Gravity.END),
-                taskCell("Storage", 13, MUTED, false, Gravity.END), taskCell("", 13, MUTED, false, Gravity.END)};
-        for (int i = 2; i < 5; i++) heads[i].setPadding(0, 0, dp(10), 0);
-        taskHeads = heads;
-        TaskStats.SortBy[] sortOf = {TaskStats.SortBy.NAME, null, TaskStats.SortBy.CPU, TaskStats.SortBy.MEMORY, TaskStats.SortBy.STORAGE, null};
-        for (int i = 0; i < heads.length; i++) {
-            if (sortOf[i] == null) continue;
+        LinearLayout card = column();
+        card.setBackground(rounded(PANEL, LINE, 16));
+        card.setPadding(dp(22), dp(6), dp(22), dp(8));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, 0, 1f);
+        cl.topMargin = dp(12);
+        main.addView(card, cl);
+
+        // big totals above the column names; a click on a column sorts once (names A to Z, numbers biggest first)
+        LinearLayout th = row();
+        th.setGravity(Gravity.BOTTOM);
+        th.setPadding(0, dp(8), 0, dp(10));
+        taskHeads = new TextView[4];
+        TextView nameHead = label("Name", 13, MUTED, false);
+        nameHead.setGravity(Gravity.BOTTOM | Gravity.START);
+        nameHead.setPadding(dp(12), 0, 0, 0);
+        nameHead.setMinHeight(dp(48));
+        nameHead.setOnClickListener(v -> sortTasksBy(TaskStats.SortBy.NAME));
+        taskHeads[0] = nameHead;
+        th.addView(nameHead, new LinearLayout.LayoutParams(0, -2, 1f));
+        TaskStats.SortBy[] sortOf = {TaskStats.SortBy.CPU, TaskStats.SortBy.MEMORY, TaskStats.SortBy.STORAGE};
+        TextView[] totals = new TextView[3];
+        for (int i = 0; i < 3; i++) {
+            LinearLayout col = column();
+            col.setPadding(0, 0, dp(14), 0);
+            col.setMinimumHeight(dp(48));
+            totals[i] = label("\u2026", 28, TEXT, true);
+            totals[i].setSingleLine(true);
+            totals[i].setGravity(Gravity.END);
+            col.addView(totals[i], new LinearLayout.LayoutParams(-1, -2));
+            taskHeads[i + 1] = label("", 13, MUTED, false);
+            taskHeads[i + 1].setGravity(Gravity.END);
+            col.addView(taskHeads[i + 1], topMargin(2));
             final TaskStats.SortBy by = sortOf[i];
-            heads[i].setMinHeight(dp(40));
-            heads[i].setOnClickListener(v -> sortTasksBy(by));
+            col.setOnClickListener(v -> sortTasksBy(by));
+            th.addView(col, new LinearLayout.LayoutParams(dp(TASK_COL), -2));
         }
-        LinearLayout lh = taskGrid(heads);
-        lh.setPadding(dp(18), dp(4), dp(18), dp(10));
-        wt.addView(lh, new LinearLayout.LayoutParams(-1, -2));
-        wt.addView(divider());
+        taskCpuTotal = totals[0];
+        taskMemTotal = totals[1];
+        taskStoreTotal = totals[2];
+        card.addView(th);
+        card.addView(divider());
+        // one line, only while there is something to say (sampler problem or the result of a stop)
         taskMessage = label("", 13, MUTED, false);
-        taskMessage.setPadding(dp(18), dp(6), dp(18), dp(6));
-        wt.addView(taskMessage);
+        taskMessage.setPadding(dp(12), dp(8), dp(12), 0);
+        taskMessage.setVisibility(View.GONE);
+        card.addView(taskMessage);
 
         ListView list = new ListView(this);
         taskList = list;
         list.setDividerHeight(0);
+        list.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
         taskAdapter = new BaseAdapter() {
             @Override public int getCount() { return taskItems.size(); }
             @Override public Object getItem(int position) { return taskItems.get(position); }
@@ -4315,16 +4345,12 @@ public class MainActivity extends Activity {
             @Override public View getView(int position, View convertView, ViewGroup parent) {
                 Object item = taskItems.get(position);
                 if (item instanceof String) {
-                    TextView t = convertView instanceof TextView ? (TextView) convertView : label("", 12, MUTED, false);
+                    View sec = convertView != null && convertView.getTag() instanceof TextView[] ? convertView : taskSection();
+                    TextView[] parts = (TextView[]) sec.getTag();
                     String title = (String) item;
-                    t.setText(title.toUpperCase(Locale.ROOT));
-                    t.setLetterSpacing(0.1f);
-                    t.setTextColor(title.startsWith("System") ? BAD : MUTED);
-                    t.setBackgroundColor(BG);
-                    t.setGravity(Gravity.CENTER_VERTICAL);
-                    t.setPadding(dp(18), 0, dp(18), 0);
-                    t.setMinHeight(dp(34));
-                    return t;
+                    parts[0].setText(title.toUpperCase(Locale.ROOT));
+                    parts[1].setVisibility(title.startsWith("System") ? View.VISIBLE : View.GONE);
+                    return sec;
                 }
                 View v = convertView != null && convertView.getTag() instanceof TaskHolder ? convertView : makeTaskRow();
                 bindTaskRow(v, (TaskStats.Row) item);
@@ -4332,66 +4358,108 @@ public class MainActivity extends Activity {
             }
         };
         list.setAdapter(taskAdapter);
-        wt.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+        card.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
         paintTasks();
     }
 
+    /** Section caption: "APPS · USERS 0, 10, 11", or "SYSTEM" with its rule tag (Stop · PIN). */
+    private View taskSection() {
+        LinearLayout l = row();
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setPadding(dp(12), dp(12), dp(12), dp(6));
+        TextView t = label("", 12, INK3, false);
+        t.setLetterSpacing(0.08f);
+        l.addView(t);
+        TextView tag = needTag("Stop \u00b7 PIN");
+        l.addView(tag, marginLeft(8));
+        l.setTag(new TextView[] {t, tag});
+        return l;
+    }
+
+    /** Value cell: right-aligned number on a soft rounded pill (heat shading), 44 dp inside the 56 dp row. */
+    private TextView taskValue() {
+        TextView t = label("", 15, TEXT, false);
+        t.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        t.setPadding(0, 0, dp(12), 0);
+        t.setSingleLine(true);
+        GradientDrawable pill = new GradientDrawable();
+        pill.setCornerRadius(dp(8));
+        pill.setColor(Color.TRANSPARENT);
+        t.setBackground(pill);
+        return t;
+    }
+
+    private LinearLayout.LayoutParams taskValueLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(TASK_COL - 6), dp(44));
+        lp.leftMargin = dp(6);
+        return lp;
+    }
+
+    /** One table row: name + user line and three values; the open part (per-user Stop, App info) sits under it. */
     private View makeTaskRow() {
         TaskHolder h = new TaskHolder();
-        h.nameCell = row();
-        h.nameCell.setGravity(Gravity.CENTER_VERTICAL);
-        h.chev = label("", 12, MUTED, false);
-        h.nameCell.addView(h.chev, new LinearLayout.LayoutParams(dp(18), -2));
+        LinearLayout block = column();
+        h.main = row();
+        h.main.setGravity(Gravity.CENTER_VERTICAL);
+        h.main.setMinimumHeight(dp(56));
         LinearLayout names = column();
-        h.name = label("", 14, TEXT, false);
+        names.setPadding(dp(12), dp(6), dp(8), dp(6));
+        h.name = label("", 15, TEXT, false);
         h.name.setSingleLine(true);
-        h.detail = label("", 11, INK3, false);
-        h.detail.setTypeface(Typeface.MONOSPACE);
+        h.name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        h.detail = label("", 13, MUTED, false);
         h.detail.setSingleLine(true);
+        h.detail.setEllipsize(android.text.TextUtils.TruncateAt.END);
         names.addView(h.name);
         names.addView(h.detail);
-        h.nameCell.addView(names, new LinearLayout.LayoutParams(0, -2, 1f));
-        h.badge = label("", 10, MUTED, true);
-        h.badge.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        h.badge.setPadding(dp(6), dp(2), dp(6), dp(2));
-        h.nameCell.addView(h.badge, marginLeft(8));
-        h.status = taskCell("", 13, MUTED, false, Gravity.START);
-        h.cpu = taskCell("", 14, TEXT, false, Gravity.END);
-        h.mem = taskCell("", 14, TEXT, false, Gravity.END);
-        h.store = taskCell("", 14, TEXT, false, Gravity.END);
-        for (TextView t : new TextView[] {h.cpu, h.mem, h.store}) {
-            t.setTypeface(Typeface.MONOSPACE);
-            t.setPadding(0, 0, dp(10), 0);
-        }
-        h.cpuFlash = new Flash(h.cpu);
-        h.memFlash = new Flash(h.mem);
-        h.action = label("", 13, TEXT, false);
-        h.action.setGravity(Gravity.CENTER);
-        h.action.setPadding(dp(12), dp(6), dp(12), dp(6));
-        LinearLayout actionCell = row();
-        actionCell.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-        actionCell.addView(h.action);
-        LinearLayout line = taskGrid(true, h.nameCell, h.status, h.cpu, h.mem, h.store, actionCell);
-        line.setTag(h);
-        return line;
+        h.main.addView(names, new LinearLayout.LayoutParams(0, -2, 1f));
+        h.cpu = taskValue();
+        h.mem = taskValue();
+        h.store = taskValue();
+        h.main.addView(h.cpu, taskValueLp());
+        h.main.addView(h.mem, taskValueLp());
+        h.main.addView(h.store, taskValueLp());
+        h.cpuFlash = new Flash(h.cpu, true);
+        h.memFlash = new Flash(h.mem, true);
+        block.addView(h.main, new LinearLayout.LayoutParams(-1, -2));
+        h.exp = column();
+        h.exp.setPadding(0, 0, 0, dp(10));
+        h.exp.setVisibility(View.GONE);
+        block.addView(h.exp, new LinearLayout.LayoutParams(-1, -2));
+        block.setTag(h);
+        return block;
     }
 
     private static int alpha(int color, int a) { return (color & 0x00FFFFFF) | (a << 24); }
 
-    private static int heat(float a) { return alpha(ACCENT, Math.round(a * 255)); }
+    /** Soft heat pill (v4): the text colour at about 4, 7 and 12 % over the panel; step 0 = no pill. */
+    private static int heatPill(int step) {
+        return step <= 0 ? Color.TRANSPARENT : alpha(TEXT, step == 1 ? 0x09 : step == 2 ? 0x13 : 0x20);
+    }
+
+    private static String taskPct(float v) { return String.format(Locale.US, "%.1f%%", v); }
 
     /** Value-changed flash on one table cell: accent ~0.45 fading to the cell's resting colour over 900 ms. */
     private final class Flash {
         final TextView cell;
+        final boolean pill;    // the cell's background is a rounded GradientDrawable (Tasks v4): recolour it, keep its shape
         int rest = Color.TRANSPARENT;
         ValueAnimator anim;
 
-        Flash(TextView cell) { this.cell = cell; }
+        Flash(TextView cell) { this(cell, false); }
+
+        Flash(TextView cell, boolean pill) { this.cell = cell; this.pill = pill; }
+
+        private void paint(int color) {
+            android.graphics.drawable.Drawable bg = cell.getBackground();
+            if (pill && bg instanceof GradientDrawable) ((GradientDrawable) bg).setColor(color);
+            else cell.setBackgroundColor(color);
+        }
 
         /** Resting background (heat shading or none); a running flash fades into the latest one. */
         void rest(int color) {
             rest = color;
-            if (anim == null) cell.setBackgroundColor(color);
+            if (anim == null) paint(color);
         }
 
         void fire() {
@@ -4402,10 +4470,10 @@ public class MainActivity extends Activity {
             a.setInterpolator(new DecelerateInterpolator());
             a.addUpdateListener(x -> {
                 if (!cell.isShown()) { stop(); return; }   // page hidden or row gone: end at the resting colour
-                cell.setBackgroundColor(Motion.blend(FLASH, rest, (float) x.getAnimatedValue()));
+                paint(Motion.blend(FLASH, rest, (float) x.getAnimatedValue()));
             });
             a.addListener(new AnimatorListenerAdapter() {
-                @Override public void onAnimationEnd(Animator x) { if (anim == a) { anim = null; cell.setBackgroundColor(rest); } }
+                @Override public void onAnimationEnd(Animator x) { if (anim == a) { anim = null; paint(rest); } }
             });
             anim = a;
             a.start();
@@ -4415,7 +4483,7 @@ public class MainActivity extends Activity {
             ValueAnimator a = anim;
             anim = null;
             if (a != null) a.cancel();
-            cell.setBackgroundColor(rest);
+            paint(rest);
         }
     }
 
@@ -4449,35 +4517,20 @@ public class MainActivity extends Activity {
 
     private void bindTaskRow(View v, TaskStats.Row r) {
         TaskHolder h = (TaskHolder) v.getTag();
-        LinearLayout line = (LinearLayout) v;
         if (h.collapse != null) { ValueAnimator c = h.collapse; h.collapse = null; c.cancel(); }
-        line.setAlpha(1f);
-        ViewGroup.LayoutParams lp = line.getLayoutParams();
-        if (lp != null && lp.height != ViewGroup.LayoutParams.WRAP_CONTENT) { lp.height = ViewGroup.LayoutParams.WRAP_CONTENT; line.setLayoutParams(lp); }
-        line.setMinimumHeight(dp(r.child ? 38 : 44));
-        line.setBackgroundColor(r.child ? BG : Color.TRANSPARENT);
-        h.nameCell.setPadding(r.child ? dp(16) : 0, 0, 0, 0);
-        h.chev.setText(r.group ? (collapsedTasks.contains(r.pkg) ? "▸" : "▾") : "");
-        h.name.setText(r.group ? r.label + " (" + r.count + ")" : r.label);
-        h.name.setTextColor(r.child ? MUTED : TEXT);
-        h.detail.setText(r.detail == null ? "" : r.detail);
-        if (r.group) {
-            h.badge.setVisibility(View.GONE);
-        } else {
-            h.badge.setVisibility(View.VISIBLE);
-            h.badge.setText("U" + r.user);
-            int bg = r.user == 11 ? alpha(ACCENT, 0x33) : RAISED;
-            int fg = r.user == 11 ? ACCENT : r.user == 0 ? TEXT : MUTED;
-            h.badge.setBackground(rounded(bg, bg, 5));
-            h.badge.setTextColor(fg);
-        }
-        h.status.setText(r.system ? "System" : "Running");
-        h.cpu.setText(taskCpuKnown ? TaskStats.pct(r.cpu) : "…");
-        h.cpuFlash.rest(heat(taskCpuKnown ? TaskStats.heatAlpha(r.cpu, TaskStats.CPU_FULL) : 0f));
+        v.setAlpha(1f);
+        ViewGroup.LayoutParams lp = v.getLayoutParams();
+        if (lp != null && lp.height != ViewGroup.LayoutParams.WRAP_CONTENT) { lp.height = ViewGroup.LayoutParams.WRAP_CONTENT; v.setLayoutParams(lp); }
+        final boolean open = r.pkg.equals(taskSelected);
+        v.setBackground(open ? selBg(12) : null);
+        h.name.setText(r.label);
+        h.detail.setText(TaskStats.userLine(r));
+        h.cpu.setText(taskCpuKnown ? taskPct(r.cpu) : "\u2026");
+        h.cpuFlash.rest(heatPill(taskCpuKnown ? TaskStats.heatStep(r.cpu, TaskStats.CPU_FULL) : 0));
         h.mem.setText(TaskStats.size(r.mem));
-        h.memFlash.rest(heat(TaskStats.heatAlpha(r.mem, TaskStats.BYTES_FULL)));
+        h.memFlash.rest(heatPill(TaskStats.heatStep(r.mem, TaskStats.BYTES_FULL)));
         // flash on a visible step of the same row (CPU 0.5 point, memory 1 MB); a recycled row never flashes
-        String rowKey = (r.group ? "g:" : r.child ? "c:" : "r:") + r.pkg + ":" + r.user;
+        String rowKey = (r.group ? "g:" : "r:") + r.pkg + ":" + r.user;
         float cpuNow = taskCpuKnown ? r.cpu : Float.NaN;
         double memNowMb = r.mem / (1024.0 * 1024);
         if (!rowKey.equals(h.rowKey)) {
@@ -4492,46 +4545,110 @@ public class MainActivity extends Activity {
         h.cpuShown = cpuNow;
         h.memShownMb = memNowMb;
         h.stopKey = r.self || r.group ? null : r.pkg + ":" + r.user;
-        h.action.setCompoundDrawables(null, null, null, null);
-        h.store.setText(r.system ? "—" : r.child ? "" : r.storage < 0 ? "n/a" : TaskStats.size(r.storage));
-        h.store.setBackgroundColor(heat(r.system || r.child ? 0f : TaskStats.heatAlpha(r.storage, TaskStats.BYTES_FULL)));
-        if (r.self) {
-            h.action.setText("this app");
-            h.action.setTextColor(INK4);
-            h.action.setBackground(null);
-            h.action.setOnClickListener(null);
-            h.action.setVisibility(View.VISIBLE);
-        } else if (r.group) {
-            h.action.setVisibility(View.INVISIBLE);
-            h.action.setOnClickListener(null);
-        } else if (stoppingTasks.contains(h.stopKey)) {
-            h.action.setVisibility(View.VISIBLE);
-            h.action.setText("stopping");
-            h.action.setTextColor(MUTED);
-            h.action.setBackground(rounded(RAISED, LINE, 8));
-            if (h.spin == null) h.spin = new SpinDrawable();
-            h.action.setCompoundDrawablePadding(dp(6));
-            h.action.setCompoundDrawables(h.spin, null, null, null);
-            h.action.setOnClickListener(null);
-        } else {
-            h.action.setVisibility(View.VISIBLE);
-            h.action.setText("Force stop");
-            h.action.setTextColor(r.system ? BAD : TEXT);
-            h.action.setBackground(rounded(RAISED, r.system ? alpha(BAD, 0x88) : LINE, 8));
-            h.action.setOnClickListener(x -> forceStop(r));
+        h.store.setText(r.system ? "\u2014" : r.storage < 0 ? "n/a" : TaskStats.size(r.storage));
+        ((GradientDrawable) h.store.getBackground()).setColor(heatPill(r.system ? 0 : TaskStats.heatStep(r.storage, TaskStats.BYTES_FULL)));
+        // a tap selects the row (it opens with Stop and App info); a second tap closes it. Stop is never one tap away.
+        h.main.setOnClickListener(x -> {
+            taskSelected = open ? null : r.pkg;
+            taskAdapter.notifyDataSetChanged();
+        });
+        if (open) {
+            bindTaskExpansion(h, r);
+            h.exp.setVisibility(View.VISIBLE);
+        } else if (h.exp.getVisibility() != View.GONE) {
+            h.exp.setVisibility(View.GONE);
+        }
+    }
+
+    /**
+     * The open part of the selected row: one line per user with its own values and Stop (a package running for two
+     * users), then the package name, App info and, for a one-user row, its Stop. Built once per shape and updated in
+     * place on each refresh, so a press is never cut by a rebuild. Dev Tool's own row never shows Stop.
+     */
+    private void bindTaskExpansion(TaskHolder h, TaskStats.Row r) {
+        StringBuilder shape = new StringBuilder(r.pkg).append(r.group ? ":g" : ":s").append(r.system ? ":sys" : "").append(r.self ? ":self" : "");
+        if (r.group) for (TaskStats.Row c : r.children) shape.append(':').append(c.user);
+        String key = shape.toString();
+        if (!key.equals(h.expKey)) {
+            h.expKey = key;
+            h.exp.removeAllViews();
+            h.subs.clear();
+            if (r.group) {
+                for (TaskStats.Row c : r.children) {
+                    TaskSub sub = new TaskSub();
+                    LinearLayout line = row();
+                    line.setGravity(Gravity.CENTER_VERTICAL);
+                    line.setMinimumHeight(dp(56));
+                    LinearLayout nc = row();
+                    nc.setGravity(Gravity.CENTER_VERTICAL);
+                    nc.setPadding(dp(28), 0, dp(12), 0);
+                    nc.addView(label("User " + c.user, 15, MUTED, false), new LinearLayout.LayoutParams(0, -2, 1f));
+                    sub.stop = tagButton("Stop", c.system ? "PIN" : null, c.system ? BTN_DANGER : BTN_PLAIN, false);
+                    if (!c.self) nc.addView(sub.stop);
+                    line.addView(nc, new LinearLayout.LayoutParams(0, -2, 1f));
+                    sub.cpu = taskValue();
+                    sub.mem = taskValue();
+                    line.addView(sub.cpu, taskValueLp());
+                    line.addView(sub.mem, taskValueLp());
+                    line.addView(new View(this), new LinearLayout.LayoutParams(dp(TASK_COL), 1));
+                    h.exp.addView(line, new LinearLayout.LayoutParams(-1, -2));
+                    h.subs.add(sub);
+                }
+            }
+            LinearLayout foot = row();
+            foot.setGravity(Gravity.CENTER_VERTICAL);
+            foot.setPadding(dp(28), dp(6), dp(14), 0);
+            TextView pkg = label(r.pkg, 13, MUTED, false);
+            pkg.setTypeface(Typeface.MONOSPACE);
+            pkg.setSingleLine(true);
+            pkg.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            foot.addView(pkg, new LinearLayout.LayoutParams(0, -2, 1f));
+            h.footInfo = tagButton("App info \u25b8", null, BTN_PLAIN, false);
+            foot.addView(h.footInfo, marginLeft(12));
+            h.footStop = null;
+            if (!r.group && !r.self) {
+                h.footStop = tagButton("Stop", r.system ? "PIN" : null, r.system ? BTN_DANGER : BTN_PLAIN, false);
+                foot.addView(h.footStop, marginLeft(10));
+            }
+            h.exp.addView(foot, new LinearLayout.LayoutParams(-1, -2));
         }
         if (r.group) {
-            line.setOnClickListener(x -> {
-                if (!collapsedTasks.remove(r.pkg)) collapsedTasks.add(r.pkg);
-                paintTasks();
-            });
-        } else if (!r.self) {
-            line.setOnClickListener(x -> openAppInfo(r.pkg, r.user));   // App info: the Apps page, this package selected
-            line.setClickable(true);
-        } else {
-            line.setOnClickListener(null);
-            line.setClickable(false);
+            for (int i = 0; i < h.subs.size() && i < r.children.size(); i++) {
+                TaskStats.Row c = r.children.get(i);
+                TaskSub sub = h.subs.get(i);
+                sub.cpu.setText(taskCpuKnown ? taskPct(c.cpu) : "\u2026");
+                sub.mem.setText(TaskStats.size(c.mem));
+                if (!c.self) bindTaskStop(sub.stop, c);
+            }
         }
+        int infoUser = r.user;
+        if (r.group) {
+            infoUser = r.children.isEmpty() ? 11 : r.children.get(0).user;
+            for (TaskStats.Row c : r.children) if (c.user == 11) infoUser = 11;   // the car's driving user first, like the Apps list
+        }
+        final int user = infoUser;
+        h.footInfo.setOnClickListener(x -> openAppInfo(r.pkg, user));   // App info: the Apps page, this package selected
+        if (h.footStop != null) bindTaskStop(h.footStop, r);
+    }
+
+    /** Stop button state: "Stopping" with a spinner while the force-stop waits for its check, else Stop. */
+    private void bindTaskStop(LinearLayout b, TaskStats.Row r) {
+        TextView t = (TextView) b.getChildAt(0);
+        boolean stopping = stoppingTasks.contains(r.pkg + ":" + r.user);
+        String text = stopping ? "Stopping" : "Stop";
+        if (!text.contentEquals(t.getText())) t.setText(text);
+        if (stopping) {
+            SpinDrawable spin = t.getTag() instanceof SpinDrawable ? (SpinDrawable) t.getTag() : new SpinDrawable();
+            t.setTag(spin);
+            t.setCompoundDrawablePadding(dp(8));
+            t.setCompoundDrawables(spin, null, null, null);
+            b.setOnClickListener(null);
+            b.setClickable(false);
+        } else {
+            t.setCompoundDrawables(null, null, null, null);
+            b.setOnClickListener(x -> forceStop(r));
+        }
+        b.setAlpha(stopping ? 0.7f : 1f);
     }
 
     private TaskStats.AppInfo appInfo(String pkg) {
@@ -4717,19 +4834,21 @@ public class MainActivity extends Activity {
         taskMessage.setVisibility(text == null || text.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
+    private void setTaskHead(String text) {
+        if (!text.contentEquals(taskHeadStatus.getText())) taskHeadStatus.setText(text);
+    }
+
     private void paintTasks() {
-        for (int i = 0; i < taskPills.length; i++) {
-            boolean on = TaskStats.Filter.values()[i] == taskFilter;
-            taskPills[i].setBackground(on ? rounded(RAISED, RAISED, 8) : null);
-            taskPills[i].setTextColor(on ? TEXT : MUTED);
-        }
+        styleSeg(taskPills, taskFilter.ordinal());
         taskItems.clear();
         if (taskCur == null) {
-            taskCpuTotal.setText("…");
-            taskMemTotal.setText("…");
-            taskStoreTotal.setText("…");
+            taskCpuTotal.setText("\u2026");
+            taskMemTotal.setText("\u2026");
+            taskStoreTotal.setText("\u2026");
+            paintTaskHeads();
             String err = taskRunner == null ? null : taskRunner.error;
-            statusSay(err != null ? "Root stats: " + err + " · no process list" : "Starting root stats…", err != null ? WARN : MUTED);
+            setTaskHead(err != null ? "No process list" : "Starting root stats\u2026");
+            statusSay(err != null ? "Root stats: " + err + " \u00b7 no process list" : "", err != null ? WARN : MUTED);
             taskAdapter.notifyDataSetChanged();
             return;
         }
@@ -4741,23 +4860,28 @@ public class MainActivity extends Activity {
         else TaskStats.extendRank(taskRank, t);
         paintTaskHeads();
         taskCpuKnown = t.cpuKnown;
-        taskCpuTotal.setText(t.cpuKnown ? String.format(Locale.US, "%.0f %%", t.cpu) : "…");
+        taskCpuTotal.setText(t.cpuKnown ? String.format(Locale.US, "%.0f%%", t.cpu) : "\u2026");
         ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
         ((ActivityManager) getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(memory);
-        taskMemTotal.setText(memory.totalMem > 0 ? Math.round(100.0 * t.mem / memory.totalMem) + " %" : "n/a");
+        taskMemTotal.setText(memory.totalMem > 0 ? Math.round(100.0 * t.mem / memory.totalMem) + "%" : "n/a");
         taskStoreTotal.setText(TaskStats.size(t.storage));
+        int running = t.apps.size() + t.system.size();
+        setTaskHead(running + (running == 1 ? " app" : " apps") + " running \u00b7 updates every 2 s");
+        boolean selectedShown = false;
         if (!t.apps.isEmpty()) {
-            taskItems.add("Apps · user 0, 10, 11");
-            addTaskRows(t.apps);
+            taskItems.add("Apps \u00b7 users 0, 10, 11");
+            taskItems.addAll(t.apps);
         }
         if (!t.system.isEmpty()) {
-            taskItems.add("System apps · asks before stop");
-            addTaskRows(t.system);
+            taskItems.add("System");
+            taskItems.addAll(t.system);
         }
+        for (Object o : taskItems) if (o instanceof TaskStats.Row && ((TaskStats.Row) o).pkg.equals(taskSelected)) selectedShown = true;
+        if (!selectedShown) taskSelected = null;   // stopped or filtered out: nothing stays open off screen
         if (taskDu != null) statusSay("", MUTED);
         else if (taskDuError != null) statusSay(taskDuError, WARN);
         else if (System.currentTimeMillis() - taskOpenMs > 30000) statusSay("No app data sizes from the car in 30 s", WARN);
-        else statusSay("Measuring app data sizes…", MUTED);
+        else statusSay("Measuring app data sizes\u2026", MUTED);
         taskAdapter.notifyDataSetChanged();
     }
 
@@ -4771,22 +4895,18 @@ public class MainActivity extends Activity {
         paintTasks();
     }
 
+    /** Column names under the totals; the sorted one is bold with its arrow. */
     private void paintTaskHeads() {
         if (taskHeads == null) return;
-        String[] base = {"Name", "Status", "CPU", "Memory", "Storage", ""};
-        TaskStats.SortBy[] sortOf = {TaskStats.SortBy.NAME, null, TaskStats.SortBy.CPU, TaskStats.SortBy.MEMORY, TaskStats.SortBy.STORAGE, null};
+        String[] base = {"Name", "CPU", "Memory", "Storage"};
+        TaskStats.SortBy[] sortOf = {TaskStats.SortBy.NAME, TaskStats.SortBy.CPU, TaskStats.SortBy.MEMORY, TaskStats.SortBy.STORAGE};
         for (int i = 0; i < taskHeads.length; i++) {
-            boolean on = sortOf[i] != null && sortOf[i] == taskSort;
+            boolean on = sortOf[i] == taskSort;
             String arrow = on ? (sortOf[i] == TaskStats.SortBy.NAME ? " \u25b2" : " \u25bc") : "";
-            taskHeads[i].setText(base[i] + arrow);
+            String text = base[i] + arrow;
+            if (!text.contentEquals(taskHeads[i].getText())) taskHeads[i].setText(text);
             taskHeads[i].setTextColor(on ? TEXT : MUTED);
-        }
-    }
-
-    private void addTaskRows(List<TaskStats.Row> rows) {
-        for (TaskStats.Row r : rows) {
-            taskItems.add(r);
-            if (r.group && !collapsedTasks.contains(r.pkg)) taskItems.addAll(r.children);
+            taskHeads[i].setTypeface(on ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
         }
     }
 
@@ -4796,39 +4916,39 @@ public class MainActivity extends Activity {
         final String cmd = TaskStats.forceStopCommand(r.user, r.pkg);
         if (cmd == null) { taskSay("Refused: unsafe package name " + r.pkg, BAD); return; }
         if (!r.system) { sendForceStop(r.pkg, r.user, cmd); return; }
+        // design/ui/v4/tasks-dlg-stop.html: the rule is said once, here
         Dialog dialog = newDialog();
         LinearLayout box = column();
-        box.setPadding(dp(24), dp(24), dp(24), dp(24));
+        box.setPadding(dp(24), dp(22), dp(24), dp(22));
         box.addView(label("Stop a system app?", 20, TEXT, true));
-        SpannableStringBuilder who = new SpannableStringBuilder(r.label);
-        who.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, who.length(), 0);
-        int at = who.length();
-        who.append("  ").append(r.pkg).append(" · user ").append(String.valueOf(r.user));
-        who.setSpan(new ForegroundColorSpan(MUTED), at, who.length(), 0);
-        who.setSpan(new android.text.style.TypefaceSpan("monospace"), at, who.length(), 0);
-        TextView whoText = label("", 15, TEXT, false);
-        whoText.setText(who);
-        whoText.setPadding(0, dp(12), 0, 0);
-        box.addView(whoText);
-        TextView warn = label("This is part of the car system. Stopping it can blank the screen, drop audio or make car features"
-                + " misbehave until it restarts or the car reboots.", 14, BAD, false);
-        warn.setLineSpacing(0, 1.3f);
-        warn.setPadding(0, dp(14), 0, 0);
-        box.addView(warn);
+        box.addView(label(r.label, 17, TEXT, true), topMargin(12));
+        TextView who = label(r.pkg + " \u00b7 user " + r.user, 13, MUTED, false);
+        who.setTypeface(Typeface.MONOSPACE);
+        box.addView(who, topMargin(2));
+        TextView warn = label("This is part of the car system. Stopping it can blank the screen, drop audio or calls, or make car"
+                + " features misbehave until it restarts or the car reboots.", 15, BAD, false);
+        warn.setLineSpacing(0, 1.25f);
+        box.addView(warn, topMargin(14));
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-1, 1);
+        dl.topMargin = dp(16);
+        box.addView(divider(), dl);
+        String pinStep = pinStore.gate() == PinStore.Gate.CREATE_PIN ? "You set a PIN on the next step."
+                : pinStore.gate() == PinStore.Gate.WARN_ONLY ? "No PIN is set: a warning shows on the next step."
+                : "Your PIN is asked on the next step.";
+        TextView rule = label(pinStep + " Apps you installed stop at once, without this dialog.", 13, MUTED, false);
+        rule.setLineSpacing(0, 1.2f);
+        box.addView(rule, topMargin(12));
         LinearLayout buttons = row();
+        buttons.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         TextView cancel = button("Cancel", false);
         cancel.setOnClickListener(x -> dismissAnimated(dialog));
-        TextView stop = button("Stop anyway · PIN", false);
-        stop.setTextColor(BAD);
-        stop.setBackground(rounded(RAISED, BAD, 12));
+        buttons.addView(cancel);
+        LinearLayout stop = tagButton("Stop anyway", "PIN next", BTN_DANGER, false);
         stop.setOnClickListener(x -> { dismissAnimated(dialog); requirePin(() -> sendForceStop(r.pkg, r.user, cmd), msg -> taskSay(msg, BAD)); });
-        buttons.addView(cancel, new LinearLayout.LayoutParams(0, -2, 1f));
-        buttons.addView(stop, withMarginLeft(0, -2, 1f, 12));
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
-        bp.topMargin = dp(22);
-        box.addView(buttons, bp);
-        dialog.setContentView(box, new ViewGroup.LayoutParams(dp(520), -2));
-        dialog.getWindow().setBackgroundDrawable(rounded(PANEL, alpha(BAD, 0x88), 16));
+        buttons.addView(stop, marginLeft(10));
+        box.addView(buttons, topMargin(20));
+        dialog.getWindow().setBackgroundDrawable(rounded(PANEL, alpha(BAD, 0x88), 18));
+        dialog.setContentView(box, new ViewGroup.LayoutParams(dp(560), -2));
         showAnimated(dialog);
     }
 
@@ -4861,26 +4981,30 @@ public class MainActivity extends Activity {
     private static final long APPS_LIST_WAIT_MS = 8000, APPS_DU_WAIT_MS = 18000, APPS_DETAIL_WAIT_MS = 10000;
     private static final long REBOOT_HOLD_MS = 3000;
     private View appsPage, riskyPage;
-    private LinearLayout appsRows, appsDetailBox, appsActionsBox, appsStorageRows, riskyRecent;
+    private LinearLayout appsRows, appsDetailHead, appsDetailBox, appsActionsBox, riskyRecent;
     private boolean appsMsgFromLoad;      // the message line shows a load problem (cleared by the next good load)
+    private String appsLoadError;         // the list could not be read: the empty list says so, with Retry
     private EditText appsSearch;
-    private ScrollView appsListScroll;
+    private ScrollView appsListScroll, appsDetailScroll;
     private View appsSelectedRow;
     private boolean appsScrollToSelected;
     private String appsPermCheck, appsPermWhat;   // a permission change waiting for its read-back
     private boolean appsPermExpect;
-    private TextView appsInline;   // the last message, shown above the action buttons (the bottom line can sit under the car bar)   // set when Tasks opened this page on one app
-    private TextView appsMsg, appsSortButton, appsSortName, appsSortSize, storageText, storageSub, storageToggle, riskyMsg, riskyGear, riskyRemote;
-    private boolean storageOpen;   // legend of the storage card; collapsed by default to keep the app list tall
+    private TextView appsMsg;   // one line just above the detail's action bar (the page's bottom edge can sit under the car bar)
+    private TextView appsHeadStatus, appsFilterButton, appsSortToggle, appsIntPct, appsUsbVal;
+    private LinearLayout appsIntMini, appsUsbMini;   // mini bars of the two storage buttons in the header
+    private int appsTab;                    // detail tab: 0 Overview, 1 Manage app; another app resets it to Overview
+    private boolean appsFixedOpen, appsInfoOpen;   // Overview folds: Fixed at install, Details
+    private Dialog storageDlg;              // Internal storage breakdown (header button)
+    private LinearLayout storageDlgBody;
+    private TextView riskyMsg, riskyGear, riskyRemote;
     private TextView riskyAdbdWireless, riskyAdbdPort, riskyUptime, riskyBootAdb, riskyAdbdButton, riskyRebootButton;
-    private final TextView[] appsFilterPills = new TextView[5];
-    private final TextView[] appsPermPills = new TextView[3];
+    private static final String[] APPS_FILTER_NAMES = {"All apps", "User 0", "User 11", "System apps", "Disabled"};
     private final List<AppList.Entry> appsAll = new ArrayList<>();
     private AppList.Filter appsFilter = AppList.Filter.ALL;
     private AppList.Sort appsSort = AppList.Sort.NAME;
-    private int appsPermFilter;             // 0 all, 1 granted, 2 denied
+    private int appsPermFilter;             // Fixed at install list: 0 all, 1 granted, 2 denied
     private AppList.Entry appsSelected;
-    private final java.util.Set<String> appsExpanded = new java.util.HashSet<>();   // packages whose users are shown
     private AppDetail.Info appsDetail;      // null until the report for appsSelected arrives
     private String appsDetailError;
     private String appsSigner = "";
@@ -4900,11 +5024,11 @@ public class MainActivity extends Activity {
     private String usbRebootCheck;          // what Check after reboot found; null until pressed
     private String usbGearMsg;              // the gear-P message on screen, cleared once the car is in P
     private boolean usbGearWatching;
-    private LinearLayout usbRow, usbBarBox, usbInternalBarBox;
-    private TextView usbPct, usbSub;
+    private boolean usbDetailsOpen;         // USB dialog: disk and volume ids shown
     private Dialog usbDialog;
-    private LinearLayout usbDialogBody;
+    private LinearLayout usbDialogBody, usbDialogActs;
     private TextView usbDialogMsg;
+
     /** While a gear-P message or a gear-dimmed button shows: re-reads the cached gear (no car request) and clears them in P. */
     private final Runnable usbGearWatch = new Runnable() {
         @Override public void run() {
@@ -4927,114 +5051,151 @@ public class MainActivity extends Activity {
     };
 
     private void buildAppsPage(LinearLayout main) {
-        main.setPadding(dp(18), dp(16), dp(18), dp(16));
-        LinearLayout wt = column();
-        wt.setBackground(rounded(PANEL, LINE, 16));
-        main.addView(wt, new LinearLayout.LayoutParams(-1, -1));
+        main.setPadding(dp(24), dp(16), dp(24), dp(20));
+        appsHeadStatus = label("", 15, MUTED, false);
+        LinearLayout head = pageHeader("Apps", appsHeadStatus);
+        // storage as two header buttons (design/ui/v4/apps.html): the breakdown and the USB tools open on tap
+        appsIntPct = label("\u2026", 17, TEXT, true);
+        appsIntMini = miniBar();
+        LinearLayout intBtn = storeButton("Internal", appsIntPct, appsIntMini, RAISED_LINE);
+        intBtn.setOnClickListener(v -> showStorageDialog());
+        head.addView(intBtn, marginLeft(12));
+        appsUsbVal = label("\u2026", 17, MUTED, true);
+        appsUsbMini = miniBar();
+        LinearLayout usbBtn = storeButton("USB drive", appsUsbVal, appsUsbMini, alpha(USB_OK, 0x55));
+        usbBtn.setOnClickListener(v -> usbShowDialog());
+        head.addView(usbBtn, marginLeft(12));
+        main.addView(head);
 
-        LinearLayout tb = row();
-        tb.setGravity(Gravity.CENTER_VERTICAL);
-        tb.setPadding(dp(18), dp(12), dp(18), dp(12));
-        tb.addView(label("Apps", 18, TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
-        String[] names = {"All", "User 0", "User 11", "System", "Disabled"};
-        for (int i = 0; i < names.length; i++) {
-            TextView t = pill(names[i]);
-            final AppList.Filter f = AppList.Filter.values()[i];
-            t.setOnClickListener(v -> { appsFilter = f; paintApps(); appsListScroll.scrollTo(0, 0); });
-            appsFilterPills[i] = t;
-            tb.addView(t, marginLeft(6));
-        }
-        wt.addView(tb);
-        wt.addView(divider());
+        LinearLayout body = row();
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, 0, 1f);
+        bl.topMargin = dp(12);
+        main.addView(body, bl);
 
-        // storage card (mock storage-A): caption + Details, USB drive… and Biggest first; then one labelled row per drive
-        // (Internal: gauge of every part with GB ticks; USB drive: thin used bar or its state), legend in two columns
-        LinearLayout store = column();
-        store.setPadding(dp(18), dp(12), dp(18), dp(14));
-        LinearLayout head = row();
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(cap("STORAGE"));
-        storageToggle = label("Details ▾", 12, MUTED, false);
-        storageToggle.setPadding(dp(12), dp(6), dp(12), dp(6));
-        storageToggle.setOnClickListener(v -> { storageOpen = !storageOpen; paintStorage(); });
-        head.addView(storageToggle, marginLeft(6));
-        head.addView(spacer());
-        TextView usbButton = button("USB drive…", false);
-        usbButton.setOnClickListener(v -> usbShowDialog());
-        head.addView(usbButton);
-        appsSortButton = button("Biggest first", true);
-        appsSortButton.setOnClickListener(v -> setAppsSort(AppList.Sort.SIZE));
-        head.addView(appsSortButton, marginLeft(10));
-        store.addView(head);
-        storageText = label("…", 24, TEXT, true);
-        storageSub = label("", 14, MUTED, false);
-        usbInternalBarBox = column();
-        store.addView(usbDriveRow("Internal", storageText, storageSub, usbInternalBarBox), topMargin(8));
-        usbPct = label("", 24, TEXT, true);
-        usbSub = label("", 14, MUTED, false);
-        usbBarBox = column();
-        usbRow = usbDriveRow("USB drive", usbPct, usbSub, usbBarBox);
-        usbRow.setVisibility(View.GONE);
-        store.addView(usbRow, topMargin(6));
-        appsStorageRows = column();
-        appsStorageRows.setPadding(0, dp(8), 0, 0);
-        store.addView(appsStorageRows);
-        wt.addView(store);
-        wt.addView(divider());
-
-        LinearLayout split = row();
-        LinearLayout listCol = column();
-        listCol.setPadding(dp(14), dp(12), dp(14), dp(12));
+        // list card: search, one filter selector + one sort toggle, then one row per app
+        LinearLayout list = column();
+        list.setBackground(rounded(PANEL, LINE, 16));
+        list.setPadding(dp(14), dp(16), dp(14), dp(8));
         appsSearch = new EditText(this);
         appsSearch.setSingleLine(true);
         appsSearch.setHint("Search name or package");
-        appsSearch.setHintTextColor(INK4);
+        appsSearch.setHintTextColor(INK3);
         appsSearch.setTextColor(TEXT);
-        appsSearch.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 14 * density);
-        appsSearch.setBackground(rounded(INSET, LINE, 10));
-        appsSearch.setPadding(dp(12), dp(8), dp(12), dp(8));
+        appsSearch.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 15 * density);
+        appsSearch.setBackground(rounded(INSET, LINE, 12));
+        appsSearch.setPadding(dp(14), 0, dp(14), 0);
+        appsSearch.setGravity(Gravity.CENTER_VERTICAL);
         appsSearch.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) { paintApps(); appsListScroll.scrollTo(0, 0); }
             @Override public void afterTextChanged(Editable text) { }
         });
-        // search box, then the current sort order as a two-state pill pair (lit = current, tap = switch)
-        LinearLayout searchRow = row();
-        searchRow.setGravity(Gravity.CENTER_VERTICAL);
-        searchRow.addView(appsSearch, new LinearLayout.LayoutParams(0, -2, 1f));
-        appsSortName = pill("A–Z");
-        appsSortName.setOnClickListener(v -> setAppsSort(AppList.Sort.NAME));
-        searchRow.addView(appsSortName, marginLeft(8));
-        appsSortSize = pill("Size");
-        appsSortSize.setOnClickListener(v -> setAppsSort(AppList.Sort.SIZE));
-        searchRow.addView(appsSortSize, marginLeft(4));
-        listCol.addView(searchRow, new LinearLayout.LayoutParams(-1, -2));
-        ScrollView listScroll = new ScrollView(this);
-        appsListScroll = listScroll;
+        list.addView(appsSearch, new LinearLayout.LayoutParams(-1, dp(48)));
+        LinearLayout tools = row();
+        tools.setGravity(Gravity.CENTER_VERTICAL);
+        appsFilterButton = button("All apps \u25be", false);
+        appsFilterButton.setSingleLine(true);
+        appsFilterButton.setOnClickListener(this::showAppsFilterMenu);
+        tools.addView(appsFilterButton);
+        tools.addView(spacer());
+        appsSortToggle = ghostButton("");   // names the current order; a tap switches it
+        appsSortToggle.setOnClickListener(v -> setAppsSort(appsSort == AppList.Sort.SIZE ? AppList.Sort.NAME : AppList.Sort.SIZE));
+        tools.addView(appsSortToggle);
+        list.addView(tools, topMargin(12));
+        appsListScroll = new ScrollView(this);
         appsRows = column();
-        listScroll.addView(appsRows);
-        LinearLayout.LayoutParams listParams = new LinearLayout.LayoutParams(-1, 0, 1f);
-        listParams.topMargin = dp(10);
-        listCol.addView(listScroll, listParams);
-        split.addView(listCol, new LinearLayout.LayoutParams(dp(380), -1));
-        split.addView(vline(), new LinearLayout.LayoutParams(1, -1));
-        // detail: header, tiles and permissions scroll; the action buttons stay pinned under them
-        LinearLayout detailCol = column();
-        ScrollView detailScroll = new ScrollView(this);
-        appsDetailBox = column();
-        appsDetailBox.setPadding(dp(20), dp(10), dp(20), dp(4));
-        detailScroll.addView(appsDetailBox);
-        detailCol.addView(detailScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-        appsActionsBox = column();
-        appsActionsBox.setPadding(dp(20), 0, dp(20), dp(2));
-        detailCol.addView(appsActionsBox, new LinearLayout.LayoutParams(-1, -2));
-        split.addView(detailCol, new LinearLayout.LayoutParams(0, -1, 1f));
-        wt.addView(split, new LinearLayout.LayoutParams(-1, 0, 1f));
+        appsListScroll.addView(appsRows);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, 0, 1f);
+        sl.topMargin = dp(8);
+        list.addView(appsListScroll, sl);
+        body.addView(list, new LinearLayout.LayoutParams(dp(372), -1));
 
-        wt.addView(divider());
+        // detail card: header and tabs stay, the tab body scrolls, the message line and the action bar stay pinned
+        LinearLayout detail = column();
+        detail.setBackground(rounded(PANEL, LINE, 16));
+        detail.setPadding(dp(22), dp(18), dp(22), dp(14));
+        appsDetailHead = column();
+        detail.addView(appsDetailHead, new LinearLayout.LayoutParams(-1, -2));
+        appsDetailScroll = new ScrollView(this);
+        appsDetailBox = column();
+        appsDetailScroll.addView(appsDetailBox);
+        detail.addView(appsDetailScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         appsMsg = label("", 13, MUTED, false);
-        appsMsg.setPadding(dp(18), dp(8), dp(18), dp(10));
-        wt.addView(appsMsg);
+        appsMsg.setMaxLines(2);
+        appsMsg.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        appsMsg.setPadding(0, dp(8), 0, 0);
+        appsMsg.setVisibility(View.GONE);
+        detail.addView(appsMsg);
+        appsActionsBox = column();
+        detail.addView(appsActionsBox, new LinearLayout.LayoutParams(-1, -2));
+        body.addView(detail, withMarginLeft(0, -1, 1f, 16));
+    }
+
+    /** Header storage button: name, percent, a 64 dp mini bar and a chevron; 48 dp tall. */
+    private LinearLayout storeButton(String name, TextView value, LinearLayout mini, int edge) {
+        LinearLayout b = row();
+        b.setGravity(Gravity.CENTER_VERTICAL);
+        b.setPadding(dp(16), 0, dp(14), 0);
+        b.setMinimumHeight(dp(48));
+        b.setBackground(rounded(RAISED, edge, 12));
+        b.addView(label(name, 13, MUTED, false));
+        value.setSingleLine(true);
+        b.addView(value, marginLeft(10));
+        b.addView(mini, withMarginLeft(dp(64), dp(8), 0f, 10));
+        b.addView(label("\u25b8", 13, INK3, false), marginLeft(10));
+        b.setClickable(true);
+        return b;
+    }
+
+    private LinearLayout miniBar() {
+        LinearLayout bar = row();
+        bar.setBackground(rounded(RAISED_LINE, RAISED_LINE, 4));
+        bar.setClipToOutline(true);
+        return bar;
+    }
+
+    /** "All apps · 148 ▾": the five filters with their app counts, as a drop-down under the button. */
+    private void showAppsFilterMenu(View anchor) {
+        final android.widget.PopupWindow pw = new android.widget.PopupWindow(this);
+        LinearLayout box = column();
+        box.setPadding(dp(6), dp(6), dp(6), dp(6));
+        for (int i = 0; i < APPS_FILTER_NAMES.length; i++) {
+            final AppList.Filter f = AppList.Filter.values()[i];
+            boolean on = f == appsFilter;
+            LinearLayout line = row();
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setPadding(dp(14), 0, dp(14), 0);
+            if (on) line.setBackground(rounded(RAISED, RAISED_LINE, 9));
+            line.addView(label(APPS_FILTER_NAMES[i], 15, on ? TEXT : MUTED, false), new LinearLayout.LayoutParams(0, -2, 1f));
+            line.addView(label(appsAll.isEmpty() ? "" : String.valueOf(AppList.countPackages(appsAll, f)), 14, MUTED, false));
+            line.setOnClickListener(v -> {
+                pw.dismiss();
+                appsFilter = f;
+                paintApps();
+                appsListScroll.scrollTo(0, 0);
+            });
+            box.addView(line, new LinearLayout.LayoutParams(-1, dp(48)));
+        }
+        pw.setContentView(box);
+        pw.setWidth(dp(260));
+        pw.setHeight(ViewGroup.LayoutParams.WRAP_CONTENT);
+        pw.setBackgroundDrawable(rounded(PANEL, RAISED_LINE, 12));
+        pw.setFocusable(true);
+        pw.setOutsideTouchable(true);
+        pw.setElevation(dp(8));
+        pw.showAsDropDown(anchor, 0, dp(6));
+    }
+
+    /** Header sentence: how many apps, and whether the car is in P (the risky actions need it). */
+    private void paintAppsHead() {
+        if (appsHeadStatus == null) return;
+        int n = AppList.countPackages(appsAll, AppList.Filter.ALL);
+        String apps = !appsAll.isEmpty() ? n + (n == 1 ? " app" : " apps")
+                : appsLoadError != null ? "App list not read" : "Reading the app list\u2026";
+        String g = drive.describe();
+        String gear = drive.parked() ? "car is in P" : "car not in P \u00b7 " + Character.toLowerCase(g.charAt(0)) + g.substring(1);
+        String text = apps + " \u00b7 " + gear;
+        if (!text.contentEquals(appsHeadStatus.getText())) appsHeadStatus.setText(text);
     }
 
     private void buildRiskyPage(LinearLayout main) {
@@ -5171,11 +5332,6 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    private void stylePill(TextView t, boolean on) {
-        t.setTextColor(on ? TEXT : MUTED);
-        t.setBackground(on ? rounded(RAISED, LINE, 8) : null);
-    }
-
     private void riskySay(String value, int color) {
         riskyMsg.setText(value);
         riskyMsg.setTextColor(color);
@@ -5184,11 +5340,7 @@ public class MainActivity extends Activity {
     private void appsSay(String value, int color) {
         appsMsg.setText(value);
         appsMsg.setTextColor(color);
-        if (appsInline != null) {
-            appsInline.setText(value);
-            appsInline.setTextColor(color);
-            appsInline.setVisibility(value == null || value.isEmpty() ? View.GONE : View.VISIBLE);
-        }
+        appsMsg.setVisibility(value == null || value.isEmpty() ? View.GONE : View.VISIBLE);
         appsMsgFromLoad = false;
     }
 
@@ -5196,6 +5348,13 @@ public class MainActivity extends Activity {
     private void appsLoadSay(String value, int color) {
         appsSay(value, color);
         appsMsgFromLoad = true;
+    }
+
+    /** The list could not be read: the message line says why and an empty list offers Retry. */
+    private void appsListFailed(String why, int color) {
+        appsLoadSay(why, color);
+        appsLoadError = why;
+        paintApps();
     }
 
     // ---- Apps page: open, reports, storage ---------------------------------------------------
@@ -5262,7 +5421,7 @@ public class MainActivity extends Activity {
             }
             if (!sentList || !sentDu) {
                 final String why = error == null ? "GMW refused" : "GMW " + error;
-                runOnUiThread(() -> { if (gen == appsGen) appsLoadSay("Could not read the app list: " + why, BAD); });
+                runOnUiThread(() -> { if (gen == appsGen) appsListFailed("Could not read the app list: " + why, BAD); });
                 return;
             }
             // The USB status goes after list and du: two GMW sends at the same moment timed out on the car.
@@ -5289,12 +5448,13 @@ public class MainActivity extends Activity {
         if (gen != appsGen || !appsVisible) return;
         if (storage != null) appsStorage = storage;
         if (list == null) {
-            appsLoadSay("No app list from the car in 8 s. Is GMW running?", WARN);
+            appsListFailed("No app list from the car in 8 s. Is GMW running?", WARN);
             paintStorage();
             return;
         }
         appsAll.clear();
         appsAll.addAll(list);
+        appsLoadError = null;
         if (appsDu != null) AppList.applySizes(appsAll, appsDu);
         if (appsMsgFromLoad) appsSay("", MUTED);
         if (appsPendingKey != null) {
@@ -5302,7 +5462,7 @@ public class MainActivity extends Activity {
             appsPendingKey = null;
             boolean found = false;
             for (AppList.Entry e : appsAll) {
-                if (e.key().equals(key)) { found = true; appsScrollToSelected = true; appsExpanded.add(e.pkg); selectApp(e); break; }
+                if (e.key().equals(key)) { found = true; appsScrollToSelected = true; selectApp(e); break; }
             }
             if (!found) appsSay("Not an installed package for user " + key.substring(key.lastIndexOf(':') + 1) + ": "
                     + key.substring(0, key.lastIndexOf(':')) + " (Tasks shows process names too)", WARN);
@@ -5339,93 +5499,127 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Storage card: gauge bar (every part, free last), GB ticks under it, legend in two columns. */
+    /** Internal header button (percent + mini bar of every part), the USB button, and the storage dialog when open. */
     private void paintStorage() {
-        if (storageText == null) return;
-        long[] s = appsStorage;
-        appsStorageRows.removeAllViews();
-        usbInternalBarBox.removeAllViews();
+        if (appsIntPct == null) return;
         usbPaintRow();
-        if (s == null || s[0] <= 0) {
-            storageText.setText("…");
-            storageSub.setText("");
-            usbInternalBarBox.addView(label("Reading storage…", 13, MUTED, false));
-            return;
+        appsIntMini.removeAllViews();
+        List<AppAdmin.Seg> segs = storageSegs();
+        if (segs == null) {
+            appsIntPct.setText("\u2026");
+        } else {
+            appsIntPct.setText(AppAdmin.usedPercent(appsStorage[0], appsStorage[1]) + "%");
+            for (AppAdmin.Seg g : segs) {
+                if (g.bytes <= 0) continue;
+                View piece = new View(this);
+                if (!g.name.equals("Free")) piece.setBackgroundColor(storageColor(g.name));   // free = the bar's own track
+                appsIntMini.addView(piece, new LinearLayout.LayoutParams(0, -1, (float) g.bytes));
+            }
         }
-        long total = s[0], free = s[1];
-        long used = total - Math.max(0, Math.min(free, total));
-        storageText.setText(AppAdmin.usedPercent(total, free) + "%");
-        storageSub.setText(AppList.size(used) + " of " + AppList.size(total));
-        // Before du arrives nothing is measured: the whole used space is one part called "Used".
+        paintStorageDialog();
+    }
+
+    /** Every part of /data, free last; before du arrives the used space is one part called "Used". Null while unknown. */
+    private List<AppAdmin.Seg> storageSegs() {
+        long[] s = appsStorage;
+        if (s == null || s[0] <= 0) return null;
         List<AppAdmin.Seg> parts = new ArrayList<>();
         if (appsDu != null) {
             for (java.util.Map.Entry<String, Long> en : AppList.storageParts(appsDu).entrySet()) {
                 parts.add(new AppAdmin.Seg(en.getKey(), en.getValue()));
             }
         }
-        String rest = appsDu == null ? "Used" : "Not identified";
-        List<AppAdmin.Seg> segs = AppAdmin.storageSegments(total, free, parts, rest);
+        return AppAdmin.storageSegments(s[0], s[1], parts, appsDu == null ? "Used" : "Not identified");
+    }
 
+    /** Internal storage breakdown (design/ui/v4/apps-dlg-storage.html): gauge, GB ticks, legend, Biggest first. */
+    private void showStorageDialog() {
+        if (storageDlg != null && storageDlg.isShowing()) return;
+        final Dialog d = newDialog();
+        LinearLayout box = column();
+        box.setPadding(dp(24), dp(22), dp(24), dp(20));
+        box.addView(label("Internal storage", 20, TEXT, true));
+        storageDlgBody = column();
+        box.addView(storageDlgBody);
+        LinearLayout buttons = row();
+        buttons.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        TextView close = button("Close", false);
+        close.setOnClickListener(v -> dismissAnimated(d));
+        buttons.addView(close);
+        TextView big = button("Show biggest apps first", true);
+        big.setOnClickListener(v -> { dismissAnimated(d); setAppsSort(AppList.Sort.SIZE); });
+        buttons.addView(big, marginLeft(10));
+        box.addView(buttons, topMargin(20));
+        d.setOnDismissListener(x -> { if (storageDlg == d) { storageDlg = null; storageDlgBody = null; } });
+        storageDlg = d;
+        paintStorageDialog();
+        showDialog(d, box, 640);
+    }
+
+    private void paintStorageDialog() {
+        LinearLayout body = storageDlgBody;
+        if (body == null) return;
+        body.removeAllViews();
+        List<AppAdmin.Seg> segs = storageSegs();
+        if (segs == null) {
+            body.addView(label("Reading storage\u2026", 15, MUTED, false), topMargin(10));
+            return;
+        }
+        long total = appsStorage[0], free = appsStorage[1];
+        long used = total - Math.max(0, Math.min(free, total));
+        body.addView(label(AppAdmin.usedPercent(total, free) + "% used \u00b7 " + AppList.size(used) + " of " + AppList.size(total),
+                15, MUTED, false), topMargin(8));
         LinearLayout bar = row();
+        bar.setBackground(rounded(RAISED_LINE, RAISED_LINE, 8));
+        bar.setClipToOutline(true);
         for (AppAdmin.Seg g : segs) {
             if (g.bytes <= 0) continue;
             View piece = new View(this);
             piece.setBackgroundColor(storageColor(g.name));
             bar.addView(piece, new LinearLayout.LayoutParams(0, -1, (float) g.bytes));
         }
-        usbInternalBarBox.addView(bar, new LinearLayout.LayoutParams(-1, dp(12)));
-
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(16));
+        bp.topMargin = dp(16);
+        body.addView(bar, bp);
         // ticks every 5 GB, each tick label sits on its own stretch of the bar
         double gb = total / (double) GB_BYTES;
         LinearLayout ticks = row();
-        ticks.setPadding(0, dp(4), 0, 0);
+        ticks.setPadding(0, dp(6), 0, 0);
         List<Double> points = new ArrayList<>();
         for (int p = 0; p <= gb - 3; p += 5) points.add((double) p);
         for (int i = 0; i < points.size(); i++) {
             double start = points.get(i);
             double end = i + 1 < points.size() ? points.get(i + 1) : gb;
-            TextView t = label(i == 0 ? "0" : (int) start + " GB", 11, MUTED, false);
-            ticks.addView(t, new LinearLayout.LayoutParams(0, -2, (float) (end - start)));
+            ticks.addView(label(i == 0 ? "0" : (int) start + " GB", 12, INK3, false), new LinearLayout.LayoutParams(0, -2, (float) (end - start)));
         }
-        usbInternalBarBox.addView(ticks, new LinearLayout.LayoutParams(-1, -2));
-
-        storageToggle.setText(storageOpen ? "Hide ▴" : "Details ▾");
-        if (!storageOpen) return;
-        // legend: first half in the left column, the rest on the right
+        body.addView(ticks, new LinearLayout.LayoutParams(-1, -2));
+        // legend: first half in the left column, the rest on the right (data colours, not buttons)
         LinearLayout legend = row();
-        legend.setPadding(0, dp(8), 0, 0);
         LinearLayout left = column();
         LinearLayout right = column();
-        right.setPadding(dp(24), 0, 0, 0);
         int half = (segs.size() + 1) / 2;
         for (int i = 0; i < segs.size(); i++) {
             AppAdmin.Seg g = segs.get(i);
             (i < half ? left : right).addView(legendRow(g.name, g.bytes, g.name.equals("Free")));
         }
         legend.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));
-        legend.addView(right, new LinearLayout.LayoutParams(0, -2, 1f));
-        appsStorageRows.addView(legend, new LinearLayout.LayoutParams(-1, -2));
-        if (appsDu == null) appsStorageRows.addView(label("sizes still measuring", 11, MUTED, false));
+        legend.addView(right, withMarginLeft(0, -2, 1f, 36));
+        body.addView(legend, topMargin(14));
+        if (appsDu == null) body.addView(label("Sizes are still being measured.", 13, MUTED, false), topMargin(6));
     }
 
     private LinearLayout legendRow(String name, long bytes, boolean isFree) {
         LinearLayout line = row();
         line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(0, dp(4), 0, dp(4));
+        line.setMinimumHeight(dp(38));
         View dot = new View(this);
-        dot.setBackgroundColor(storageColor(name));
-        line.addView(dot, new LinearLayout.LayoutParams(dp(10), dp(10)));
-        TextView nm = label(name, 13, isFree ? MUTED : TEXT, false);
-        LinearLayout.LayoutParams nmParams = new LinearLayout.LayoutParams(-2, -2);
-        nmParams.leftMargin = dp(8);
-        line.addView(nm, nmParams);
+        dot.setBackground(rounded(storageColor(name), storageColor(name), 2));
+        line.addView(dot, new LinearLayout.LayoutParams(dp(12), dp(12)));
+        line.addView(label(name, 15, isFree ? MUTED : TEXT, false), marginLeft(10));
         line.addView(spacer());
-        TextView size = label(AppList.size(bytes), 13, isFree ? MUTED : TEXT, false);
-        size.setTypeface(Typeface.MONOSPACE);
+        TextView size = label(AppList.size(bytes), 15, isFree ? MUTED : TEXT, false);
         size.setGravity(Gravity.END);
-        LinearLayout.LayoutParams sizeParams = new LinearLayout.LayoutParams(dp(78), -2);
-        sizeParams.leftMargin = dp(10);
-        line.addView(size, sizeParams);
+        line.addView(size, withMarginLeft(dp(90), -2, 0f, 10));
         return line;
     }
 
@@ -5450,27 +5644,29 @@ public class MainActivity extends Activity {
 
     private void paintApps() {
         if (appsRows == null) return;
-        for (int i = 0; i < appsFilterPills.length; i++) stylePill(appsFilterPills[i], i == appsFilter.ordinal());
-        stylePill(appsSortName, appsSort == AppList.Sort.NAME);
-        stylePill(appsSortSize, appsSort == AppList.Sort.SIZE);
+        paintAppsHead();
+        appsFilterButton.setText(APPS_FILTER_NAMES[appsFilter.ordinal()]
+                + (appsAll.isEmpty() ? "" : " \u00b7 " + AppList.countPackages(appsAll, appsFilter)) + "  \u25be");
+        appsSortToggle.setText(appsSort == AppList.Sort.SIZE ? "Biggest first \u2195" : "A\u2013Z \u2195");
         appsRows.removeAllViews();
         appsSelectedRow = null;
-        List<AppList.Entry> shown = AppList.view(appsAll, appsFilter, appsSearch.getText().toString(), appsSort);
+        List<AppList.Entry> shown = AppList.view(appsAll, appsFilter, appsSearch.getText().toString(), appsSort, this::appLabel);
         if (shown.isEmpty()) {
-            appsRows.addView(label(appsAll.isEmpty() ? "Reading the app list…" : "No app matches", 14, MUTED, false));
-        }
-        for (AppList.Group g : AppList.group(shown, appsSort)) {
-            if (g.entries.size() == 1) {
-                AppList.Entry e = g.entries.get(0);
-                View r = appRow(e);
-                if (appsSelected != null && appsSelected.key().equals(e.key())) appsSelectedRow = r;
-                appsRows.addView(r);
-                continue;
+            if (appsAll.isEmpty() && appsLoadError != null) {
+                appsRows.addView(label("Could not read the app list.", 15, MUTED, false), topMargin(8));
+                TextView retry = button("Retry", false);
+                retry.setOnClickListener(v -> { appsLoadError = null; appsSay("", MUTED); paintApps(); reloadApps(); });
+                appsRows.addView(retry, wrapTop(10));
+            } else {
+                appsRows.addView(label(appsAll.isEmpty() ? "Reading the app list\u2026" : "No app matches", 15, MUTED, false), topMargin(8));
             }
-            View head = groupRow(g);
-            if (appsSelected != null && appsSelected.pkg.equals(g.pkg)) appsSelectedRow = head;
-            appsRows.addView(head);
-            if (appsExpanded.contains(g.pkg)) for (AppList.Entry e : g.entries) appsRows.addView(userRow(e));
+        }
+        for (AppList.Group g : AppList.group(shown, appsSort, this::appTitle)) {
+            View r = appRow(g);
+            if (appsSelected != null && appsSelected.pkg.equals(g.pkg)) appsSelectedRow = r;
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
+            rl.bottomMargin = dp(2);
+            appsRows.addView(r, rl);
         }
         if (appsScrollToSelected && appsSelectedRow != null) {
             // after the next layout: rows have real positions then, and a repaint in the same frame is already in
@@ -5486,121 +5682,68 @@ public class MainActivity extends Activity {
         paintAppsDetail();
     }
 
-    private View appRow(final AppList.Entry e) {
-        boolean selected = appsSelected != null && appsSelected.key().equals(e.key());
-        LinearLayout line = row();
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(dp(10), dp(9), dp(10), dp(9));
-        if (selected) line.setBackground(rounded(RAISED, LINE, 10));
-        line.addView(new View(this), new LinearLayout.LayoutParams(dp(22), 1));   // same left edge as rows with a chevron
-        LinearLayout text = column();
-        TextView name = label(appTitle(e.pkg), 14, TEXT, true);
-        name.setSingleLine(true);
-        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        TextView pkg = label(e.pkg, 11, MUTED, false);
-        pkg.setTypeface(Typeface.MONOSPACE);
-        pkg.setSingleLine(true);
-        pkg.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        text.addView(name);
-        text.addView(pkg);
-        line.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
-        if (e.disabled) line.addView(badgeText("Disabled", BAD, RAISED), marginLeft(6));
-        if (usbOnDrive(e.pkg)) line.addView(badgeText("USB", USB_OK, RAISED), marginLeft(6));
-        line.addView(badgeText("U" + e.user, e.user == 11 ? ACCENT : MUTED, RAISED), marginLeft(6));
-        TextView size = label(AppList.size(e.bytes), 12, MUTED, false);
-        size.setTypeface(Typeface.MONOSPACE);
-        size.setPadding(dp(10), 0, 0, 0);
-        line.addView(size);
-        line.setOnClickListener(v -> selectApp(e));
-        LinearLayout col = column();
-        col.addView(line);
-        col.addView(divider());
-        return col;
-    }
-
-    /** Main app row for a package installed for several users: name, user badges, total size, and a chevron. */
-    private View groupRow(final AppList.Group g) {
-        boolean open = appsExpanded.contains(g.pkg);
+    /**
+     * One row per app (owner's call): name, a plain user line ("User 11", "Users 0 + 11", "System app · user 0"), the
+     * size, and chips only for exceptions (USB, Disabled). The package and the users' details live in the detail.
+     */
+    private View appRow(final AppList.Group g) {
         boolean selected = appsSelected != null && appsSelected.pkg.equals(g.pkg);
+        boolean self = g.pkg.equals(getPackageName());
+        boolean system = false;
+        List<Integer> users = new ArrayList<>();
+        for (AppList.Entry e : g.entries) { system |= e.system; if (!users.contains(e.user)) users.add(e.user); }
+        Collections.sort(users);
         LinearLayout line = row();
         line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(dp(10), dp(9), dp(10), dp(9));
-        if (selected) line.setBackground(rounded(RAISED, LINE, 10));
-        TextView chevron = label(open ? "▾" : "▸", 14, selected ? ACCENT : MUTED, true);
-        chevron.setGravity(Gravity.CENTER);
-        line.addView(chevron, new LinearLayout.LayoutParams(dp(22), -2));
+        line.setMinimumHeight(dp(56));
+        line.setPadding(dp(12), dp(7), dp(12), dp(7));
+        if (selected) line.setBackground(selBg(10));
         LinearLayout text = column();
-        TextView name = label(appTitle(g.pkg), 14, TEXT, true);
+        TextView name = label(appTitle(g.pkg), 15, TEXT, false);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        TextView pkg = label(g.pkg, 11, MUTED, false);
-        pkg.setTypeface(Typeface.MONOSPACE);
-        pkg.setSingleLine(true);
-        pkg.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        TextView sub = label(AppList.userLine(users, system, self), 13, MUTED, false);
+        sub.setSingleLine(true);
+        sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
         text.addView(name);
-        text.addView(pkg);
+        text.addView(sub);
         line.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
-        if (g.anyDisabled()) line.addView(badgeText("Disabled", BAD, RAISED), marginLeft(6));
-        if (usbOnDrive(g.pkg)) line.addView(badgeText("USB", USB_OK, RAISED), marginLeft(6));
-        for (AppList.Entry e : g.entries) line.addView(badgeText("U" + e.user, e.user == 11 ? ACCENT : MUTED, RAISED), marginLeft(6));
-        TextView size = label(AppList.size(g.totalBytes()), 12, MUTED, false);
-        size.setTypeface(Typeface.MONOSPACE);
-        size.setPadding(dp(10), 0, 0, 0);
-        line.addView(size);
-        // one tap opens the detail of the main user and folds the users in or out
-        line.setOnClickListener(v -> {
-            if (!appsExpanded.remove(g.pkg)) appsExpanded.add(g.pkg);
-            selectApp(g.primary());
-        });
-        LinearLayout col = column();
-        col.addView(line);
-        col.addView(divider());
-        return col;
-    }
-
-    /** One user's entry under an opened main app row. */
-    private View userRow(final AppList.Entry e) {
-        boolean selected = appsSelected != null && appsSelected.key().equals(e.key());
-        LinearLayout line = row();
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(dp(32), dp(7), dp(10), dp(7));
-        if (selected) line.setBackground(rounded(RAISED, LINE, 10));
-        line.addView(label("User " + e.user + (e.user == 0 ? " (system)" : e.user == 11 ? " (car driver)" : ""), 13, TEXT, false),
-                new LinearLayout.LayoutParams(0, -2, 1f));
-        if (e.disabled) line.addView(badgeText("Disabled", BAD, RAISED), marginLeft(6));
-        TextView size = label(AppList.size(e.bytes), 12, MUTED, false);
-        size.setTypeface(Typeface.MONOSPACE);
-        size.setPadding(dp(10), 0, 0, 0);
-        line.addView(size);
-        line.setOnClickListener(v -> selectApp(e));
-        LinearLayout col = column();
-        col.addView(line);
-        col.addView(divider());
-        return col;
-    }
-
-    private TextView badgeText(String value, int color, int fill) {
-        TextView t = label(value, 10, color, true);
-        t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        t.setPadding(dp(6), dp(2), dp(6), dp(2));
-        t.setBackground(rounded(fill, LINE, 6));
-        return t;
+        if (usbOnDrive(g.pkg)) line.addView(chip("USB", USB_OK, alpha(USB_OK, 0x22)), marginLeft(8));
+        if (g.anyDisabled()) line.addView(chip("Disabled", BAD, alpha(BAD, 0x22)), marginLeft(8));
+        TextView size = label(AppList.size(g.totalBytes()), 14, MUTED, false);
+        size.setSingleLine(true);
+        line.addView(size, marginLeft(10));
+        line.setOnClickListener(v -> { if (appsSelected == null || !appsSelected.pkg.equals(g.pkg)) selectApp(g.primary()); });
+        return line;
     }
 
     /** Name for a package: the car's label when this user can read it, else the last part of the name. */
     private String appTitle(String pkg) {
-        TaskStats.AppInfo info = appInfo(pkg);
-        if (info != null && info.label != null && !info.label.isEmpty()) return info.label;
+        String label = appLabel(pkg);
+        if (label != null) return label;
         int dot = pkg.lastIndexOf('.');
         return dot >= 0 ? pkg.substring(dot + 1) : pkg;
     }
 
+    /** The car's label for a package, or null when this user cannot read it (search matches it too). */
+    private String appLabel(String pkg) {
+        TaskStats.AppInfo info = appInfo(pkg);
+        return info != null && info.label != null && !info.label.isEmpty() ? info.label : null;
+    }
+
     private void selectApp(AppList.Entry e) {
+        boolean otherApp = appsSelected == null || !appsSelected.pkg.equals(e.pkg);
         appsSelected = e;
         appsDetail = null;
         appsDetailError = null;
-        appsPermFilter = 0;
         appsSigner = "";
+        if (otherApp) {   // another app opens on Overview with its folds closed; the User switch keeps the tab
+            appsTab = 0;
+            appsPermFilter = 0;
+            appsFixedOpen = false;
+            appsInfoOpen = false;
+            if (appsDetailScroll != null) appsDetailScroll.scrollTo(0, 0);
+        }
         final int gen = ++appsDetailGen;
         final String tag = newReportTag();
         final String cmd = AppDetail.command(rootFilesDir(), e.pkg, e.user, tag);
@@ -5670,223 +5813,269 @@ public class MainActivity extends Activity {
         return out;
     }
 
+    /**
+     * App detail (design/ui/v4/apps.html + apps-manage.html): header (icon, name, user, kind and version, Copy, Export),
+     * tabs Overview | Manage app and, for a package of two users, the User 0 / User 11 switch. Overview = four facts,
+     * the permissions you can change, two folds (Fixed at install, Details) and the action bar pinned at the bottom.
+     */
     private void paintAppsDetail() {
+        if (appsDetailHead == null) return;
+        appsDetailHead.removeAllViews();
         appsDetailBox.removeAllViews();
         appsActionsBox.removeAllViews();
-        if (appsInline == null) {
-            appsInline = label("", 12, MUTED, false);
-            appsInline.setSingleLine(true);
-            appsInline.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            appsInline.setPadding(0, 0, 0, dp(4));
-            appsInline.setVisibility(View.GONE);
-        }
-        appsActionsBox.addView(appsInline);
         final AppList.Entry e = appsSelected;
         if (e == null) {
-            appsDetailBox.addView(label("Pick an app on the left. Its details and actions show here.", 15, MUTED, false));
+            if (!appsAll.isEmpty()) appsDetailBox.addView(label("Pick an app on the left. Its details and actions show here.", 15, MUTED, false));
             return;
         }
         final boolean self = e.pkg.equals(getPackageName());
         final AppDetail.Info info = appsDetail;
-        final boolean onUsb = usbOnDrive(e.pkg);
-        final UsbStorage.Verdict usbV = usbVerdict(e.pkg, e.system, onUsb, true);   // what the app allows; the gear comes on top
+        final List<Integer> users = AppList.usersOf(appsAll, e.pkg);
+        final boolean oneUser = users.size() <= 1;
 
-        // compact header: one line (small letter icon, title, package and signer); the car's own bars leave little height
         LinearLayout head = row();
         head.setGravity(Gravity.CENTER_VERTICAL);
         String title = appTitle(e.pkg);
-        TextView icon = label(title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(Locale.ROOT), 13, TEXT, true);
+        TextView icon = label(title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(Locale.ROOT), 22, TEXT, true);
         icon.setGravity(Gravity.CENTER);
-        icon.setBackground(rounded(RAISED, LINE, 8));
-        head.addView(icon, new LinearLayout.LayoutParams(dp(28), dp(28)));
-        TextView headTitle = label(title + "  ·  user " + e.user, 16, TEXT, true);
-        headTitle.setSingleLine(true);
-        headTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        headTitle.setMaxWidth(dp(420));   // long enough for "· user 11"; the package line gives way first
-        headTitle.setPadding(dp(10), 0, 0, 0);
-        head.addView(headTitle, new LinearLayout.LayoutParams(-2, -2));
-        TextView sub = label(e.pkg + "  ·  signer " + (appsSigner.isEmpty() ? "…" : appsSigner), 12, MUTED, false);
-        sub.setTypeface(Typeface.MONOSPACE);
-        sub.setSingleLine(true);
-        sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        sub.setPadding(dp(12), 0, 0, 0);
-        head.addView(sub, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView copyBtn = pill("⧉ Copy");
+        icon.setBackground(rounded(RAISED, RAISED_LINE, 14));
+        head.addView(icon, new LinearLayout.LayoutParams(dp(52), dp(52)));
+        LinearLayout nameCol = column();
+        LinearLayout nameLine = row();
+        nameLine.setGravity(Gravity.CENTER_VERTICAL);
+        TextView name = label(title, 22, TEXT, true);
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        nameLine.addView(name, new LinearLayout.LayoutParams(-2, -2, 1f));   // gives way to the chip when long
+        if (oneUser) nameLine.addView(chip("User " + e.user, MUTED, RAISED), marginLeft(10));
+        nameCol.addView(nameLine, new LinearLayout.LayoutParams(-2, -2));
+        String version = info == null || info.versionName.isEmpty() ? "" : " \u00b7 version " + info.versionName;
+        TextView kind = label((e.system ? "System app" : "User app") + version, 15, MUTED, false);
+        kind.setSingleLine(true);
+        kind.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        nameCol.addView(kind);
+        head.addView(nameCol, withMarginLeft(0, -2, 1f, 14));
+        TextView copyBtn = button("\u29c9 Copy", false);
         copyBtn.setOnClickListener(v -> copyAppInfo(e));
-        head.addView(copyBtn, marginLeft(6));
-        TextView exportBtn = pill("⇩ Export");
+        head.addView(copyBtn, marginLeft(10));
+        TextView exportBtn = button("\u21e9 Export", false);
         exportBtn.setOnClickListener(v -> exportAppInfo(e));
-        head.addView(exportBtn, marginLeft(6));
-        appsDetailBox.addView(head);
+        head.addView(exportBtn, marginLeft(8));
+        appsDetailHead.addView(head);
 
-        // facts: one inset strip, four cells (key and value on one line, the sub-text under them)
-        LinearLayout tiles = row();
-        tiles.setBackground(rounded(INSET, LINE, 10));
-        tiles.setPadding(dp(12), dp(6), dp(12), dp(6));
-        tiles.addView(detailTile("Version",
-                info == null ? "…" : (info.versionName.isEmpty() ? "—" : info.versionName),
-                info == null ? "" : info.versionCode >= 0 ? "code " + info.versionCode : ""), tileParams(0, 1.1f));
-        tiles.addView(detailTile("Location",
-                usbReport == null ? "…" : onUsb ? "USB drive" : "Internal",
-                usbReport == null ? "" : usbReason(usbV == UsbStorage.Verdict.OK && !drive.parked() ? UsbStorage.Verdict.DENY_NOT_PARKED : usbV, onUsb)),
-                tileParams(10, 1.1f));
-        tiles.addView(detailTile("Updated",
-                info == null ? "…" : shortDate(info.lastUpdate),
-                info == null ? "" : "installed " + shortDate(info.firstInstall)), tileParams(10, 1.0f));
-        tiles.addView(detailTile("Data",
-                info == null ? "…" : AppList.size(info.dataBytes),
-                info == null ? "" : "cache " + AppList.size(info.cacheBytes)), tileParams(10, 0.8f));
-        tiles.addView(detailTile("State",
-                info == null ? "…" : info.disabled ? "Disabled" : "Enabled",
-                info == null ? "" : e.system ? "system app" : "user app"), tileParams(10, 0.8f));
-        LinearLayout.LayoutParams tilesLp = new LinearLayout.LayoutParams(-1, -2);
-        tilesLp.topMargin = dp(8);
-        tilesLp.bottomMargin = dp(4);
-        appsDetailBox.addView(tiles, tilesLp);
-
-        if (appsDetailError != null) appsDetailBox.addView(label(appsDetailError, 13, WARN, false));
-        if (info != null && !info.found) appsDetailBox.addView(label("Not installed for user " + e.user + ".", 13, WARN, false));
-
-        // permissions: filter by granted or denied
-        LinearLayout permHead = row();
-        permHead.setGravity(Gravity.CENTER_VERTICAL);
-        permHead.setPadding(0, dp(2), 0, dp(2));
-        permHead.addView(cap("Permissions"), new LinearLayout.LayoutParams(0, -2, 1f));
-        String[] permNames = {"All", "Granted", "Denied"};
-        for (int i = 0; i < permNames.length; i++) {
-            TextView t = pill(permNames[i] + (info == null ? "" : " " + (i == 0 ? info.permissions.size() : i == 1 ? info.granted() : info.denied())));
-            t.setPadding(dp(12), dp(4), dp(12), dp(4));
-            t.setMinHeight(dp(32));
-            final int which = i;
-            t.setOnClickListener(v -> { appsPermFilter = which; paintAppsDetail(); });
-            stylePill(t, i == appsPermFilter);
-            permHead.addView(t, marginLeft(6));
+        LinearLayout tabs = row();
+        tabs.setGravity(Gravity.CENTER_VERTICAL);
+        TextView[] tabItems = new TextView[2];
+        tabs.addView(segControl(new String[] {"Overview", "Manage app"}, tabItems, i -> {
+            if (appsTab == i) return;
+            appsTab = i;
+            appsDetailScroll.scrollTo(0, 0);
+            paintAppsDetail();
+        }));
+        styleSeg(tabItems, appsTab);
+        tabs.addView(spacer());
+        if (!oneUser) {
+            String[] names = new String[users.size()];
+            for (int i = 0; i < names.length; i++) names[i] = "User " + users.get(i);
+            TextView[] userItems = new TextView[names.length];
+            tabs.addView(segControl(names, userItems, i -> {
+                AppList.Entry x = AppList.entryFor(appsAll, e.pkg, users.get(i));
+                if (x != null && x != appsSelected) selectApp(x);
+            }));
+            styleSeg(userItems, users.indexOf(e.user));
         }
-        appsDetailBox.addView(permHead);
+        appsDetailHead.addView(tabs, topMargin(16));
+
+        if (appsTab == 1) { paintAppsManage(e, info, self); return; }
+
+        final boolean onUsb = usbOnDrive(e.pkg);
+        final UsbStorage.Verdict usbV = usbVerdict(e.pkg, e.system, onUsb, true);   // what the app allows; the gear comes on top
+        LinearLayout facts = row();
+        facts.addView(fact("Size", AppList.size(e.bytes), TEXT,
+                info == null || info.dataBytes < 0 ? "" : "data " + AppList.size(info.dataBytes)), new LinearLayout.LayoutParams(0, -2, 1f));
+        facts.addView(fact("Location", usbReport == null ? "\u2026" : onUsb ? "USB drive" : "Internal", onUsb ? USB_OK : TEXT,
+                usbReport == null ? "" : usbReason(usbV == UsbStorage.Verdict.OK && !drive.parked() ? UsbStorage.Verdict.DENY_NOT_PARKED : usbV, onUsb)),
+                withMarginLeft(0, -2, 1f, 16));
+        facts.addView(fact("Updated", info == null ? "\u2026" : AppList.day(info.lastUpdate), TEXT,
+                info == null || info.firstInstall.isEmpty() ? "" : "installed " + AppList.dayShort(info.firstInstall)), withMarginLeft(0, -2, 1f, 16));
+        facts.addView(fact("State", info == null ? "\u2026" : info.disabled ? "Disabled" : "Enabled", info == null ? TEXT : info.disabled ? BAD : OK,
+                info == null ? "" : info.disabled ? "turned off" : "runs normally"), withMarginLeft(0, -2, 1f, 16));
+        appsDetailBox.addView(facts, topMargin(18));
+        if (appsDetailError != null) appsDetailBox.addView(label(appsDetailError, 13, WARN, false), topMargin(10));
+        if (info != null && !info.found) appsDetailBox.addView(label("Not installed for user " + e.user + ".", 13, WARN, false), topMargin(10));
+
         if (info != null) {
-            for (java.util.Map.Entry<String, Boolean> en : info.permissions.entrySet()) {
-                boolean granted = en.getValue();
-                if (appsPermFilter == 1 && !granted || appsPermFilter == 2 && granted) continue;
-                LinearLayout pr = row();
-                pr.setGravity(Gravity.CENTER_VERTICAL);
-                pr.setPadding(0, dp(4), 0, dp(4));
-                TextView pn = label(en.getKey().replace("android.permission.", ""), 13, TEXT, false);
-                pn.setSingleLine(true);
-                pn.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-                pr.addView(pn, new LinearLayout.LayoutParams(0, -2, 1f));
-                if (info.isRuntime(en.getKey())) {
+            // only the permissions you can change show as switches (confirm + PIN, no gear P: owner's rule)
+            if (!info.runtime.isEmpty()) {
+                LinearLayout sec = row();
+                sec.setGravity(Gravity.CENTER_VERTICAL);
+                sec.addView(cap("PERMISSIONS YOU CAN CHANGE"));
+                sec.addView(needTag("PIN"), marginLeft(10));
+                appsDetailBox.addView(sec, topMargin(22));
+                for (java.util.Map.Entry<String, Boolean> en : info.runtime.entrySet()) {
                     final String perm = en.getKey();
-                    TextView sw = label(granted ? "● on" : "○ off", 12, granted ? OK : BAD, true);
-                    sw.setGravity(Gravity.CENTER);
-                    sw.setMinHeight(dp(40));
-                    sw.setPadding(dp(12), 0, 0, 0);
+                    final boolean granted = en.getValue();
+                    LinearLayout pr = row();
+                    pr.setGravity(Gravity.CENTER_VERTICAL);
+                    pr.setMinimumHeight(dp(52));
+                    TextView pn = label(AppDetail.label(perm), 15, TEXT, false);
+                    pn.setSingleLine(true);
+                    pn.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    pr.addView(pn, new LinearLayout.LayoutParams(0, -2, 1f));
+                    pr.addView(label(granted ? "granted" : "denied", 13, MUTED, false), marginLeft(10));
+                    SwitchView sw = new SwitchView(this);
+                    sw.setChecked(granted);
+                    sw.setEnabled(!self);
+                    sw.setContentDescription(AppDetail.label(perm) + (granted ? ", granted" : ", denied"));
                     sw.setOnClickListener(v -> confirmPermission(e, perm, !granted));
-                    pr.addView(sw);
-                } else {
-                    pr.addView(label("fixed · " + (granted ? "granted" : "denied"), 12, MUTED, false));
+                    pr.addView(switchTarget(sw), withMarginLeft(dp(64), dp(48), 0f, 6));
+                    appsDetailBox.addView(pr, new LinearLayout.LayoutParams(-1, -2));
                 }
-                appsDetailBox.addView(pr);
-                appsDetailBox.addView(divider());
+            } else {
+                appsDetailBox.addView(label("No permissions to change for this app.", 13, MUTED, false), topMargin(20));
+            }
+            // fixed permissions fold into one row; the All / Granted / Denied filter sits inside it
+            if (!info.fixed.isEmpty()) {
+                int fixedGranted = 0;
+                for (boolean g : info.fixed.values()) if (g) fixedGranted++;
+                appsDetailBox.addView(foldToggle("Fixed at install \u00b7 " + fixedGranted + " granted", appsFixedOpen,
+                        () -> { appsFixedOpen = !appsFixedOpen; paintAppsDetail(); }), new LinearLayout.LayoutParams(-2, dp(48)));
+                if (appsFixedOpen) {
+                    TextView[] pf = new TextView[3];
+                    LinearLayout seg = segControl(new String[] {"All " + info.fixed.size(), "Granted " + fixedGranted,
+                            "Denied " + (info.fixed.size() - fixedGranted)}, pf, i -> { appsPermFilter = i; paintAppsDetail(); });
+                    styleSeg(pf, appsPermFilter);
+                    appsDetailBox.addView(seg, wrapTop(2));
+                    for (java.util.Map.Entry<String, Boolean> en : info.fixed.entrySet()) {
+                        boolean granted = en.getValue();
+                        if (appsPermFilter == 1 && !granted || appsPermFilter == 2 && granted) continue;
+                        LinearLayout pr = row();
+                        pr.setGravity(Gravity.CENTER_VERTICAL);
+                        pr.setMinimumHeight(dp(36));
+                        TextView pn = label(en.getKey().replace("android.permission.", ""), 13, TEXT, false);
+                        pn.setTypeface(Typeface.MONOSPACE);
+                        pn.setSingleLine(true);
+                        pn.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+                        pr.addView(pn, new LinearLayout.LayoutParams(0, -2, 1f));
+                        pr.addView(label(granted ? "granted" : "denied", 13, MUTED, false), marginLeft(10));
+                        appsDetailBox.addView(pr, new LinearLayout.LayoutParams(-1, -2));
+                    }
+                }
+            }
+        }
+        appsDetailBox.addView(foldToggle("Details \u00b7 package, signer, paths", appsInfoOpen,
+                () -> { appsInfoOpen = !appsInfoOpen; paintAppsDetail(); }), new LinearLayout.LayoutParams(-2, dp(48)));
+        if (appsInfoOpen) {
+            appsKv("Package", e.pkg);
+            appsKv("User", String.valueOf(e.user));
+            appsKv("Signer SHA-256", appsSigner.isEmpty() ? "\u2026" : appsSigner);
+            if (info != null) {
+                appsKv("Version code", info.versionCode >= 0 ? String.valueOf(info.versionCode) : "\u2014");
+                appsKv("APK path", info.codePath.isEmpty() ? "unknown" : info.codePath);
+                appsKv("Installed", info.firstInstall.isEmpty() ? "\u2014" : info.firstInstall);
+                appsKv("Updated", info.lastUpdate.isEmpty() ? "\u2014" : info.lastUpdate);
+                appsKv("Cache", info.cacheBytes < 0 ? "\u2014" : AppList.size(info.cacheBytes));
             }
         }
 
+        // action bar: Force stop (Enable when the app is disabled) and Move to USB / internal
+        if (self) {
+            TextView t = label("Dev Tool cannot stop, clear or disable itself.", 15, MUTED, false);
+            t.setGravity(Gravity.CENTER_VERTICAL);
+            t.setMinHeight(dp(48));
+            appsActionsBox.addView(t, topMargin(10));
+            return;
+        }
         LinearLayout acts = row();
-        acts.setPadding(0, dp(6), 0, 0);
-        TextView stop = button("Force stop", false);
-        stop.setOnClickListener(v -> appAction(e, AppAdmin.Action.FORCE_STOP));
-        acts.addView(stop, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView clear = button("Clear data…", false);
-        clear.setTextColor(BAD);
-        clear.setBackground(rounded(RAISED, alpha(BAD, 0x88), 12));
-        clear.setOnClickListener(v -> appAction(e, AppAdmin.Action.CLEAR_DATA));
-        acts.addView(clear, withMarginLeft(0, -2, 1f, 8));
-        boolean enable = info != null && info.disabled;
-        TextView toggle = button(enable ? "Enable" : "Disable…", false);
-        if (!enable) toggle.setTextColor(BAD);
-        toggle.setOnClickListener(v -> appAction(e, enable ? AppAdmin.Action.ENABLE : AppAdmin.Action.DISABLE));
-        acts.addView(toggle, withMarginLeft(0, -2, 1f, 8));
+        acts.setGravity(Gravity.CENTER_VERTICAL);
+        final boolean enable = info != null && info.disabled;
+        LinearLayout first = enable ? tagButton("Enable", null, BTN_PLAIN, false)
+                : tagButton("Force stop", e.system ? "PIN" : null, BTN_PLAIN, false);
+        first.setOnClickListener(v -> appAction(e, enable ? AppAdmin.Action.ENABLE : AppAdmin.Action.FORCE_STOP));
+        setUsable(first, info != null);
+        acts.addView(first);
         // Move to USB / internal: hidden for Dev Tool, system apps and root services; dimmed while the drive or the gear is not ready
-        TextView usbMove = null;
         if (usbReport != null && usbV != UsbStorage.Verdict.DENY_SELF && usbV != UsbStorage.Verdict.DENY_SYSTEM
                 && usbV != UsbStorage.Verdict.DENY_ROOT_SERVICE && usbV != UsbStorage.Verdict.DENY_BAD_NAME
                 && (onUsb || usbState() != UsbStorage.State.NO_DRIVE)) {
-            usbMove = button(onUsb ? "Move to internal…" : "Move to USB…", false);
-            usbMove.setTextColor(USB_OK);
-            usbMove.setBackground(rounded(RAISED, alpha(USB_OK, 0x88), 12));
-            usbMove.setOnClickListener(v -> usbMoveAction(e.pkg, e.system, onUsb));
-            acts.addView(usbMove, withMarginLeft(0, -2, 1f, 8));
-        }
-        for (int i = 0; i < acts.getChildCount(); i++) {
-            TextView b = (TextView) acts.getChildAt(i);
-            b.setMinHeight(dp(40));
-            b.setPadding(dp(14), dp(6), dp(14), dp(6));
-        }
-        if (self || info == null) {
-            for (int i = 0; i < acts.getChildCount(); i++) {
-                acts.getChildAt(i).setEnabled(false);
-                acts.getChildAt(i).setAlpha(0.4f);
-            }
-        }
-        if (usbMove != null) {
-            usbMove.setPadding(dp(6), dp(6), dp(6), dp(6));   // the longest label of the row
-            if (usbV == UsbStorage.Verdict.DENY_NOT_READY) {
-                usbMove.setEnabled(false);
-                usbMove.setAlpha(0.4f);
+            LinearLayout move = tagButton(onUsb ? "Move to internal\u2026" : "Move to USB\u2026", "P \u00b7 PIN", BTN_USB, false);
+            move.setOnClickListener(v -> usbMoveAction(e.pkg, e.system, onUsb));
+            if (info == null || usbV == UsbStorage.Verdict.DENY_NOT_READY) {
+                setUsable(move, false);
             } else if (!drive.parked()) {
-                usbMove.setAlpha(0.4f);   // stays tappable: a tap re-checks the gear and says why
+                move.setAlpha(0.4f);   // stays tappable: a tap re-checks the gear and says why
                 usbWatchGear();
             }
+            acts.addView(move, marginLeft(10));
         }
-        LinearLayout acts2 = row();
-        acts2.setPadding(0, dp(6), 0, 0);
-        TextView keep = button("Uninstall, keep data…", false);
-        keep.setTextColor(BAD);
-        keep.setBackground(rounded(RAISED, alpha(BAD, 0x88), 12));
-        keep.setOnClickListener(v -> appAction(e, AppAdmin.Action.UNINSTALL_KEEP));
-        acts2.addView(keep, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView clean = button("Clean uninstall…", false);
-        clean.setTextColor(BAD);
-        clean.setBackground(rounded(RAISED, BAD, 12));
-        clean.setOnClickListener(v -> appAction(e, AppAdmin.Action.CLEAN_UNINSTALL));
-        acts2.addView(clean, withMarginLeft(0, -2, 1f, 8));
-        for (int i = 0; i < acts2.getChildCount(); i++) {
-            TextView b = (TextView) acts2.getChildAt(i);
-            b.setMinHeight(dp(40));
-            b.setPadding(dp(14), dp(6), dp(14), dp(6));
+        appsActionsBox.addView(acts, topMargin(10));
+    }
+
+    /** Manage app tab: the four risky actions, one row each with a plain line and a red button carrying its rule tag. */
+    private void paintAppsManage(final AppList.Entry e, AppDetail.Info info, boolean self) {
+        appsDetailBox.addView(label(self ? "Dev Tool cannot stop, clear or disable itself."
+                : "Each one shows what it does and asks you to confirm.", 13, MUTED, false), topMargin(18));
+        boolean ready = !self && info != null;   // like before: nothing is sent until the details have loaded
+        boolean disabled = info != null && info.disabled;
+        String sysRemove = "System apps cannot be uninstalled here.";
+        manageRow("Clear data", "Wipes logins, settings and saved files.", "Clear data\u2026", "P \u00b7 PIN", BTN_DANGER, ready,
+                () -> appAction(e, AppAdmin.Action.CLEAR_DATA));
+        if (disabled) {
+            manageRow("Enable", "Turns it back on. No PIN needed.", "Enable", null, BTN_PLAIN, ready,
+                    () -> appAction(e, AppAdmin.Action.ENABLE));
+        } else {
+            manageRow("Disable", e.system ? "System apps cannot be disabled here." : "Turns it off until you enable it again.",
+                    "Disable\u2026", "P \u00b7 PIN", BTN_DANGER, ready && !e.system, () -> appAction(e, AppAdmin.Action.DISABLE));
         }
-        if (self || info == null) {
-            for (int i = 0; i < acts2.getChildCount(); i++) {
-                acts2.getChildAt(i).setEnabled(false);
-                acts2.getChildAt(i).setAlpha(0.4f);
-            }
-        }
-        appsActionsBox.addView(divider());
-        appsActionsBox.addView(acts);
-        appsActionsBox.addView(acts2);
-        TextView hint = riskyHint(self ? "Dev Tool cannot stop, clear or disable itself."
-                : "Clear data, Disable, Uninstall: gear P + PIN. Clean uninstall: gear P, hold 3 s, PIN. Force stop: no PIN. Now: " + drive.describe() + ".");
-        hint.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 12 * density);
-        hint.setLineSpacing(0, 1f);
-        hint.setMaxLines(3);   // wraps rather than cutting the rules at the edge
-        hint.setPadding(0, dp(4), 0, dp(2));
-        appsActionsBox.addView(hint);
+        manageRow("Uninstall, keep data", e.system ? sysRemove : "Removes it for user " + e.user + ". Data stays.",
+                "Uninstall\u2026", "P \u00b7 PIN", BTN_DANGER, ready && !e.system, () -> appAction(e, AppAdmin.Action.UNINSTALL_KEEP));
+        manageRow("Clean uninstall", e.system ? sysRemove : "Removes it for all users, with data.",
+                "Clean uninstall\u2026", "Hold 3 s \u00b7 P \u00b7 PIN", BTN_HARD, ready && !e.system,
+                () -> appAction(e, AppAdmin.Action.CLEAN_UNINSTALL));
+    }
+
+    private void manageRow(String title, String why, String action, String need, int style, boolean usable, Runnable onTap) {
+        LinearLayout line = row();
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setMinimumHeight(dp(76));
+        LinearLayout text = column();
+        text.addView(label(title, 15, TEXT, false));
+        TextView w = label(why, 13, MUTED, false);
+        w.setMaxLines(2);
+        text.addView(w);
+        line.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout b = tagButton(action, need, style, true);
+        b.setOnClickListener(v -> onTap.run());
+        setUsable(b, usable);
+        line.addView(b, withMarginLeft(dp(300), dp(48), 0f, 14));
+        appsDetailBox.addView(line, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** One fact of the Overview: key, a 20 sp value (wraps rather than cuts: a date must read in full), a muted line. */
+    private View fact(String key, String value, int valueColor, String sub) {
+        LinearLayout t = column();
+        t.addView(label(key, 13, MUTED, false));
+        TextView v = label(value, 20, valueColor, true);
+        v.setMaxLines(2);
+        t.addView(v, topMargin(2));
+        TextView s = label(sub, 13, MUTED, false);
+        s.setMaxLines(2);
+        t.addView(s);
+        return t;
+    }
+
+    /** Details fold line: muted key, value in mono (wraps). */
+    private void appsKv(String key, String value) {
+        LinearLayout line = row();
+        line.setPadding(0, dp(4), 0, dp(4));
+        line.addView(label(key, 13, MUTED, false), new LinearLayout.LayoutParams(dp(130), -2));
+        TextView v = label(value, 13, TEXT, false);
+        v.setTypeface(Typeface.MONOSPACE);
+        line.addView(v, new LinearLayout.LayoutParams(0, -2, 1f));
+        appsDetailBox.addView(line, new LinearLayout.LayoutParams(-1, -2));
     }
 
     // ---- Apps page: USB drive as app storage (UsbStorage) -------------------------------------
-
-    /** One labelled storage row: name, big percent, "X of Y", then the bar box (weight 1). */
-    private LinearLayout usbDriveRow(String name, TextView pct, TextView sub, LinearLayout barBox) {
-        LinearLayout line = row();
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        line.addView(label(name, 13, MUTED, false), new LinearLayout.LayoutParams(dp(84), -2));
-        pct.setSingleLine(true);
-        line.addView(pct, new LinearLayout.LayoutParams(dp(78), -2));
-        sub.setSingleLine(true);
-        sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        line.addView(sub, new LinearLayout.LayoutParams(dp(150), -2));
-        line.addView(barBox, new LinearLayout.LayoutParams(0, -2, 1f));
-        return line;
-    }
 
     private UsbStorage.State usbState() {
         UsbStorage.Report r = usbReport;
@@ -5923,43 +6112,38 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** USB row of the storage card: hidden without a drive, a used bar when ready, else a short state text. */
+    /** USB header button: used percent and a green mini bar when the drive is ready for apps, else one short word. */
     private void usbPaintRow() {
-        if (usbRow == null) return;
+        if (appsUsbVal == null) return;
         UsbStorage.Report r = usbReport;
         UsbStorage.State st = usbState();
-        usbRow.setVisibility(st == UsbStorage.State.NO_DRIVE ? View.GONE : View.VISIBLE);
-        usbBarBox.removeAllViews();
-        if (st == UsbStorage.State.NO_DRIVE) return;
-        if (st == UsbStorage.State.READY && r.totalKb > 0) {
+        appsUsbMini.removeAllViews();
+        boolean bar = false;
+        String text;
+        if (r == null) {
+            text = "\u2026";
+        } else if (st == UsbStorage.State.READY && r.totalKb > 0) {
             long total = r.totalKb;
             long used = Math.max(0, Math.min(r.usedKb, total));
-            usbPct.setText(Math.round(used * 100.0 / total) + "%");
-            usbSub.setText(AppList.size(used * 1024) + " of " + AppList.size(total * 1024));
-            LinearLayout bar = row();
+            text = Math.round(used * 100.0 / total) + "%";
             View usedPart = new View(this);
             usedPart.setBackgroundColor(USB_OK);
-            bar.addView(usedPart, new LinearLayout.LayoutParams(0, -1, (float) Math.max(used, total / 200)));   // a sliver stays visible
-            View freePart = new View(this);
-            freePart.setBackgroundColor(RAISED_LINE);
-            bar.addView(freePart, new LinearLayout.LayoutParams(0, -1, (float) Math.max(0, total - used)));
-            usbBarBox.addView(bar, new LinearLayout.LayoutParams(-1, dp(8)));
-            return;
+            appsUsbMini.addView(usedPart, new LinearLayout.LayoutParams(0, -1, (float) Math.max(used, total / 20)));   // a sliver stays visible
+            appsUsbMini.addView(new View(this), new LinearLayout.LayoutParams(0, -1, (float) Math.max(0, total - used)));
+            bar = true;
+        } else {
+            switch (st) {
+                case READY: text = "ready"; break;
+                case NO_DRIVE: text = "none"; break;
+                case NOT_MOUNTED: text = "not mounted"; break;
+                default: text = "not set up"; break;
+            }
         }
-        usbPct.setText("—");
-        usbSub.setText("");
-        String text;
-        int color = MUTED;
-        switch (st) {
-            case PLAIN_DRIVE: text = "Plain drive · tap USB drive… to set up"; break;
-            case ADOPTABLE_OFF: text = "Adoptable storage off"; break;
-            case NOT_MOUNTED: text = "Not mounted"; color = WARN; break;
-            default: text = "Ready · size not read"; break;
-        }
-        TextView t = label(text, 13, color, false);
-        t.setSingleLine(true);
-        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        usbBarBox.addView(t);
+        if (!text.contentEquals(appsUsbVal.getText())) appsUsbVal.setText(text);
+        appsUsbVal.setTextColor(st == UsbStorage.State.READY && r != null ? USB_OK : MUTED);
+        appsUsbVal.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, (bar ? 17 : 14) * density);
+        appsUsbVal.setTypeface(bar ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        appsUsbMini.setVisibility(bar ? View.VISIBLE : View.GONE);
     }
 
     /** Asks root for usb_<tag>.txt and repaints the card, list, detail and dialog. Never while a USB job runs. */
@@ -6059,11 +6243,41 @@ public class MainActivity extends Activity {
         if (usbBusy) { usbSay("A USB job is still running", WARN); return; }
         if (!usbAllowed(usbVerdict(pkg, system, onUsb, drive.parked()))) return;
         String name = appTitle(pkg);
+        AppList.Entry known = AppList.onDriveEntry(appsAll, pkg);
+        String appSize = known != null && known.bytes >= 0 ? "app and data, " + AppList.size(known.bytes) : "app and data";
+        UsbStorage.Report r = usbReport;
+        String usbFree = r != null && r.freeKb >= 0 ? AppList.size(r.freeKb * 1024) + " free" : "";
+        long[] st = appsStorage;
+        String intFree = st != null && st[1] >= 0 ? AppList.size(st[1]) + " free" : "";
+        View boxes = onUsb ? moveBoxes("USB drive", true, appSize, "Internal", false, intFree)
+                : moveBoxes("Internal", false, appSize, "USB drive", true, usbFree);
         String title = onUsb ? "Move " + name + " to internal storage?" : "Move " + name + " to the USB drive?";
-        String body = onUsb
-                ? "Moves the app and its data back to internal storage. The app is stopped while it moves; this can take a minute."
-                : "Moves the app and its data to the USB drive. The app is stopped while it moves, and it does not start while the drive is unplugged. This can take a minute.";
-        confirm(title, body, () -> requirePin(() -> usbSendMove(pkg, system, onUsb), msg -> usbSay(msg, BAD)));
+        String body = onUsb ? "The app stops while it moves, about a minute."
+                : "The app stops while it moves, about a minute. Afterwards it does not start while the drive is unplugged.";
+        confirmNeeds(title, null, boxes, body, null, true, true, onUsb ? "Move to internal" : "Move to USB", BTN_USB, false,
+                () -> requirePin(() -> usbSendMove(pkg, system, onUsb), msg -> usbSay(msg, BAD)));
+    }
+
+    /** From and To boxes of the move confirm (design/ui/v4/apps-dlg-move-usb.html); the USB side in the USB green. */
+    private View moveBoxes(String fromName, boolean fromUsb, String fromSub, String toName, boolean toUsb, String toSub) {
+        LinearLayout r = row();
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.addView(placeBox("From", fromName, fromUsb, fromSub), new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView arrow = label("\u2192", 18, MUTED, false);
+        arrow.setPadding(dp(12), 0, dp(12), 0);
+        r.addView(arrow);
+        r.addView(placeBox("To", toName, toUsb, toSub), new LinearLayout.LayoutParams(0, -2, 1f));
+        return r;
+    }
+
+    private View placeBox(String caption, String name, boolean usb, String sub) {
+        LinearLayout b = column();
+        b.setPadding(dp(16), dp(12), dp(16), dp(12));
+        b.setBackground(rounded(BG, usb ? alpha(USB_OK, 0x88) : RAISED_LINE, 12));
+        b.addView(label(caption, 13, MUTED, false));
+        b.addView(label(name, 17, usb ? USB_OK : TEXT, true), topMargin(2));
+        if (!sub.isEmpty()) b.addView(label(sub, 13, MUTED, false));
+        return b;
     }
 
     private void usbSendMove(final String pkg, final boolean system, final boolean onUsb) {
@@ -6117,29 +6331,40 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    /** The USB drive dialog (mock storage-B): Setup on the left, apps on the drive on the right. */
+    /**
+     * The USB drive dialog (design/ui/v4/apps-dlg-usb.html): one status sentence, the setup checklist (Check after
+     * reboot on its row), apps on the drive with Move back, the unplug note, ids in Details; Undo all (or Use for apps
+     * on a plain drive) bottom left, Close bottom right. No drive: one sentence.
+     */
     private void usbShowDialog() {
         if (usbDialog != null && usbDialog.isShowing()) return;
         final Dialog d = newDialog();
-        LinearLayout box = dialogBox("USB drive");
+        LinearLayout box = column();
+        box.setPadding(dp(24), dp(22), dp(24), dp(20));
+        box.addView(label("USB drive", 20, TEXT, true));
+        ScrollView scroll = new ScrollView(this);
         usbDialogBody = column();
-        box.addView(usbDialogBody);
+        scroll.addView(usbDialogBody);
+        box.addView(scroll, new LinearLayout.LayoutParams(-1, -2, 1f));   // shrinks first when the window is short
         usbDialogMsg = label("", 13, MUTED, false);
         usbDialogMsg.setPadding(0, dp(10), 0, 0);
         usbDialogMsg.setVisibility(View.GONE);
         box.addView(usbDialogMsg);
+        LinearLayout acts = row();
+        acts.setGravity(Gravity.CENTER_VERTICAL);
+        usbDialogActs = row();
+        usbDialogActs.setGravity(Gravity.CENTER_VERTICAL);
+        acts.addView(usbDialogActs, new LinearLayout.LayoutParams(0, -2, 1f));
         TextView close = button("Close", false);
         close.setOnClickListener(v -> dismissAnimated(d));
-        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2);
-        cl.topMargin = dp(14);
-        cl.gravity = Gravity.END;
-        box.addView(close, cl);
+        acts.addView(close, marginLeft(10));
+        box.addView(acts, topMargin(16));
         d.setOnDismissListener(x -> {
-            if (usbDialog == d) { usbDialog = null; usbDialogBody = null; usbDialogMsg = null; }
+            if (usbDialog == d) { usbDialog = null; usbDialogBody = null; usbDialogMsg = null; usbDialogActs = null; }
         });
         usbDialog = d;
         usbPaintDialog();
-        showDialog(d, box, 820);
+        showDialog(d, box, 700);
         usbRefresh(null);   // a fresh read each time it opens
     }
 
@@ -6147,116 +6372,114 @@ public class MainActivity extends Activity {
         if (usbDialogBody == null) return;
         LinearLayout body = usbDialogBody;
         body.removeAllViews();
+        usbDialogActs.removeAllViews();
         UsbStorage.Report r = usbReport;
         UsbStorage.State st = usbState();
-        String subText = r == null ? "Reading the drive…"
-                : (r.disks.isEmpty() ? (r.privateUuid != null ? "adopted drive" : "no disk") : r.disks.get(0))
-                + (r.totalKb > 0 ? " · " + AppList.size(r.totalKb * 1024) : "");
-        TextView sub = label(subText, 12, MUTED, false);
-        sub.setTypeface(Typeface.MONOSPACE);
-        sub.setPadding(0, dp(2), 0, 0);
-        body.addView(sub);
-        if (r == null) return;
-        if (st == UsbStorage.State.NO_DRIVE) {
-            body.addView(label("No USB drive found. Plug one into the car's USB port, then open this again.", 14, MUTED, false), topMargin(12));
-            return;
+        LinearLayout status = row();
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        View dot = new View(this);
+        GradientDrawable dd = new GradientDrawable();
+        dd.setShape(GradientDrawable.OVAL);
+        if (r != null && st == UsbStorage.State.READY) dd.setColor(USB_OK);
+        else if (r != null && st == UsbStorage.State.NOT_MOUNTED) dd.setColor(WARN);
+        else dd.setStroke(dp(2), INK3);
+        dot.setBackground(dd);
+        status.addView(dot, new LinearLayout.LayoutParams(dp(10), dp(10)));
+        String text;
+        if (r == null) {
+            text = "Reading the drive\u2026";
+        } else {
+            switch (st) {
+                case NO_DRIVE: text = "No USB drive found. Plug one into the car's USB port, then open this again."; break;
+                case READY: text = "Ready for apps" + (r.freeKb >= 0 && r.totalKb > 0
+                        ? " \u00b7 " + AppList.size(r.freeKb * 1024) + " free of " + AppList.size(r.totalKb * 1024) : ""); break;
+                case NOT_MOUNTED: text = "Set up for apps, but not mounted"; break;
+                default: text = "Plain drive \u00b7 not set up for apps"; break;
+            }
         }
+        status.addView(label(text, 15, TEXT, false), withMarginLeft(0, -2, 1f, 10));
+        body.addView(status, topMargin(10));
+        if (r == null || st == UsbStorage.State.NO_DRIVE) return;
         boolean plain = st == UsbStorage.State.PLAIN_DRIVE || st == UsbStorage.State.ADOPTABLE_OFF;
 
-        LinearLayout left = column();
-        left.setBackground(rounded(INSET, LINE, 12));
-        left.setPadding(dp(16), dp(12), dp(16), dp(14));
-        left.addView(cap("SETUP"));
-        left.addView(usbKv("1 · Adoptable storage", r.adoptable ? "on" : "off", r.adoptable ? USB_OK : MUTED));
-        left.addView(divider());
-        String format = r.privateUuid != null ? "app storage (encrypted)" : r.publicUuid != null ? "plain drive" : "not readable";
-        left.addView(usbKv("2 · Drive format", format, r.privateUuid != null ? USB_OK : MUTED));
-        left.addView(divider());
-        String mounted = st == UsbStorage.State.READY ? "yes" + (r.freeKb >= 0 ? " · " + AppList.size(r.freeKb * 1024) + " free" : "")
-                : st == UsbStorage.State.NOT_MOUNTED ? "no · " + r.privateState : "—";
-        left.addView(usbKv("3 · Mounted", mounted, st == UsbStorage.State.READY ? USB_OK : st == UsbStorage.State.NOT_MOUNTED ? WARN : MUTED));
-        left.addView(divider());
-        left.addView(usbKv("Survives reboot", usbRebootCheck == null ? "not checked yet" : usbRebootCheck, usbRebootCheck == null ? INK3 : TEXT));
-        LinearLayout buttons = row();
-        buttons.setPadding(0, dp(12), 0, 0);
-        if (plain) {
-            TextView use = button("Use for apps…", false);
-            use.setTextColor(BAD);
-            use.setBackground(rounded(RAISED, alpha(BAD, 0x88), 12));
-            use.setOnClickListener(v -> usbSetUpAction());
-            buttons.addView(use, new LinearLayout.LayoutParams(0, -2, 1f));
-        } else {
-            TextView check = button("Check after reboot", false);
+        body.addView(cap("SETUP"), topMargin(18));
+        body.addView(usbCheck("Adoptable storage", r.adoptable, r.adoptable ? "On" : "Off", null));
+        String format = r.privateUuid != null ? "App storage, encrypted" : r.publicUuid != null ? "Plain drive" : "Not readable";
+        body.addView(usbCheck("Drive format", r.privateUuid != null, format, null));
+        String mounted = st == UsbStorage.State.READY ? (r.freeKb >= 0 ? AppList.size(r.freeKb * 1024) + " free" : "Yes")
+                : st == UsbStorage.State.NOT_MOUNTED ? "No \u00b7 " + r.privateState : "\u2014";
+        body.addView(usbCheck("Mounted", st == UsbStorage.State.READY, mounted, null));
+        TextView check = null;
+        if (!plain) {
+            check = button("Check after reboot", false);
             check.setOnClickListener(v -> usbCheckAfterReboot());
-            buttons.addView(check, new LinearLayout.LayoutParams(0, -2, 1f));
-            TextView undo = button("Undo all…", false);
-            undo.setTextColor(BAD);
-            undo.setBackground(rounded(RAISED, alpha(BAD, 0x88), 12));
-            undo.setOnClickListener(v -> usbUndoAction());
-            buttons.addView(undo, withMarginLeft(0, -2, 1f, 8));
         }
-        left.addView(buttons, new LinearLayout.LayoutParams(-1, -2));
+        boolean survived = usbRebootCheck != null && usbRebootCheck.startsWith("yes");
+        body.addView(usbCheck("Survives a reboot", survived, usbRebootCheck == null ? "Not checked yet" : usbRebootCheck, check));
 
-        LinearLayout right = column();
-        right.setBackground(rounded(INSET, LINE, 12));
-        right.setPadding(dp(16), dp(12), dp(16), dp(14));
-        right.addView(cap("APPS ON THE DRIVE · " + r.appsOnDrive.size()));
+        body.addView(cap("APPS ON THE DRIVE \u00b7 " + r.appsOnDrive.size()), topMargin(16));
         if (r.appsOnDrive.isEmpty()) {
-            TextView none = label(plain ? "Set the drive up first." : "None yet. Pick an app and tap Move to USB…", 13, MUTED, false);
-            none.setPadding(0, dp(8), 0, 0);
-            right.addView(none);
+            body.addView(label(plain ? "Set the drive up first." : "None yet. Pick an app and tap Move to USB\u2026", 15, MUTED, false), topMargin(8));
         }
         for (final String pkg : r.appsOnDrive.keySet()) {
             LinearLayout line = row();
             line.setGravity(Gravity.CENTER_VERTICAL);
-            line.setPadding(0, dp(4), 0, dp(4));
+            line.setMinimumHeight(dp(56));
             AppList.Entry known = AppList.onDriveEntry(appsAll, pkg);
-            TextView name = label(appTitle(pkg) + " · " + pkg, 12, TEXT, false);
-            name.setTypeface(Typeface.MONOSPACE);
+            TextView name = label(appTitle(pkg), 15, TEXT, false);
             name.setSingleLine(true);
             name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             line.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
-            if (known != null && known.bytes >= 0) {
-                TextView size = label(AppList.size(known.bytes), 12, MUTED, false);
-                size.setTypeface(Typeface.MONOSPACE);
-                line.addView(size, marginLeft(8));
-            }
+            if (known != null && known.bytes >= 0) line.addView(label(AppList.size(known.bytes), 13, MUTED, false), marginLeft(10));
             final boolean system = known != null && known.system;
-            TextView back = pill("Move back");
-            back.setTextColor(TEXT);
-            back.setBackground(rounded(RAISED, LINE, 8));
+            LinearLayout back = tagButton("Move back", "P \u00b7 PIN", BTN_PLAIN, false);
             back.setOnClickListener(v -> usbMoveAction(pkg, system, true));
-            line.addView(back, marginLeft(8));
-            right.addView(line);
+            line.addView(back, marginLeft(12));
+            body.addView(line, new LinearLayout.LayoutParams(-1, -2));
         }
-        TextView note = label("Apps on the drive do not start while it is unplugged. Do not pull it while one of them runs.", 12, MUTED, false);
-        note.setPadding(0, dp(8), 0, 0);
-        right.addView(note);
-
-        LinearLayout cols = row();
-        cols.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));
-        cols.addView(right, withMarginLeft(0, -2, 1f, 12));
-        body.addView(cols, topMargin(12));
+        TextView note = label("Apps on the drive do not start while it is unplugged. Do not pull it while one runs.", 13, MUTED, false);
+        body.addView(note, topMargin(8));
         if (plain) {
-            TextView warn = label("Use for apps… ERASES everything on this drive and locks it to this car (encrypted; a PC cannot read it). "
-                    + "Hold 3 s, then PIN. Gear P only.", 13, BAD, false);
-            warn.setBackground(rounded(alpha(BAD, 0x22), alpha(BAD, 0x88), 12));
-            warn.setPadding(dp(14), dp(10), dp(14), dp(10));
-            body.addView(warn, topMargin(12));
+            TextView warn = label("Use for apps\u2026 erases everything on this drive and locks it to this car (encrypted: a PC cannot read it).",
+                    13, BAD, false);
+            body.addView(warn, topMargin(10));
         }
+        body.addView(foldToggle("Details \u00b7 disk id, volume id", usbDetailsOpen,
+                () -> { usbDetailsOpen = !usbDetailsOpen; usbPaintDialog(); }), new LinearLayout.LayoutParams(-2, dp(48)));
+        if (usbDetailsOpen) {
+            String[][] rows = {
+                    {"Disk", r.disks.isEmpty() ? "none" : String.join(", ", r.disks)},
+                    {"App volume", r.privateUuid == null ? "none" : r.privateUuid + (r.privateState == null ? "" : " \u00b7 " + r.privateState)},
+                    {"Plain volume", r.publicUuid == null ? "none" : r.publicUuid},
+                    {"Size", r.totalKb > 0 ? AppList.size(r.totalKb * 1024) : "not read"},
+            };
+            for (String[] kv : rows) {
+                LinearLayout line = row();
+                line.setPadding(0, dp(3), 0, dp(3));
+                line.addView(label(kv[0], 13, MUTED, false), new LinearLayout.LayoutParams(dp(120), -2));
+                TextView v = label(kv[1], 13, TEXT, false);
+                v.setTypeface(Typeface.MONOSPACE);
+                line.addView(v, new LinearLayout.LayoutParams(0, -2, 1f));
+                body.addView(line, new LinearLayout.LayoutParams(-1, -2));
+            }
+        }
+        LinearLayout act = plain ? tagButton("Use for apps\u2026", "Hold 3 s \u00b7 P \u00b7 PIN", BTN_DANGER, false)
+                : tagButton("Undo all\u2026", "Hold 3 s \u00b7 P \u00b7 PIN", BTN_DANGER, false);
+        act.setOnClickListener(v -> { if (plain) usbSetUpAction(); else usbUndoAction(); });
+        usbDialogActs.addView(act);
     }
 
-    private LinearLayout usbKv(String key, String value, int color) {
+    /** Setup checklist row: tick (USB green) or ring, name, state on the right, an optional button after it. */
+    private View usbCheck(String name, boolean ok, String value, View action) {
         LinearLayout line = row();
         line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(0, dp(6), 0, dp(6));
-        TextView k = label(key, 13, TEXT, false);
-        k.setTypeface(Typeface.MONOSPACE);
-        line.addView(k, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView v = label(value, 13, color, false);
-        v.setTypeface(Typeface.MONOSPACE);
+        line.setMinimumHeight(dp(44));
+        line.addView(label(ok ? "\u2713" : "\u25cb", 15, ok ? USB_OK : INK3, true), new LinearLayout.LayoutParams(dp(28), -2));
+        line.addView(label(name, 15, TEXT, false), new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView v = label(value, 13, ok ? USB_OK : MUTED, false);
         v.setSingleLine(true);
-        line.addView(v, marginLeft(8));
+        line.addView(v, marginLeft(10));
+        if (action != null) line.addView(action, marginLeft(12));
         return line;
     }
 
@@ -6284,9 +6507,12 @@ public class MainActivity extends Activity {
     private void usbSetUpAction() {
         if (usbBusy) { usbSay("A USB job is still running", WARN); return; }
         if (!usbAllowed(usbSetUpVerdict())) return;
-        confirmHold("Use this drive for apps?",
-                "This ERASES everything on the USB drive and formats it as encrypted app storage. The drive is then locked to this car: "
-                        + "a PC or another car cannot read it. Takes about a minute; do not unplug it. Hold 3 s, then PIN.",
+        UsbStorage.Report r = usbReport;
+        String disk = r == null || r.disks.isEmpty() ? null : r.disks.get(0);
+        confirmNeeds("Use this drive for apps?", disk,  null,
+                "Formats the USB drive as encrypted app storage. The drive is then locked to this car: a PC or another car "
+                        + "cannot read it. Takes about a minute; do not unplug it.",
+                "This ERASES everything on the drive.", true, true, "Erase and use", BTN_DANGER, true,
                 () -> requirePin(this::usbSendSetUp, msg -> usbSay(msg, BAD)));
     }
 
@@ -6346,9 +6572,10 @@ public class MainActivity extends Activity {
         if (usbBusy) { usbSay("A USB job is still running", WARN); return; }
         if (!usbAllowed(UsbStorage.check(UsbStorage.Action.UNDO, null, false, false, drive.parked(), usbState()))) return;
         if (usbReport != null && !usbReport.appsOnDrive.isEmpty()) { usbSay("Move every app back first (" + usbReport.appsOnDrive.size() + " on the drive)", BAD); return; }
-        confirmHold("Undo USB app storage?",
+        confirmNeeds("Undo USB app storage?", usbReport == null || usbReport.privateUuid == null ? null : usbReport.privateUuid, null,
                 "Forgets the drive's key and turns adoptable storage off. Anything left on the drive can no longer be read; "
-                        + "format it on a PC to use it again. Hold 3 s, then PIN.",
+                        + "format it on a PC to use it again.",
+                null, true, true, "Undo all", BTN_DANGER, true,
                 () -> requirePin(this::usbSendUndo, msg -> usbSay(msg, BAD)));
     }
 
@@ -6392,33 +6619,6 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    /** Key above value above sub-text. The value wraps instead of cutting: a version or date must read in full. */
-    private View detailTile(String key, String value, String sub) {
-        LinearLayout t = column();
-        TextView k = label(key, 11, MUTED, false);
-        k.setSingleLine(true);
-        t.addView(k);
-        TextView v = label(value, 13, TEXT, true);
-        v.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        v.setMaxLines(2);
-        t.addView(v);
-        TextView s = label(sub, 11, MUTED, false);
-        s.setSingleLine(true);
-        s.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        t.addView(s);
-        return t;
-    }
-
-    private LinearLayout.LayoutParams tileParams(int leftDp, float weight) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, weight);
-        lp.leftMargin = dp(leftDp);
-        return lp;
-    }
-
-    private static String shortDate(String text) {
-        return text == null || text.length() < 10 ? (text == null || text.isEmpty() ? "—" : text) : text.substring(0, 10);
-    }
-
     /** Applies one app action: rules from AppAdmin, then confirm and PIN where the action needs them. */
     private void appAction(final AppList.Entry e, final AppAdmin.Action a) {
         if (commandFor(e, a) == null) { appsSay("Refused: unsafe package name", BAD); return; }
@@ -6427,33 +6627,41 @@ public class MainActivity extends Activity {
             sendAppCommand(e, a, commandFor(e, a));   // owner's rule: installed apps stop at once; enable needs nothing
             return;
         }
-        String title;
-        String body;
+        String name = appTitle(e.pkg);
+        String who = e.pkg + " \u00b7 user " + e.user;
+        String title, body, action;
         switch (a) {
             case FORCE_STOP:
-                title = "Stop " + e.pkg + "?";
+                title = "Stop " + name + "?";
                 body = "Stops the app's processes for user " + e.user + " now. It starts again when something calls it.";
+                action = "Stop anyway";
                 break;
             case CLEAR_DATA:
-                title = "Clear all data of " + e.pkg + "?";
-                body = "Deletes the app's data and cache for user " + e.user + ": logins, settings and saved files. The app starts like new.";
+                title = "Clear all data of " + name + "?";
+                body = "Deletes the app's data and cache for user " + e.user + ": logins, settings and saved files. The app starts like new. This cannot be undone.";
+                action = "Clear data";
                 break;
             case UNINSTALL_KEEP:
-                title = "Uninstall " + e.pkg + " for user " + e.user + "?";
+                title = "Uninstall " + name + " for user " + e.user + "?";
                 body = "Removes the app from user " + e.user + " only. Its data is kept: installing the same key again brings it back.";
+                action = "Uninstall";
                 break;
             case CLEAN_UNINSTALL:
-                title = "Clean uninstall " + e.pkg + "?";
-                body = "Removes the app from users 0 AND 11, with its data and its folders on shared storage. Android then forgets the old signer, so an APK with another key can install. Hold for 3 s, then PIN.";
+                title = "Clean uninstall " + name + "?";
+                who = e.pkg + " \u00b7 users 0 and 11";
+                body = "Removes the app from users 0 and 11, with its data and its folders on shared storage. Android then forgets the old signer, so an APK with another key can install.";
+                action = "Clean uninstall";
                 break;
             default:
-                title = "Disable " + e.pkg + "?";
-                body = "Turns the app off for user " + e.user + ". It stops and leaves the launcher until enabled. Enable needs no PIN.";
+                title = "Disable " + name + "?";
+                body = "Turns the app off for user " + e.user + ". It stops and leaves the launcher until you enable it again. Enable needs no PIN.";
+                action = "Disable";
                 break;
         }
-        if (e.system) body += "\n\nSYSTEM APP: this is part of the car. Changing it can break car features until it recreates its data or the car reboots.";
+        String warn = e.system ? "System app: this is part of the car. Changing it can break car features until it recreates its data or the car reboots." : null;
         Runnable go = () -> requirePin(() -> gateAndSend(e, a), msg -> appsSay(msg, BAD));
-        if (AppAdmin.needsHold(a)) confirmHold(title, body, go); else confirm(title, body, go);
+        confirmNeeds(title, who, null, body, warn, AppAdmin.needsPark(a), AppAdmin.needsPin(a), action,
+                a == AppAdmin.Action.CLEAN_UNINSTALL ? BTN_HARD : BTN_DANGER, AppAdmin.needsHold(a), go);
     }
 
     /** Re-checks the rules after the PIN, since the gear may have changed while the dialog was open. */
@@ -7622,13 +7830,205 @@ public class MainActivity extends Activity {
 
     private TextView navItem(String value, boolean active, String tag) {
         TextView t = label(value + (tag == null ? "" : "  ·  " + tag), 15, active ? TEXT : tag == null ? MUTED : INK3, false);
-        t.setPadding(dp(14), 0, dp(14), 0);
-        t.setMinHeight(dp(52));   // 10 rail items in the 522 dp that 9 x 58 dp used (car screen ~665 dp tall)
+        t.setPadding(dp(12), 0, dp(12), 0);
+        t.setMinHeight(dp(48));   // 10 items x 48 dp plus 3 group captions fit the car's 668 dp window
         t.setGravity(Gravity.CENTER_VERTICAL);
-        if (active) {
-            t.setBackground(rounded(PANEL, LINE, 12));
-        }
+        t.setSingleLine(true);
+        if (active) t.setBackground(selBg(10));
         return t;
+    }
+
+    // ---- v4 shared controls (Apps, Tasks, rail) -------------------------------------------
+
+    /** Selected row or rail item (v4): raised fill with a 3 dp accent bar on the left edge. */
+    private android.graphics.drawable.Drawable selBg(int radiusDp) {
+        GradientDrawable fill = new GradientDrawable();
+        fill.setColor(RAISED);
+        fill.setCornerRadius(dp(radiusDp));
+        GradientDrawable bar = new GradientDrawable();
+        bar.setColor(ACCENT);
+        float r = dp(radiusDp);
+        bar.setCornerRadii(new float[] {r, r, 0, 0, 0, 0, r, r});
+        android.graphics.drawable.LayerDrawable ld = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[] {fill, bar});
+        ld.setLayerGravity(1, Gravity.START | Gravity.FILL_VERTICAL);
+        ld.setLayerWidth(1, dp(3));
+        return ld;
+    }
+
+    /** v4 segmented selector (same look as the ADB timer): inset track, the picked item raised, 48 dp items. */
+    private LinearLayout segControl(String[] names, TextView[] out, java.util.function.IntConsumer onPick) {
+        LinearLayout seg = row();
+        seg.setBackground(rounded(INSET, LINE, 12));
+        seg.setPadding(dp(4), dp(4), dp(4), dp(4));
+        for (int i = 0; i < names.length; i++) {
+            final int which = i;
+            TextView t = label(names[i], 14, MUTED, false);
+            t.setGravity(Gravity.CENTER);
+            t.setSingleLine(true);
+            t.setPadding(dp(14), 0, dp(14), 0);
+            t.setOnClickListener(v -> onPick.accept(which));
+            out[i] = t;
+            seg.addView(t, new LinearLayout.LayoutParams(-2, dp(48)));
+        }
+        return seg;
+    }
+
+    private void styleSeg(TextView[] items, int on) {
+        for (int i = 0; i < items.length; i++) {
+            items[i].setBackground(i == on ? rounded(RAISED, RAISED_LINE, 9) : null);
+            items[i].setTextColor(i == on ? TEXT : MUTED);
+        }
+    }
+
+    private static final int BTN_PLAIN = 0, BTN_DANGER = 1, BTN_HARD = 2, BTN_USB = 3, BTN_PRIMARY = 4;
+
+    /**
+     * v4 button with an optional safety tag inside it ("P · PIN", BRIEF rule 7). Danger = red text and edge (Clean
+     * uninstall: full red edge), USB = the USB green, primary = blue fill. stretch = label left, tag at the right end.
+     */
+    private LinearLayout tagButton(String text, String need, int style, boolean stretch) {
+        LinearLayout b = row();
+        b.setGravity(Gravity.CENTER_VERTICAL);
+        b.setMinimumHeight(dp(48));
+        b.setPadding(dp(18), 0, dp(need == null ? 18 : 12), 0);
+        boolean danger = style == BTN_DANGER || style == BTN_HARD;
+        int fg = danger ? BAD : style == BTN_USB ? USB_OK : style == BTN_PRIMARY ? ON_ACCENT : TEXT;
+        int edge = style == BTN_HARD ? BAD : danger ? alpha(BAD, 0x77) : style == BTN_USB ? alpha(USB_OK, 0x77)
+                : style == BTN_PRIMARY ? ACCENT : RAISED_LINE;
+        b.setBackground(rounded(style == BTN_PRIMARY ? ACCENT : RAISED, edge, 12));
+        TextView t = label(text, 15, fg, style == BTN_PRIMARY);
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        b.addView(t, stretch ? new LinearLayout.LayoutParams(0, -2, 1f) : new LinearLayout.LayoutParams(-2, -2));
+        if (need != null) b.addView(needTag(need), marginLeft(10));
+        b.setClickable(true);
+        return b;
+    }
+
+    /** Small chip for exceptions on a row (USB, Disabled) or the user of a one-user app. */
+    private TextView chip(String value, int fg, int bg) {
+        TextView t = label(value, 12, fg, false);
+        t.setSingleLine(true);
+        t.setPadding(dp(7), dp(2), dp(7), dp(3));
+        t.setBackground(rounded(bg, bg, 6));
+        return t;
+    }
+
+    /** Dims a control and turns its taps off (or back on). */
+    private void setUsable(View v, boolean on) {
+        v.setEnabled(on);
+        v.setAlpha(on ? 1f : 0.4f);
+    }
+
+    /** "▸ Details · …" fold row: 48 dp tall, the arrow turns while open. */
+    private TextView foldToggle(String text, boolean open, Runnable onTap) {
+        TextView t = ghostButton((open ? "\u25be " : "\u25b8 ") + text);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setPadding(0, 0, dp(12), 0);
+        t.setOnClickListener(v -> onTap.run());
+        return t;
+    }
+
+    /** Wrap-width child with a top margin (segmented controls and fold rows inside a column). */
+    private LinearLayout.LayoutParams wrapTop(int topDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.topMargin = dp(topDp);
+        return lp;
+    }
+
+    /**
+     * v4 confirm for the Apps and Tasks pages (design/ui/v4/apps-dlg-clear.html): the question as title, package and
+     * user in mono, an optional block (move From / To), what happens in plain words, an optional red warning, the
+     * "needs" lines (Car in P, Your PIN), then Cancel + the named action. hold = the action fires after a 3 s press.
+     * The gates that run after it stay the caller's (PIN, then the rules and the gear checked again).
+     */
+    private void confirmNeeds(String title, String who, View extra, String body, String warn, boolean gear, boolean pin,
+                              String action, int style, boolean hold, Runnable onYes) {
+        final Dialog dialog = newDialog();
+        LinearLayout box = column();
+        box.setPadding(dp(24), dp(22), dp(24), dp(22));
+        TextView head = label(title, 20, TEXT, true);
+        head.setLineSpacing(0, 1.1f);
+        box.addView(head);
+        if (who != null) {
+            TextView w = label(who, 13, MUTED, false);
+            w.setTypeface(Typeface.MONOSPACE);
+            box.addView(w, topMargin(8));
+        }
+        if (extra != null) box.addView(extra, topMargin(16));
+        if (body != null) {
+            TextView b = label(body, 15, TEXT, false);
+            b.setLineSpacing(0, 1.25f);
+            box.addView(b, topMargin(14));
+        }
+        if (warn != null) {
+            TextView w = label(warn, 15, BAD, false);
+            w.setLineSpacing(0, 1.25f);
+            box.addView(w, topMargin(10));
+        }
+        if (gear || pin) {
+            LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-1, 1);
+            dl.topMargin = dp(16);
+            box.addView(divider(), dl);
+            if (gear) box.addView(needLine("\u2713", OK, "Car in P", "checked again after the PIN"), topMargin(10));
+            if (pin) box.addView(needLine("\u2022", INK3, "Your PIN", pinNeedText()), topMargin(gear ? 2 : 10));
+        }
+        LinearLayout buttons = row();
+        buttons.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        TextView cancel = button("Cancel", false);
+        cancel.setOnClickListener(v -> dismissAnimated(dialog));
+        buttons.addView(cancel);
+        String tag = hold ? (pin ? "Hold 3 s \u00b7 PIN next" : "Hold 3 s") : pin ? "PIN next" : null;
+        final LinearLayout yes = tagButton(action, tag, style, false);
+        buttons.addView(yes, marginLeft(10));
+        if (hold) {
+            final TextView lbl = (TextView) yes.getChildAt(0);
+            final Runnable fire = () -> { dismissAnimated(dialog); onYes.run(); };
+            yes.setOnTouchListener((v, ev) -> {
+                switch (ev.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        lbl.setText("Keep holding\u2026");
+                        ticker.postDelayed(fire, REBOOT_HOLD_MS);
+                        return true;
+                    case android.view.MotionEvent.ACTION_UP:
+                    case android.view.MotionEvent.ACTION_CANCEL:
+                        ticker.removeCallbacks(fire);
+                        lbl.setText(action);
+                        return true;
+                    default:
+                        return false;
+                }
+            });
+            dialog.setOnDismissListener(x -> ticker.removeCallbacks(fire));   // Back while holding: nothing fires later
+        } else {
+            yes.setOnClickListener(v -> { dismissAnimated(dialog); onYes.run(); });
+        }
+        box.addView(buttons, topMargin(20));
+        boolean danger = style == BTN_DANGER || style == BTN_HARD;
+        dialog.getWindow().setBackgroundDrawable(rounded(PANEL, danger ? alpha(BAD, 0x88) : RAISED_LINE, 18));
+        dialog.setContentView(box, new ViewGroup.LayoutParams(dp(560), -2));
+        showAnimated(dialog);
+    }
+
+    /** One line of a confirm's "needs" block: mark, what, and a muted note ("✓ Car in P  checked again after the PIN"). */
+    private LinearLayout needLine(String mark, int markColor, String what, String note) {
+        LinearLayout l = row();
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setMinimumHeight(dp(28));
+        l.addView(label(mark, 15, markColor, true), new LinearLayout.LayoutParams(dp(26), -2));
+        l.addView(label(what, 15, TEXT, false));
+        l.addView(label(note, 13, MUTED, false), withMarginLeft(0, -2, 1f, 10));
+        return l;
+    }
+
+    /** What the PIN step after a confirm will be, in the words of {@link #requirePin(Runnable)}. */
+    private String pinNeedText() {
+        switch (pinStore.gate()) {
+            case CREATE_PIN: return "you set one on the next step";
+            case WARN_ONLY: return "none set: a warning shows instead";
+            default: return "asked on the next step";
+        }
     }
 
     private LinearLayout.LayoutParams marginLeft(int leftDp) {
