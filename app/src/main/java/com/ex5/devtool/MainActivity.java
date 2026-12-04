@@ -4237,7 +4237,7 @@ public class MainActivity extends Activity {
     private ScrollView appsListScroll;
     private View appsSelectedRow;
     private boolean appsScrollToSelected;   // set when Tasks opened this page on one app
-    private TextView appsMsg, appsSortButton, appsSortName, appsSortSize, storageText, riskyMsg, riskyGear, riskyRemote;
+    private TextView appsMsg, appsSortButton, appsSortName, appsSortSize, storageText, storageSub, riskyMsg, riskyGear, riskyRemote;
     private TextView riskyAdbdWireless, riskyAdbdPort, riskyUptime, riskyBootAdb, riskyAdbdButton, riskyRebootButton;
     private final TextView[] appsFilterPills = new TextView[5];
     private final TextView[] appsPermPills = new TextView[3];
@@ -4286,22 +4286,29 @@ public class MainActivity extends Activity {
         wt.addView(tb);
         wt.addView(divider());
 
-        // storage card: used %, bar, legend, and Manage (show the biggest apps first; the A-Z | Size pills above the
-        // list always show the current order)
-        LinearLayout store = row();
-        store.setGravity(Gravity.CENTER_VERTICAL);
-        store.setPadding(dp(18), dp(12), dp(18), dp(12));
-        LinearLayout storeLeft = column();
-        storeLeft.addView(cap("Internal storage"));
+        // storage card (mock A): gauge bar of every part, ticks in GB, legend in two columns, Biggest first
+        LinearLayout store = column();
+        store.setPadding(dp(18), dp(12), dp(18), dp(14));
+        LinearLayout head = row();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout headLeft = column();
+        headLeft.addView(cap("Internal storage"));
+        LinearLayout pct = row();
+        pct.setGravity(Gravity.BOTTOM);
         storageText = label("…", 24, TEXT, true);
-        storeLeft.addView(storageText);
-        appsStorageRows = column();
-        appsStorageRows.setPadding(0, dp(6), 0, 0);
-        storeLeft.addView(appsStorageRows);
-        store.addView(storeLeft, new LinearLayout.LayoutParams(0, -2, 1f));
-        appsSortButton = button("Manage", false);
+        storageSub = label("", 14, MUTED, false);
+        storageSub.setPadding(dp(10), 0, 0, dp(3));
+        pct.addView(storageText);
+        pct.addView(storageSub);
+        headLeft.addView(pct);
+        head.addView(headLeft, new LinearLayout.LayoutParams(0, -2, 1f));
+        appsSortButton = button("Biggest first", true);
         appsSortButton.setOnClickListener(v -> setAppsSort(AppList.Sort.SIZE));
-        store.addView(appsSortButton);
+        head.addView(appsSortButton);
+        store.addView(head);
+        appsStorageRows = column();
+        appsStorageRows.setPadding(0, dp(12), 0, 0);
+        store.addView(appsStorageRows);
         wt.addView(store);
         wt.addView(divider());
 
@@ -4655,19 +4662,22 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Storage card: one row per part (name, bar as a share of the whole disk, size), then Free. */
+    /** Storage card: gauge bar (every part, free last), GB ticks under it, legend in two columns. */
     private void paintStorage() {
         if (storageText == null) return;
         long[] s = appsStorage;
         appsStorageRows.removeAllViews();
         if (s == null || s[0] <= 0) {
             storageText.setText("…");
+            storageSub.setText("");
             appsStorageRows.addView(label("Reading storage…", 13, MUTED, false));
             return;
         }
         long total = s[0], free = s[1];
+        long used = total - Math.max(0, Math.min(free, total));
         storageText.setText(AppAdmin.usedPercent(total, free) + "% used");
-        // Before du arrives nothing is measured: the whole used space is one row called "Used".
+        storageSub.setText("· " + AppList.size(used) + " of " + AppList.size(total));
+        // Before du arrives nothing is measured: the whole used space is one part called "Used".
         List<AppAdmin.Seg> parts = new ArrayList<>();
         if (appsDu != null) {
             for (java.util.Map.Entry<String, Long> en : AppList.storageParts(appsDu).entrySet()) {
@@ -4675,37 +4685,90 @@ public class MainActivity extends Activity {
             }
         }
         String rest = appsDu == null ? "Used" : "Not identified";
-        for (AppAdmin.Seg g : AppAdmin.storageSegments(total, free, parts, rest)) {
-            appsStorageRows.addView(storageRow(g.name, g.bytes, total, g.name.equals("Free")));
+        List<AppAdmin.Seg> segs = AppAdmin.storageSegments(total, free, parts, rest);
+
+        LinearLayout bar = row();
+        for (AppAdmin.Seg g : segs) {
+            if (g.bytes <= 0) continue;
+            View piece = new View(this);
+            piece.setBackgroundColor(storageColor(g.name));
+            bar.addView(piece, new LinearLayout.LayoutParams(0, -1, (float) g.bytes));
         }
+        appsStorageRows.addView(bar, new LinearLayout.LayoutParams(-1, dp(16)));
+
+        // ticks every 5 GB, each tick label sits on its own stretch of the bar
+        double gb = total / (double) GB_BYTES;
+        LinearLayout ticks = row();
+        ticks.setPadding(0, dp(4), 0, 0);
+        List<Double> points = new ArrayList<>();
+        for (int p = 0; p <= gb - 3; p += 5) points.add((double) p);
+        for (int i = 0; i < points.size(); i++) {
+            double start = points.get(i);
+            double end = i + 1 < points.size() ? points.get(i + 1) : gb;
+            TextView t = label(i == 0 ? "0" : (int) start + " GB", 11, MUTED, false);
+            ticks.addView(t, new LinearLayout.LayoutParams(0, -2, (float) (end - start)));
+        }
+        appsStorageRows.addView(ticks, new LinearLayout.LayoutParams(-1, -2));
+
+        // legend: first half in the left column, the rest on the right
+        LinearLayout legend = row();
+        legend.setPadding(0, dp(12), 0, 0);
+        LinearLayout left = column();
+        LinearLayout right = column();
+        right.setPadding(dp(24), 0, 0, 0);
+        int half = (segs.size() + 1) / 2;
+        for (int i = 0; i < segs.size(); i++) {
+            AppAdmin.Seg g = segs.get(i);
+            (i < half ? left : right).addView(legendRow(g.name, g.bytes, g.name.equals("Free")));
+        }
+        legend.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));
+        legend.addView(right, new LinearLayout.LayoutParams(0, -2, 1f));
+        appsStorageRows.addView(legend, new LinearLayout.LayoutParams(-1, -2));
         if (appsDu == null) appsStorageRows.addView(label("sizes still measuring", 11, MUTED, false));
     }
 
-    private LinearLayout storageRow(String name, long bytes, long total, boolean isFree) {
+    private LinearLayout legendRow(String name, long bytes, boolean isFree) {
         LinearLayout line = row();
         line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(0, dp(3), 0, dp(3));
-        TextView label = label(name, 13, isFree ? MUTED : TEXT, false);
-        line.addView(label, new LinearLayout.LayoutParams(dp(150), -2));
-        FrameLayout track = new FrameLayout(this);
-        track.setBackground(rounded(INSET, LINE, 4));
-        View fill = new View(this);
-        fill.setBackground(rounded(storageColor(name), storageColor(name), 4));
-        int share = total <= 0 ? 0 : (int) Math.min(1000, bytes * 1000 / total);
-        track.addView(fill, new FrameLayout.LayoutParams(0, -1));
-        LinearLayout.LayoutParams trackParams = new LinearLayout.LayoutParams(0, dp(8), 1f);
-        line.addView(track, trackParams);
-        track.post(() -> {
-            FrameLayout.LayoutParams fp = (FrameLayout.LayoutParams) fill.getLayoutParams();
-            fp.width = track.getWidth() * share / 1000;
-            fill.setLayoutParams(fp);
-        });
+        line.setPadding(0, dp(4), 0, dp(4));
+        View dot = new View(this);
+        dot.setBackgroundColor(storageColor(name));
+        line.addView(dot, new LinearLayout.LayoutParams(dp(10), dp(10)));
+        TextView nm = label(name, 13, isFree ? MUTED : TEXT, false);
+        LinearLayout.LayoutParams nmParams = new LinearLayout.LayoutParams(-2, -2);
+        nmParams.leftMargin = dp(8);
+        line.addView(nm, nmParams);
+        TextView hint = label(storageHint(name), 11, MUTED, false);
+        hint.setSingleLine(true);
+        hint.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        hintParams.leftMargin = dp(10);
+        line.addView(hint, hintParams);
         TextView size = label(AppList.size(bytes), 13, isFree ? MUTED : TEXT, false);
         size.setTypeface(Typeface.MONOSPACE);
         size.setGravity(Gravity.END);
-        line.addView(size, new LinearLayout.LayoutParams(dp(74), -2));
+        LinearLayout.LayoutParams sizeParams = new LinearLayout.LayoutParams(dp(78), -2);
+        sizeParams.leftMargin = dp(10);
+        line.addView(size, sizeParams);
         return line;
     }
+
+    private static String storageHint(String name) {
+        switch (name) {
+            case AppList.PART_APPS: return "Installed apps";
+            case AppList.PART_APP_DATA: return "Per-app files and settings";
+            case AppList.PART_MEDIA: return "Photos, downloads, USB share";
+            case AppList.PART_LOGS: return "Car system logs";
+            case AppList.PART_TEMP: return "Scripts and leftovers in /data/local";
+            case AppList.PART_OTHER_USERS: return "User 10 (guest)";
+            case AppList.PART_SYSTEM: return "Vendor, system settings, misc";
+            case "Not identified": return "The car does not tell us what this is";
+            case "Used": return "still measuring";
+            default: return "";
+        }
+    }
+
+    private static final long GB_BYTES = 1024L * 1024 * 1024;
 
     private int storageColor(String name) {
         switch (name) {
