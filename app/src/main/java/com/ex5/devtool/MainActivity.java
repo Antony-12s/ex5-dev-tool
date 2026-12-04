@@ -5987,20 +5987,16 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    /** Key above value above sub-text. The value wraps instead of cutting: a version or date must read in full. */
     private View detailTile(String key, String value, String sub) {
         LinearLayout t = column();
-        LinearLayout line = row();
-        line.setGravity(Gravity.BOTTOM);
         TextView k = label(key, 11, MUTED, false);
         k.setSingleLine(true);
-        line.addView(k, new LinearLayout.LayoutParams(-2, -2));
+        t.addView(k);
         TextView v = label(value, 13, TEXT, true);
         v.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        v.setSingleLine(true);
-        v.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        v.setPadding(dp(6), 0, 0, 0);
-        line.addView(v, new LinearLayout.LayoutParams(0, -2, 1f));
-        t.addView(line);
+        v.setMaxLines(2);
+        t.addView(v);
         TextView s = label(sub, 11, MUTED, false);
         s.setSingleLine(true);
         s.setEllipsize(android.text.TextUtils.TruncateAt.END);
