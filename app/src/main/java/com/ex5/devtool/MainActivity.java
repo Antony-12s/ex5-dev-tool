@@ -2304,15 +2304,16 @@ public class MainActivity extends Activity {
                 info == null ? dash : VhalNames.accessShort(info.access), info == null ? dash : VhalNames.modeShort(info.changeMode)};
     }
 
-    /** First line: the property name, or a muted "Vendor property" / "Unknown signal" when the car gives none. */
+    /** First line: the property name, or the hex id when the car gives none (hundreds of same titles cannot be scanned). */
     private String signalTitle(SignalStore.Row row) {
-        return !row.name.isEmpty() ? row.name : apvpMode ? "Unknown signal" : "Vendor property";
+        if (!row.name.isEmpty()) return row.name;
+        return adaptMode || apvpMode ? VhalNames.shortHex(row.prop) : VhalNames.hex(row.prop);
     }
 
     /** Muted second line: a plain label from the name (VHAL, ADAPT) or the module (APVP); the hex id where no label exists. */
     private String signalSub(SignalStore.Row row, String[] facts) {
         String s;
-        if (row.name.isEmpty()) s = "";
+        if (row.name.isEmpty()) s = apvpMode ? "Unknown signal" : "Vendor property";
         else if (apvpMode) {
             ApvpConfig cfg = apvpConfig;
             ApvpConfig.Signal sig = cfg != null ? cfg.byId(row.prop) : null;
