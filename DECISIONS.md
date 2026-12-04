@@ -167,3 +167,16 @@
 - Files: an APK whose signer differs from the installed app now offers "Clean uninstall, then install" as one chain: hold, PIN, gear P; the install starts only after the list no longer shows the package.
 - Parser: dumpsys permissions are read per user section (the car nests runtime permissions under each user). Verified on the car dump of com.catfish.battery.
 - Not verified yet: the send paths for uninstall, clean uninstall and grant/revoke (gear-gated, and the emulator has no gear signal); the Files chain on a real different-key APK.
+
+## Redesign v4: less dense pages (2026-12-04)
+
+- Owner: pages too dense, not user friendly. Redesign every page per design/ui/v4/BRIEF.md; UI text in English.
+- Decisions taken on the owner's behalf ("follow your recommendation"):
+  1. Tasks: select a row first, then Stop (2 taps). System apps keep the warning and PIN.
+  2. Apps: one row per app; the User 0 / User 11 switch lives in the detail view.
+  3. Signals: tapping a row opens its detail; pinning moves to a star button.
+  4. Risky confirm buttons (reboot, clear data, uninstall) are red; other confirms stay blue.
+  5. System: product and Android info show only on About.
+  6. ADB "Recent activity" shows the existing history lines, limited to 5. No storage change.
+- Safety rules unchanged: gear P, PIN, 3 s hold. Only their wording and placement change.
+- Sample IPs in mocks use 192.0.2.x (repo leak rule).
