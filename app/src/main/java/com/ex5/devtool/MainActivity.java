@@ -5296,7 +5296,7 @@ public class MainActivity extends Activity {
         TextView headTitle = label(title + "  ·  user " + e.user, 16, TEXT, true);
         headTitle.setSingleLine(true);
         headTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        headTitle.setMaxWidth(dp(280));
+        headTitle.setMaxWidth(dp(420));   // long enough for "· user 11"; the package line gives way first
         headTitle.setPadding(dp(10), 0, 0, 0);
         head.addView(headTitle, new LinearLayout.LayoutParams(-2, -2));
         TextView sub = label(e.pkg + "  ·  signer " + (appsSigner.isEmpty() ? "…" : appsSigner), 12, MUTED, false);
@@ -5461,8 +5461,7 @@ public class MainActivity extends Activity {
                 : "Clear data, Disable, Uninstall: gear P + PIN. Clean uninstall: gear P, hold 3 s, PIN. Force stop: no PIN. Now: " + drive.describe() + ".");
         hint.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 12 * density);
         hint.setLineSpacing(0, 1f);
-        hint.setSingleLine(true);
-        hint.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        hint.setMaxLines(3);   // wraps rather than cutting the rules at the edge
         hint.setPadding(0, dp(4), 0, dp(2));
         appsActionsBox.addView(hint);
     }
@@ -5804,8 +5803,7 @@ public class MainActivity extends Activity {
             LinearLayout line = row();
             line.setGravity(Gravity.CENTER_VERTICAL);
             line.setPadding(0, dp(4), 0, dp(4));
-            AppList.Entry known = null;
-            for (AppList.Entry x : appsAll) if (x.pkg.equals(pkg)) { known = x; break; }
+            AppList.Entry known = AppList.onDriveEntry(appsAll, pkg);
             TextView name = label(appTitle(pkg) + " · " + pkg, 12, TEXT, false);
             name.setTypeface(Typeface.MONOSPACE);
             name.setSingleLine(true);

@@ -43,6 +43,12 @@ public final class AppListTest {
         check("a deeper /mnt/expand path is not an app dir", rows.stream().noneMatch(e -> e.pkg.equals("com.android.nfc") && e.bytes == 9L * 1024));
         check("drive data is not an internal storage part", AppList.storageParts(moved).values().stream().allMatch(v -> v == 0L));
         AppList.applySizes(rows, sizes);
+        List<AppList.Entry> both = new java.util.ArrayList<>();
+        AppList.Entry vInternal = new AppList.Entry("com.vivaldi.browser", 0); vInternal.bytes = 24L * 1024;
+        AppList.Entry vDrive = new AppList.Entry("com.vivaldi.browser", 11); vDrive.bytes = 165L * 1024 * 1024;
+        both.add(vInternal); both.add(vDrive);
+        check("drive copy is the user 11 row, not user 0", AppList.onDriveEntry(both, "com.vivaldi.browser") == vDrive);
+        check("no row when the app is not listed", AppList.onDriveEntry(both, "com.none") == null);
         long[] media = AppList.mediaBytes(sizes);
         check("media split: Android folder vs the rest", media[0] == 1024L * 1024 && media[1] == (5120L + 300) * 1024);
 

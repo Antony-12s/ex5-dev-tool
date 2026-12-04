@@ -113,6 +113,17 @@ public final class AppList {
         }
     }
 
+    /** The copy of pkg that lives on the USB drive: the user 11 row when there is one (apps on the drive run as user 11), else any row. */
+    public static Entry onDriveEntry(List<Entry> all, String pkg) {
+        Entry any = null;
+        for (Entry e : all) {
+            if (!e.pkg.equals(pkg)) continue;
+            if (e.user == 11) return e;
+            if (any == null) any = e;
+        }
+        return any;
+    }
+
     /** du size of /mnt/expand/<volume><suffix>, or null when no adopted drive holds it. */
     static Long onDrive(Map<String, Long> du, String suffix) {
         for (Map.Entry<String, Long> en : du.entrySet()) {
