@@ -495,7 +495,7 @@ public class MainActivity extends Activity {
         line.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout text = column();
         text.addView(label("Auto-off after (min)", 15, TEXT, false));
-        text.addView(label("Counted from when this app turned ADB on", 12, MUTED, false));
+        text.addView(label("Counted from ADB on", 12, MUTED, false));
         line.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
         LinearLayout seg = row();
         seg.setBackground(rounded(INSET, LINE, 12));
