@@ -37,6 +37,27 @@ public final class GmwClient {
         return send(HOST, PORT, command, 8000);
     }
 
+    /**
+     * For commands that are safe to run twice (reports, stats, listings). The car's GMW sometimes runs a command but
+     * never sends the ACK (about 1 in 6 sends, measured); an immediate retry then answers in under a second. A
+     * command that changes things must use send() instead: a timeout there may mean it already ran.
+     */
+    public static boolean sendRead(String host, int port, String command, int timeoutMs, int tries) throws IOException {
+        IOException last = null;
+        for (int i = 0; i < tries; i++) {
+            try {
+                return send(host, port, command, timeoutMs);
+            } catch (java.net.SocketTimeoutException e) {
+                last = e;
+            }
+        }
+        throw last;
+    }
+
+    public static boolean sendRead(String command) throws IOException {
+        return sendRead(HOST, PORT, command, 4000, 3);
+    }
+
     /** One plain TCP connect, no protocol: is something listening? */
     public static boolean isListening(String host, int port, int timeoutMs) {
         try (Socket socket = new Socket()) {

@@ -512,7 +512,7 @@ public class MainActivity extends Activity {
                 updateCountdown();
             });
             timerSegs[i] = t;
-            seg.addView(t, new LinearLayout.LayoutParams(dp(62), dp(42)));
+            seg.addView(t, new LinearLayout.LayoutParams(dp(62), dp(36)));
         }
         line.addView(seg);
         styleSegs();
@@ -1240,7 +1240,7 @@ public class MainActivity extends Activity {
                 sendBroadcast(new Intent(AdbSession.ACTION).setClass(this, AutoOffReceiver.class));
             }
         } else {
-            String idleText = AdbSession.minutes(this) > 0 ? "—" : "No auto-off";
+            String idleText = AdbSession.minutes(this) > 0 ? "—" : "Never";   // the 44 sp label wrapped "No auto-off" to a clipped "No"
             if (!idleText.equals(statCountdown.getText().toString())) statCountdown.setText(idleText);
             statCountdown.setTextColor(MUTED);
             countdownBar.setFraction(0f);
@@ -1275,7 +1275,7 @@ public class MainActivity extends Activity {
     private LinearLayout switchRow(String title, TextView hint, SwitchView sw) {
         LinearLayout line = row();
         line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(0, dp(10), 0, 0);
+        line.setPadding(0, dp(3), 0, 0);   // rows share the card height; 10 dp pushed the hint line out of its row
         LinearLayout text = column();
         text.addView(label(title, 15, TEXT, false));
         text.addView(hint);
@@ -1513,7 +1513,7 @@ public class MainActivity extends Activity {
     private boolean removalVerified(String pkg, int user, boolean anyUser) {
         String tag = newReportTag();
         try {
-            GmwClient.send(AppList.listCommand(rootFilesDir(), tag));
+            GmwClient.sendRead(AppList.listCommand(rootFilesDir(), tag));
         } catch (Exception ex) {
             return false;
         }
@@ -4849,8 +4849,8 @@ public class MainActivity extends Activity {
             boolean sentList = false, sentDu = false;
             String error = null;
             try {
-                sentList = GmwClient.send(AppList.listCommand(dir, tag));
-                sentDu = GmwClient.send(AppList.duCommand(dir, tag));
+                sentList = GmwClient.sendRead(AppList.listCommand(dir, tag));
+                sentDu = GmwClient.sendRead(AppList.duCommand(dir, tag));
             } catch (Exception e) {
                 error = e.getClass().getSimpleName();
             }
@@ -5583,7 +5583,7 @@ public class MainActivity extends Activity {
         String tag = newReportTag();
         String cmd = UsbStorage.statusCommand(dir, tag);
         try {
-            if (cmd == null || !GmwClient.send(cmd)) return null;
+            if (cmd == null || !GmwClient.sendRead(cmd)) return null;
         } catch (Exception e) {
             return null;
         }
@@ -6120,7 +6120,7 @@ public class MainActivity extends Activity {
             if (sent && toggle) {
                 String tag = newReportTag();
                 boolean want = a == AppAdmin.Action.DISABLE;
-                try { GmwClient.send(AppList.listCommand(rootFilesDir(), tag)); } catch (Exception ignored) { }
+                try { GmwClient.sendRead(AppList.listCommand(rootFilesDir(), tag)); } catch (Exception ignored) { }
                 boolean seen = false;
                 for (int i = 0; i < APPS_LIST_WAIT_MS / 200 && !seen; i++) {
                     String text = readReport(AppList.listReport(tag));
@@ -6313,7 +6313,7 @@ public class MainActivity extends Activity {
     private LinearLayout pinRow() {
         LinearLayout line = row();
         line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(0, dp(10), 0, 0);
+        line.setPadding(0, dp(3), 0, 0);
         LinearLayout text = column();
         text.addView(label("PIN before turning ADB on", 15, TEXT, false));
         pinHint = label("", 12, MUTED, false);

@@ -53,6 +53,26 @@ public final class GmwClientTest {
         check("short ack throws", threw);
         shortReply.server.close();
 
+        // sendRead retries only a missing ACK: first connection accepts and stays silent, second answers
+        java.net.ServerSocket flaky = new java.net.ServerSocket(0);
+        Thread flakyThread = new Thread(() -> {
+            try {
+                java.net.Socket silent = flaky.accept();
+                java.net.Socket answered = flaky.accept();
+                answered.getInputStream().read(new byte[64]);
+                answered.getOutputStream().write("ACK1".getBytes("US-ASCII")); answered.getOutputStream().flush();
+                silent.close(); answered.close();
+            } catch (IOException ignored) { }
+        });
+        flakyThread.start();
+        check("sendRead retries after a missing ACK", GmwClient.sendRead("127.0.0.1", flaky.getLocalPort(), "id", 500, 3));
+        flaky.close();
+        java.net.ServerSocket mute = new java.net.ServerSocket(0);
+        threw = false;
+        try { GmwClient.sendRead("127.0.0.1", mute.getLocalPort(), "id", 300, 2); } catch (java.net.SocketTimeoutException e) { threw = true; }
+        check("sendRead gives up after its tries", threw);
+        mute.close();
+
         threw = false;
         try { GmwClient.send("127.0.0.1", 1, new String(new char[1001]).replace('\0', 'x'), 500); }
         catch (IOException e) { threw = e.getMessage().contains("1..1000"); }
