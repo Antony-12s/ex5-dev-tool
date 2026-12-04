@@ -9,3 +9,6 @@ design/**/console-*.png
 
 # tailcat native binaries (~65 MB, built from tailscale/tailcat v0.8.0; not committed)
 app/src/main/jniLibs/
+
+# written by build.sh (commit + build time for the About page)
+app/assets/build_info.txt
