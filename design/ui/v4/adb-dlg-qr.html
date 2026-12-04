@@ -1,0 +1,118 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>v4 ADB · QR</title>
+<link rel="stylesheet" href="base.css">
+<style>
+.adb-grid{flex:1;min-height:0;display:grid;grid-template-columns:1fr 404px;gap:16px}
+.adb-main{display:flex;flex-direction:column;gap:28px}
+.adb-side{display:flex;flex-direction:column;gap:16px;min-height:0}
+.adb-top{display:flex;align-items:center;gap:20px}
+.adb-state{display:flex;align-items:center;gap:14px;font-size:44px;font-weight:600;line-height:1.1}
+.adb-state i{width:16px;height:16px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 6px #8fbf8a26}
+.adb-state.off i{background:none;border:2px solid var(--ink3);box-shadow:none}
+.adb-state.off{color:var(--text)}
+.adb-note{font-size:13px;margin-top:6px}
+.adb-power{display:flex;background:var(--inset);border:1px solid var(--line);border-radius:16px;padding:5px;flex:none}
+.adb-power span{width:108px;height:64px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:600;color:var(--ink3)}
+.adb-power span.on{background:var(--accent);color:var(--on-accent)}
+.adb-power span.cur{background:var(--raised);color:var(--text);box-shadow:inset 0 0 0 1px var(--line2)}
+.adb-timer{display:flex;flex-direction:column;gap:12px}
+.adb-lbl{font-size:13px;color:var(--muted)}
+.adb-count{font-size:34px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.15}
+.adb-count.idle{color:var(--ink3);font-size:22px;padding:6px 0}
+.adb-seg span{height:40px;padding:0 16px}
+.adb-connect{display:flex;gap:24px;align-items:center;flex:1;min-height:0}
+.adb-connect.dim{opacity:.45}
+.adb-qr{width:168px;flex:none;text-align:center}
+.adb-qr b{display:block;width:168px;height:168px;background:#fff;border-radius:10px;padding:10px}
+.adb-qr b svg{width:100%;height:100%;display:block}
+.adb-qr em{font-style:normal;font-size:12px;color:var(--ink3);display:block;margin-top:6px}
+.adb-addr{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;margin:2px 0 2px}
+.adb-cmd{color:var(--ink3);margin-bottom:14px}
+.adb-warn{display:flex;gap:12px;align-items:center;color:var(--warn);font-size:14px;background:#d2992214;border-radius:12px;padding:12px 16px}
+.adb-warn.calm{color:var(--muted);background:var(--inset)}
+.adb-set .li{min-height:60px;gap:12px}
+.adb-title{display:flex;align-items:center;margin-bottom:4px}
+.adb-title h2{flex:1;margin:0}
+.adb-set .li .t{white-space:nowrap}
+.adb-set .need{margin:0}
+.adb-set .s.warn{color:var(--warn)}
+.adb-set .btn{height:48px;padding:0 16px}
+.adb-act{flex:1;min-height:0;display:flex;flex-direction:column}
+.adb-acthead{margin:-6px 0 8px}
+.adb-acthead h2{margin:0}
+.adb-acthead .btn{height:48px;padding:0 16px}
+.adb-log{display:flex;flex-direction:column;flex-wrap:wrap;align-content:flex-start;column-gap:40px;flex:1;min-height:0;overflow:hidden}
+.adb-log div{display:flex;gap:14px;align-items:center;height:36px;width:100%;font-size:14px}
+.adb-log b{font-weight:400;color:var(--ink3);width:40px;flex:none;font-variant-numeric:tabular-nums}
+.adb-log span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.adb-pins{display:flex;gap:18px;font-size:13px;color:var(--muted);padding-top:10px}
+.adb-pins span{display:flex;align-items:center;gap:7px}
+.adb-pins i{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.adb-pins i.off{background:none;border:1.5px solid var(--ink3)}
+/* dialogs */
+.adb-dlg-body{color:var(--muted);font-size:15px;line-height:1.5}
+.adb-dlg-body p+p{margin-top:10px}
+.adb-points{display:flex;flex-direction:column;gap:12px;margin-top:6px}
+.adb-points div{display:flex;gap:12px;align-items:flex-start;color:var(--muted)}
+.adb-points i{font-style:normal;width:22px;flex:none;text-align:center}
+.adb-rule{margin-top:16px;font-size:13px;color:var(--ink3);display:flex;align-items:center;gap:8px}
+.adb-fold{margin-top:14px}
+.adb-fold .mono{color:var(--ink3);margin:6px 0 0 18px}
+.adb-pin{width:460px}
+.adb-pin h3{text-align:center}
+.adb-pin .adb-sub{text-align:center;color:var(--muted);font-size:13px}
+.adb-dots{height:68px;margin:16px 0 4px;background:var(--inset);border:1px solid var(--line);border-radius:12px;display:flex;align-items:center;justify-content:center;gap:18px}
+.adb-dots i{width:16px;height:16px;border-radius:50%;background:var(--text)}
+.adb-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.adb-keys span{height:64px;border-radius:14px;background:var(--raised);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:600}
+.adb-keys span.fn{color:var(--muted);font-size:20px;font-weight:400}
+.adb-pin .acts .btn{flex:1;height:56px}
+.adb-qrdlg{width:520px;text-align:center}
+.adb-qrdlg b{display:block;width:340px;height:340px;margin:16px auto 14px;background:#fff;border-radius:12px;padding:18px}
+.adb-qrdlg b svg{width:100%;height:100%;display:block}
+.adb-qrdlg .mono{font-size:15px;color:var(--text)}
+.adb-qrdlg .acts{justify-content:center}
+.adb-logdlg{width:900px}
+.adb-logbox{height:min(500px,calc(100vh - 210px));margin-top:12px;background:var(--inset);border:1px solid var(--line);border-radius:12px;padding:12px 16px;overflow:hidden;display:flex;flex-direction:column;gap:4px}
+.adb-logbox div{font-family:Consolas,"Cascadia Mono",monospace;font-size:14px;line-height:1.75;color:var(--muted);white-space:nowrap}
+.adb-logbox b{font-weight:400;color:var(--ink3)}
+</style></head><body>
+<div class="screen" style="position:relative">
+<main class="main">
+<div class="ph"><h1>ADB</h1><span class="status">Wireless ADB is on · turns off in 14 min</span><span class="sp"></span></div>
+  <div class="adb-grid">
+    <section class="card adb-main">
+      <div class="adb-top">
+        <div class="grow"><h2>Wireless ADB</h2><div class="adb-state"><i></i>On</div><div class="adb-note ok">&#10003; Turned on at 22:06 and checked</div></div>
+        <div class="adb-power"><span>Off</span><span class="on">On</span></div>
+      </div>
+      <div class="adb-timer"><div class="row"><div class="grow"><div class="adb-lbl">Turns off in</div><div class="adb-count">14:32</div></div><div class="seg adb-seg"><span>15 min</span><span class="on">30 min</span><span>60 min</span><span>Never</span></div></div><div class="bar"><i style="width:48%;background:var(--ok)"></i></div></div>
+      <div class="adb-connect">
+        <div class="adb-qr"><b><svg viewBox="0 0 29 29" class="segno"><path class="qrline" stroke="#000" d="M0 0.5h7m1 0h1m1 0h2m1 0h3m1 0h1m2 0h1m1 0h7m-29 1h1m5 0h1m1 0h2m1 0h6m3 0h1m1 0h1m5 0h1m-29 1h1m1 0h3m1 0h1m2 0h1m1 0h1m1 0h1m1 0h2m1 0h1m1 0h1m1 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m3 0h2m3 0h1m1 0h2m3 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m3 0h5m1 0h1m1 0h3m1 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m4 0h1m2 0h1m1 0h2m2 0h1m1 0h1m5 0h1m-29 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-20 1h1m2 0h1m1 0h2m2 0h2m-19 1h1m4 0h3m2 0h1m1 0h1m1 0h1m1 0h2m1 0h2m5 0h2m-29 1h3m1 0h2m1 0h2m1 0h5m1 0h1m2 0h3m2 0h3m-27 1h2m2 0h5m9 0h1m1 0h1m1 0h1m3 0h1m-25 1h1m1 0h2m1 0h1m1 0h1m2 0h2m4 0h1m1 0h4m3 0h1m-28 1h3m1 0h1m1 0h1m1 0h1m1 0h1m1 0h2m1 0h2m1 0h3m1 0h2m3 0h2m-29 1h1m1 0h4m1 0h2m2 0h1m1 0h2m1 0h1m2 0h2m1 0h4m1 0h2m-29 1h3m1 0h1m1 0h5m1 0h3m1 0h2m2 0h2m1 0h1m3 0h1m-26 1h3m2 0h1m1 0h1m2 0h2m1 0h2m1 0h1m5 0h5m-27 1h1m1 0h1m1 0h2m2 0h2m3 0h2m1 0h1m1 0h2m4 0h2m-28 1h2m1 0h3m1 0h4m2 0h1m4 0h2m1 0h2m1 0h1m1 0h1m1 0h1m-29 1h3m3 0h1m2 0h1m2 0h4m1 0h4m3 0h3m1 0h1m-29 1h1m9 0h1m1 0h1m6 0h1m2 0h1m1 0h1m2 0h1m-28 1h1m2 0h2m1 0h2m5 0h1m1 0h1m1 0h8m1 0h1m1 0h1m-21 1h9m3 0h1m3 0h1m1 0h2m-28 1h7m1 0h1m1 0h1m1 0h4m2 0h3m1 0h1m1 0h1m1 0h2m-28 1h1m5 0h1m2 0h1m3 0h3m2 0h3m3 0h1m3 0h1m-29 1h1m1 0h3m1 0h1m2 0h1m4 0h12m-26 1h1m1 0h3m1 0h1m2 0h2m1 0h1m3 0h3m1 0h2m3 0h3m-28 1h1m1 0h3m1 0h1m3 0h2m2 0h1m3 0h7m1 0h2m-28 1h1m5 0h1m1 0h1m1 0h1m2 0h1m1 0h1m3 0h1m2 0h1m1 0h1m1 0h1m1 0h1m-29 1h7m3 0h2m1 0h2m1 0h3m2 0h1m2 0h3"/></svg></b><em>Tap to enlarge</em></div>
+        <div class="grow">
+          <div class="adb-lbl">Connect from a PC</div>
+          <div class="adb-addr">192.0.2.20:5566</div>
+          <div class="mono adb-cmd">adb connect 192.0.2.20:5566</div>
+          <div class="row"><span class="btn">Copy command</span><span class="btn ghost">&#8635; Refresh</span></div>
+        </div>
+      </div>
+      <div class="adb-warn"><span>&#9888;</span><span>Anyone on the same Wi-Fi can control the head unit while ADB is on. Turn it off when done.</span></div>
+    </section>
+    <div class="adb-side">
+      <section class="card adb-set"><div class="adb-title"><h2>Settings</h2><span class="details">Details</span></div><div class="list"><div class="li"><div class="grow"><div class="t">Stay on after reboot</div><div class="s">On · ADB starts with the car</div></div><span class="need">On: PIN</span><span class="sw on"></span></div><div class="li"><div class="grow"><div class="t">Re-enable if it drops</div><div class="s">Off · a dropped ADB stays off</div></div><span class="need">On: PIN</span><span class="sw"></span></div><div class="li"><div class="grow"><div class="t">Check apps installed by ADB</div><div class="s">On · recommended</div></div><span class="need">Off: PIN</span><span class="sw on"></span></div><div class="li"><div class="grow"><div class="t">PIN to turn ADB on</div><div class="s">On · 5 wrong tries lock 30 s</div></div><span class="btn">Change</span><span class="sw on"></span></div></div></section>
+      <section class="card adb-act">
+        <div class="row adb-acthead"><h2 class="grow">Recent activity</h2><span class="btn">All</span><span class="btn ghost">Clear</span></div>
+        <div class="adb-log"><div><b>22:21</b><span class="">Custom Profiles is using ADB (2 links)</span></div><div><b>22:20</b><span class="">Car data connected</span></div><div><b>22:06</b><span class="ok">&#10003; ADB turned on · checked in 1.2 s</span></div><div><b>22:04</b><span class="">PIN turned on</span></div><div><b>21:58</b><span class="">Stay on after reboot turned on</span></div></div>
+        <div class="adb-pins"><span><i></i>Root helper ready</span><span><i></i>Car data live</span><span><i class="off"></i>Remote off</span></div>
+      </section>
+    </div>
+  </div>
+</main>
+<nav class="rail"><div class="brand">EX5 Dev Tool</div><div class="grp">Connect</div><a class="on">ADB<span class="dot"></span></a><a class="">Remote</a><div class="grp">Look</div><a class="">System</a><a class="">Tasks</a><a class="">Signals</a><a class="">Log</a><div class="grp">Manage</div><a class="">Apps</a><a class="">Files</a><a class="">Risky actions</a><div style="height:10px"></div><a class="">About</a><div class="foot">Offline · sends no data out</div></nav>
+<div class="scrim"><div class="dlg adb-qrdlg">
+  <h3>Scan to copy the command</h3>
+  <div class="muted" style="font-size:13px">Scan with a phone, then paste the text on your PC</div>
+  <b><svg viewBox="0 0 29 29" class="segno"><path class="qrline" stroke="#000" d="M0 0.5h7m1 0h1m1 0h2m1 0h3m1 0h1m2 0h1m1 0h7m-29 1h1m5 0h1m1 0h2m1 0h6m3 0h1m1 0h1m5 0h1m-29 1h1m1 0h3m1 0h1m2 0h1m1 0h1m1 0h1m1 0h2m1 0h1m1 0h1m1 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m3 0h2m3 0h1m1 0h2m3 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m3 0h5m1 0h1m1 0h3m1 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m4 0h1m2 0h1m1 0h2m2 0h1m1 0h1m5 0h1m-29 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-20 1h1m2 0h1m1 0h2m2 0h2m-19 1h1m4 0h3m2 0h1m1 0h1m1 0h1m1 0h2m1 0h2m5 0h2m-29 1h3m1 0h2m1 0h2m1 0h5m1 0h1m2 0h3m2 0h3m-27 1h2m2 0h5m9 0h1m1 0h1m1 0h1m3 0h1m-25 1h1m1 0h2m1 0h1m1 0h1m2 0h2m4 0h1m1 0h4m3 0h1m-28 1h3m1 0h1m1 0h1m1 0h1m1 0h1m1 0h2m1 0h2m1 0h3m1 0h2m3 0h2m-29 1h1m1 0h4m1 0h2m2 0h1m1 0h2m1 0h1m2 0h2m1 0h4m1 0h2m-29 1h3m1 0h1m1 0h5m1 0h3m1 0h2m2 0h2m1 0h1m3 0h1m-26 1h3m2 0h1m1 0h1m2 0h2m1 0h2m1 0h1m5 0h5m-27 1h1m1 0h1m1 0h2m2 0h2m3 0h2m1 0h1m1 0h2m4 0h2m-28 1h2m1 0h3m1 0h4m2 0h1m4 0h2m1 0h2m1 0h1m1 0h1m1 0h1m-29 1h3m3 0h1m2 0h1m2 0h4m1 0h4m3 0h3m1 0h1m-29 1h1m9 0h1m1 0h1m6 0h1m2 0h1m1 0h1m2 0h1m-28 1h1m2 0h2m1 0h2m5 0h1m1 0h1m1 0h8m1 0h1m1 0h1m-21 1h9m3 0h1m3 0h1m1 0h2m-28 1h7m1 0h1m1 0h1m1 0h4m2 0h3m1 0h1m1 0h1m1 0h2m-28 1h1m5 0h1m2 0h1m3 0h3m2 0h3m3 0h1m3 0h1m-29 1h1m1 0h3m1 0h1m2 0h1m4 0h12m-26 1h1m1 0h3m1 0h1m2 0h2m1 0h1m3 0h3m1 0h2m3 0h3m-28 1h1m1 0h3m1 0h1m3 0h2m2 0h1m3 0h7m1 0h2m-28 1h1m5 0h1m1 0h1m1 0h1m2 0h1m1 0h1m3 0h1m2 0h1m1 0h1m1 0h1m1 0h1m-29 1h7m3 0h2m1 0h2m1 0h3m2 0h1m2 0h3"/></svg></b>
+  <div class="mono">adb connect 192.0.2.20:5566</div>
+  <div class="acts"><span class="btn pri" style="min-width:160px">Close</span></div>
+</div></div>
+</div></body></html>

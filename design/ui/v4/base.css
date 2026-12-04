@@ -1,0 +1,62 @@
+/* EX5 Dev Tool v4 base: shared by every page mock. Canvas 1280x800 CSS px = car screen 2560x1600 at 2x. */
+:root{--bg:#131312;--panel:#1b1b19;--raised:#24241f;--inset:#0d0d0c;--line:#2c2c28;--line2:#3a3a34;
+--text:#ecebe5;--muted:#aeaba1;--ink3:#77746b;--ok:#8fbf8a;--bad:#e5484d;--warn:#d29922;
+--accent:#5aa2ff;--on-accent:#131312;--usb:#7fe0a0;--r:16px}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:800px;overflow:hidden;background:var(--bg);color:var(--text);font:15px/1.4 "Segoe UI",system-ui,sans-serif}
+.screen{display:grid;grid-template-columns:1fr 212px;height:800px}
+.main{padding:28px 32px;display:flex;flex-direction:column;gap:16px;min-width:0;min-height:0}
+/* page header: title + one plain status sentence */
+.ph{display:flex;align-items:flex-end;gap:16px}
+.ph h1{font-size:26px;font-weight:600;letter-spacing:-.01em}
+.ph .status{color:var(--muted);font-size:15px;padding-bottom:3px}
+.ph .sp{flex:1}
+/* rail */
+.rail{background:var(--panel);border-left:1px solid var(--line);padding:22px 14px 16px;display:flex;flex-direction:column}
+.rail .brand{font-weight:600;font-size:17px;margin:0 10px 14px}
+.rail .grp{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);margin:12px 10px 4px}
+.rail a{display:flex;align-items:center;gap:10px;height:44px;padding:0 12px;border-radius:10px;color:var(--muted);text-decoration:none;font-size:15px}
+.rail a.on{background:var(--raised);color:var(--text);box-shadow:inset 3px 0 0 var(--accent)}
+.rail a .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);margin-left:auto}
+.rail .foot{margin-top:auto;font-size:12px;color:var(--ink3);padding:0 10px}
+/* cards */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:20px 22px;min-width:0}
+.card h2{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:12px}
+.row{display:flex;align-items:center;gap:12px}
+.col{display:flex;flex-direction:column;gap:12px}
+.grow{flex:1;min-width:0}
+.big{font-size:40px;font-weight:600;line-height:1.1}
+.mid{font-size:22px;font-weight:600}
+.muted{color:var(--muted)}.dim{color:var(--ink3)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.acc{color:var(--accent)}
+.mono{font-family:Consolas,"Cascadia Mono",monospace;font-size:13px}
+/* buttons: 48px tall minimum (96 px on the car) */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:48px;padding:0 20px;border-radius:12px;border:1px solid var(--line2);background:var(--raised);color:var(--text);font-size:15px;white-space:nowrap}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.btn.danger{border-color:#e5484d66;color:#ff8a8d}
+.btn.ghost{background:none;border-color:transparent;color:var(--muted)}
+.need{font-size:12px;color:var(--ink3);border:1px solid var(--line2);border-radius:6px;padding:1px 6px;margin-left:4px}
+/* segmented + switch */
+.seg{display:inline-flex;background:var(--inset);border:1px solid var(--line);border-radius:12px;padding:4px}
+.seg span{height:38px;padding:0 14px;display:flex;align-items:center;border-radius:9px;color:var(--muted);white-space:nowrap}
+.seg span.on{background:var(--raised);color:var(--text)}
+.sw{width:52px;height:30px;border-radius:15px;background:var(--line2);position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:4px;left:4px;width:22px;height:22px;border-radius:50%;background:var(--muted)}
+.sw.on{background:var(--accent)}.sw.on::after{left:26px;background:var(--on-accent)}
+/* list rows: 56px tall, one main line + one muted line max */
+.list{display:flex;flex-direction:column}
+.li{display:flex;align-items:center;gap:14px;min-height:56px;padding:8px 4px;border-top:1px solid var(--line)}
+.li:first-child{border-top:0}
+.li .t{font-size:15px}.li .s{font-size:13px;color:var(--muted)}
+.chip{font-size:12px;border-radius:6px;padding:2px 7px;background:var(--raised);color:var(--muted);white-space:nowrap}
+.chip.usb{background:#7fe0a022;color:var(--usb)}
+/* progressive disclosure: technical details stay folded */
+.details{color:var(--muted);font-size:14px;display:flex;align-items:center;gap:6px}
+.details::before{content:"\25B8"}
+/* dialogs */
+.scrim{position:absolute;inset:0;background:#000a;display:flex;align-items:center;justify-content:center}
+.dlg{width:560px;background:var(--panel);border:1px solid var(--line2);border-radius:18px;padding:24px}
+.dlg h3{font-size:20px;margin-bottom:8px}
+.dlg .acts{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+.bar{height:10px;border-radius:5px;background:var(--line2);overflow:hidden;display:flex}
+.bar i{display:block;height:100%}

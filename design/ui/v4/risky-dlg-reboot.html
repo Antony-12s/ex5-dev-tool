@@ -1,0 +1,96 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>v4 Risky actions · reboot</title>
+<link rel="stylesheet" href="base.css">
+<style>
+/* Risky actions page only */
+.risky-state{display:inline-flex;align-items:center;gap:8px}
+.risky-state i{width:10px;height:10px;border-radius:50%;background:var(--ok);flex:none}
+.risky-main{display:flex;flex-direction:column;flex:1;min-height:0}
+.risky-act{display:flex;align-items:center;gap:20px;padding:18px 4px;flex:1}
+.risky-act + .risky-act{border-top:1px solid var(--line)}
+.risky-ico{width:60px;height:60px;border-radius:16px;background:#e5484d1a;display:flex;align-items:center;justify-content:center;flex:none}
+.risky-ico svg{width:30px;height:30px;stroke:#ff8a8d;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.risky-t{font-size:22px;font-weight:600;margin-bottom:4px}
+.risky-s{font-size:15px;color:var(--muted);max-width:600px}
+.risky-btn{height:56px;min-width:250px;font-size:16px}
+.risky-foot{display:flex;align-items:center;gap:24px;padding-top:14px;border-top:1px solid var(--line)}
+.risky-foot .risky-else{font-size:13px;color:var(--ink3)}
+.risky-foot .risky-else b{font-weight:400;color:var(--muted)}
+.risky-hist{flex:none}
+.risky-hist .li{min-height:46px;padding:6px 4px}
+.risky-time{width:120px;flex:none;font-size:13px;color:var(--ink3)}
+.risky-res{font-size:13px;display:inline-flex;align-items:center;gap:8px}
+.risky-res i{width:8px;height:8px;border-radius:50%;background:currentColor}
+/* dialogs (risky-dlg-*) */
+.risky-steps{display:flex;align-items:center;gap:8px;margin-bottom:18px;font-size:13px;color:var(--ink3)}
+.risky-steps span{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:14px;border:1px solid var(--line2);white-space:nowrap}
+.risky-steps span.done{color:var(--ok);border-color:#8fbf8a55}
+.risky-steps span.cur{color:var(--text);border-color:var(--accent);background:#5aa2ff1a}
+.risky-steps em{flex:1;height:1px;background:var(--line2);min-width:8px}
+.risky-what{list-style:none;display:flex;flex-direction:column;gap:10px;margin:14px 0 0}
+.risky-what li{display:flex;gap:12px;align-items:flex-start;font-size:15px}
+.risky-what li::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ink3);margin-top:7px;flex:none}
+.risky-rule{margin-top:18px;padding:14px 16px;border-radius:12px;background:var(--inset);font-size:13px;color:var(--muted)}
+.risky-rule b{color:var(--text);font-weight:600}
+.risky-go{background:#e5484d22;border-color:#e5484d;color:#ff8a8d;font-weight:600}
+.risky-go .need{color:#ff8a8d;border-color:#e5484d66}
+.risky-pin{width:480px}
+.risky-dots{height:64px;margin-top:16px;border-radius:12px;background:var(--inset);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:18px}
+.risky-dots i{width:16px;height:16px;border-radius:50%;background:var(--text)}
+.risky-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
+.risky-pad span{height:64px;border-radius:14px;background:var(--raised);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:600}
+.risky-pad span.fn{color:var(--muted);font-size:22px}
+.risky-pin .acts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.risky-pin .acts .btn{height:56px}
+</style></head><body>
+<div class="screen" style="position:relative">
+<main class="main">
+  <div class="ph"><h1>Risky actions</h1><span class="status risky-state"><i></i>Parked in P, both actions are unlocked · no Remote PC connected</span><span class="sp"></span></div>
+
+  <div class="card risky-main">
+    <div class="risky-act">
+      <div class="risky-ico"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg></div>
+      <div class="grow">
+        <div class="risky-t">Restart adbd</div>
+        <div class="risky-s">Every adb link drops for a few seconds, then wireless ADB comes back by itself.</div>
+      </div>
+      <span class="btn danger risky-btn">Restart<span class="need">P · PIN</span></span>
+    </div>
+    <div class="risky-act">
+      <div class="risky-ico"><svg viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.6 6.6a8 8 0 1 0 10.8 0"/></svg></div>
+      <div class="grow">
+        <div class="risky-t">Reboot head unit</div>
+        <div class="risky-s">Screen, maps and music stop for about 60-90 s. Wireless ADB returns after boot.</div>
+      </div>
+      <span class="btn danger risky-btn">Hold to reboot<span class="need">3 s · P · PIN</span></span>
+    </div>
+    <div class="risky-foot">
+      <div class="details">Details</div>
+      <div class="risky-else grow">Install APK, Clean uninstall and Install verification keep their guards on <b>Files</b>, <b>Apps</b> and <b>ADB</b>.</div>
+    </div>
+  </div>
+
+  <div class="card risky-hist">
+    <h2>Recent</h2>
+    <div class="list">
+      <div class="li"><span class="risky-time">Today 21:58</span><span class="grow t">Restart adbd</span><span class="risky-res ok"><i></i>Back after 4 s</span></div>
+      <div class="li"><span class="risky-time">Yesterday 18:40</span><span class="grow t">Reboot head unit</span><span class="risky-res muted"><i></i>Sent · screen went dark</span></div>
+      <div class="li"><span class="risky-time">Yesterday 18:31</span><span class="grow t">Restart adbd</span><span class="risky-res bad"><i></i>Not back within 12 s</span></div>
+      <div class="li"><span class="risky-time">2 Dec 09:12</span><span class="grow t">Reboot head unit</span><span class="risky-res bad"><i></i>Not sent · root helper did not answer</span></div>
+    </div>
+  </div>
+</main>
+<!-- page above is dimmed by the scrim -->
+<nav class="rail"><div class="brand">EX5 Dev Tool</div><div class="grp">Connect</div><a class="">ADB<span class="dot"></span></a><a class="">Remote</a><div class="grp">Look</div><a class="">System</a><a class="">Tasks</a><a class="">Signals</a><a class="">Log</a><div class="grp">Manage</div><a class="">Apps</a><a class="">Files</a><a class="on">Risky actions</a><div style="height:10px"></div><a class="">About</a><div class="foot">Offline · sends no data out</div></nav>
+<div class="scrim"><div class="dlg" style="width:620px">
+  <div class="risky-steps"><span class="done">&#10003; Gear P</span><em></em><span class="done">&#10003; Held 3 s</span><em></em><span class="cur">3 Confirm</span><em></em><span>4 PIN</span></div>
+  <h3>Reboot head unit?</h3>
+  <ul class="risky-what">
+    <li>Screen, maps and music stop for about 60-90 s</li>
+    <li>Every adb client drops: Custom Profiles jobs and any PC</li>
+    <li>A Remote session would end (none is running now)</li>
+    <li>Wireless ADB comes back after boot, because stay-on is set</li>
+  </ul>
+  <div class="risky-rule"><b>Why the extra steps?</b> Risky actions run only while the car is in P and always ask for your PIN. A reboot also needs a 3 s hold, so a brush of the screen cannot start it.</div>
+  <div class="acts"><span class="btn">Cancel</span><span class="btn risky-go">Continue<span class="need">PIN next</span></span></div>
+</div></div>
+</div></body></html>

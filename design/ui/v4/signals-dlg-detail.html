@@ -1,0 +1,72 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>v4 Signals - signal detail</title>
+<link rel="stylesheet" href="base.css">
+<style>
+.signals-card{display:flex;flex-direction:column;min-height:0;padding-bottom:8px}
+.signals-tools{gap:12px}
+.signals-search{height:48px;border-radius:12px;background:var(--inset);border:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 16px;color:var(--ink3);font-size:15px}
+.signals-seg span b{font-weight:600;color:var(--text);margin-left:8px}
+.signals-seg span:not(.on) b{color:var(--muted)}
+.signals-head,.signals-row{display:grid;grid-template-columns:48px 1fr 220px 112px 28px;align-items:center;column-gap:8px}
+.signals-head{height:40px;margin-top:12px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+.signals-head .r,.signals-row .r{text-align:right}
+.signals-list{flex:1;min-height:0;overflow:hidden}
+.signals-grp{height:36px;display:flex;align-items:flex-end;padding:0 0 6px 56px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+.signals-row{min-height:56px;padding:6px 0;border-top:1px solid var(--line)}
+.signals-grp+.signals-row{border-top:0}
+.signals-row.chg{background:var(--raised);border-radius:10px;border-top-color:transparent}
+.signals-row.chg+.signals-row{border-top-color:transparent}
+.signals-row.chg+.signals-row.chg{margin-top:4px}
+.signals-star{width:48px;height:44px;display:flex;align-items:center;justify-content:center;font-size:19px;color:var(--ink3)}
+.signals-star.on{color:var(--accent)}
+.signals-name{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.signals-name.nostd{color:var(--muted)}
+.signals-sub{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.signals-val{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.signals-val.na{color:var(--muted);font-weight:400}
+.signals-was{font-size:13px;color:var(--muted);font-weight:400}
+.signals-upd{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.signals-chev{color:var(--ink3);font-size:20px;text-align:center}
+.signals-off{opacity:.45}
+.signals-banner{display:flex;align-items:center;gap:12px;margin-top:12px;padding:0 4px;color:var(--muted);font-size:13px}
+/* dialogs */
+.signals-dlg{width:620px}
+.signals-dlg .signals-dsub{color:var(--muted);font-size:15px}
+.signals-dval{display:flex;align-items:baseline;gap:14px;margin-top:20px}
+.signals-dval .big{font-variant-numeric:tabular-nums}
+.signals-facts{display:grid;grid-template-columns:1fr 1fr;gap:16px 24px;margin-top:20px;padding:18px 20px;background:var(--inset);border:1px solid var(--line);border-radius:12px}
+.signals-facts .k{font-size:13px;color:var(--muted)}
+.signals-facts .v{font-family:Consolas,"Cascadia Mono",monospace;font-size:15px;margin-top:2px}
+.signals-note{font-size:13px;color:var(--muted);margin-top:14px}
+.signals-mods{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}
+.signals-mod{min-height:64px;border:1px solid var(--line2);border-radius:12px;background:var(--raised);padding:10px 16px;display:flex;align-items:center;gap:12px}
+.signals-mod .t{font-size:15px;font-weight:600}
+.signals-mod .s{font-size:13px;color:var(--muted)}
+.signals-mod.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.signals-mod .tick{margin-left:auto;color:var(--accent);font-size:13px;font-weight:600}
+</style></head><body>
+<div class="screen" style="position:relative">
+<main class="main">
+<div class="ph"><h1>Signals</h1><span class="status">Live from VHAL &middot; 622 signals &middot; snapshot at 22:18</span><span class="sp"></span><div class="seg"><span class="on">VHAL</span><span>APVP</span><span>ADAPT</span></div><span class="btn pri">Export CSV</span></div>
+<div class="card grow signals-card">
+<div class="row signals-tools"><div class="signals-search grow"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg> Search name, hex or ID</div><div class="seg signals-seg"><span class="on">All<b>622</b></span><span>Changed<b>2</b></span></div><span class="btn">New snapshot</span><span class="btn ghost">Clear</span><span class="btn ghost">Columns</span></div>
+<div class="signals-head"><span></span><span>Name</span><span class="r">Value</span><span class="r">Updated</span><span></span></div>
+<div class="signals-list"><div class="signals-grp">Pinned &middot; 3</div><div class="signals-row"><span class="signals-star on">&#9733;</span><div style="min-width:0"><div class="signals-name">GEAR_SELECTION</div><div class="signals-sub">Gear lever</div></div><div class="r"><div class="signals-val">4 (Park)</div></div><div class="signals-upd r">22:20:55</div><div class="signals-chev">&#8250;</div></div><div class="signals-row"><span class="signals-star on">&#9733;</span><div style="min-width:0"><div class="signals-name">PERF_VEHICLE_SPEED</div><div class="signals-sub">Vehicle speed</div></div><div class="r"><div class="signals-val">0.0</div></div><div class="signals-upd r">22:23:31</div><div class="signals-chev">&#8250;</div></div><div class="signals-row"><span class="signals-star on">&#9733;</span><div style="min-width:0"><div class="signals-name">ENV_OUTSIDE_TEMPERATURE</div><div class="signals-sub">Outside temperature</div></div><div class="r"><div class="signals-val">27.5</div></div><div class="signals-upd r">22:23:30</div><div class="signals-chev">&#8250;</div></div><div class="signals-grp">All signals</div><div class="signals-row chg"><span class="signals-star">&#9734;</span><div style="min-width:0"><div class="signals-name">HVAC_FAN_SPEED</div><div class="signals-sub">Fan speed</div></div><div class="r"><div><div class="signals-val">3</div><div class="signals-was">was 1</div></div></div><div class="signals-upd r">22:21:12</div><div class="signals-chev">&#8250;</div></div><div class="signals-row chg"><span class="signals-star">&#9734;</span><div style="min-width:0"><div class="signals-name">NIGHT_MODE</div><div class="signals-sub">Night mode</div></div><div class="r"><div><div class="signals-val">ON</div><div class="signals-was">was OFF</div></div></div><div class="signals-upd r">22:19:40</div><div class="signals-chev">&#8250;</div></div><div class="signals-row"><span class="signals-star">&#9734;</span><div style="min-width:0"><div class="signals-name">PARKING_BRAKE_ON</div><div class="signals-sub">Parking brake</div></div><div class="r"><div class="signals-val">ON</div></div><div class="signals-upd r">22:20:55</div><div class="signals-chev">&#8250;</div></div><div class="signals-row"><span class="signals-star">&#9734;</span><div style="min-width:0"><div class="signals-name nostd">0x21400A12</div><div class="signals-sub">Vendor property &middot; no standard name</div></div><div class="r"><div class="signals-val">12</div></div><div class="signals-upd r">22:20:56</div><div class="signals-chev">&#8250;</div></div><div class="signals-row"><span class="signals-star">&#9734;</span><div style="min-width:0"><div class="signals-name">ABS_ACTIVE</div><div class="signals-sub">ABS active</div></div><div class="r"><div class="signals-val">OFF</div></div><div class="signals-upd r">22:20:55</div><div class="signals-chev">&#8250;</div></div></div>
+</div>
+</main>
+<nav class="rail"><div class="brand">EX5 Dev Tool</div><div class="grp">Connect</div><a class="">ADB<span class="dot"></span></a><a class="">Remote</a><div class="grp">Look</div><a class="">System</a><a class="">Tasks</a><a class="on">Signals</a><a class="">Log</a><div class="grp">Manage</div><a class="">Apps</a><a class="">Files</a><a class="">Risky actions</a><div style="height:10px"></div><a class="">About</a><div class="foot">Offline · sends no data out</div></nav>
+<div class="scrim"><div class="dlg signals-dlg">
+<h3>HVAC_FAN_SPEED</h3><div class="signals-dsub">Fan speed &middot; VHAL &middot; changed since the snapshot</div>
+<div class="signals-dval"><span class="big">3</span><span class="muted">was 1 at the snapshot 22:18:04</span></div>
+<div class="signals-facts">
+<div><div class="k">Prop ID</div><div class="v">356517120</div></div>
+<div><div class="k">Hex</div><div class="v">0x15400500</div></div>
+<div><div class="k">Type</div><div class="v">INT32</div></div>
+<div><div class="k">Area</div><div class="v">117 (row 1)</div></div>
+<div><div class="k">Access</div><div class="v">RW &middot; the app only reads</div></div>
+<div><div class="k">Mode</div><div class="v">on change</div></div>
+<div><div class="k">Updated</div><div class="v">22:21:12</div></div>
+<div><div class="k">Source</div><div class="v">VHAL stream</div></div>
+</div>
+<div class="acts"><span class="btn">Close</span><span class="btn pri">&#9734; Pin to top</span></div>
+</div></div>
+</div></body></html>

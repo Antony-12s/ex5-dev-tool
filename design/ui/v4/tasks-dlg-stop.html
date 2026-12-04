@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>v4 Tasks · Stop</title>
+<link rel="stylesheet" href="base.css">
+<style>
+.tasks-card{display:flex;flex-direction:column;padding:6px 22px 14px;min-height:0;overflow:hidden;position:relative}
+.tasks-grid{display:grid;grid-template-columns:1fr 132px 132px 132px;align-items:stretch}
+.tasks-head{padding:10px 0 12px;border-bottom:1px solid var(--line);align-items:end}
+.tasks-hn{padding-left:12px;font-size:13px;color:var(--muted);align-self:end}
+.tasks-hc{text-align:right;padding-right:14px}
+.tasks-tot{font-size:28px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.tasks-hl{font-size:13px;color:var(--muted);margin-top:4px}
+.tasks-hl.on{color:var(--text);font-weight:600}
+.tasks-sec{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);padding:14px 12px 6px;display:flex;gap:8px;align-items:center}
+.tasks-rows{display:flex;flex-direction:column;gap:2px}
+.tasks-row{border-radius:12px}
+.tasks-row>.tasks-grid{min-height:56px}
+.tasks-n{padding:8px 12px;display:flex;flex-direction:column;justify-content:center;min-width:0}
+.tasks-n .t{font-size:15px}.tasks-n .s{font-size:13px;color:var(--muted)}
+.tasks-v{display:flex;align-items:center;justify-content:flex-end;padding-right:12px;font-variant-numeric:tabular-nums;margin:6px 0 6px 6px}
+.tasks-v.h1{background:#ecebe509;border-radius:8px}
+.tasks-v.h2{background:#ecebe513;border-radius:8px}
+.tasks-v.h3{background:#ecebe520;border-radius:8px}
+.tasks-row.on{background:var(--raised);box-shadow:inset 3px 0 0 var(--accent)}
+.tasks-exp{padding:0 0 10px}
+.tasks-sub{min-height:56px}
+.tasks-sub .tasks-n{flex-direction:row;align-items:center;gap:12px;padding-left:28px}
+.tasks-sub .tasks-n .t{flex:1;color:var(--muted)}
+.tasks-pk{display:flex;align-items:center;gap:12px;padding:6px 14px 0 28px}
+.tasks-pk .btn{height:48px}
+.btn.tasks-sys{border-color:#e5484d66;color:#ff8a8d}
+.tasks-thumb{position:absolute;right:8px;top:96px;width:4px;height:200px;border-radius:2px;background:var(--line2)}
+.tasks-dlg{border-color:#e5484d66}
+.tasks-dlg p{margin-top:14px}
+.tasks-dlg .tasks-who{margin-top:4px;font-family:Consolas,"Cascadia Mono",monospace;font-size:13px;color:var(--muted)}
+.tasks-dlg .tasks-warn{color:#ff8a8d}
+.tasks-dlg .tasks-rule{margin-top:16px;padding-top:14px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+</style></head><body>
+<div class="screen" style="position:relative">
+<main class="main">
+<div class="ph"><h1>Tasks</h1><span class="status">21 apps running · updates every 2 s</span><span class="sp"></span><span class="seg"><span class="on">All</span><span>User 0</span><span>User 11</span><span>System</span></span></div>
+<div class="card grow tasks-card"><div class="tasks-grid tasks-head"><div class="tasks-hn">Name</div><div class="tasks-hc"><div class="tasks-tot">28%</div><div class="tasks-hl on">CPU ▼</div></div><div class="tasks-hc"><div class="tasks-tot">35%</div><div class="tasks-hl">Memory</div></div><div class="tasks-hc"><div class="tasks-tot">3.3 GB</div><div class="tasks-hl">Storage</div></div></div><div class="tasks-sec">Apps · users 0, 10, 11</div><div class="tasks-rows"><div class="tasks-row"><div class="tasks-grid"><div class="tasks-n"><div class="t">Google Maps</div><div class="s">User 11</div></div><div class="tasks-v h2">1.7%</div><div class="tasks-v h2">153 MB</div><div class="tasks-v h3">2.1 GB</div></div></div><div class="tasks-row"><div class="tasks-grid"><div class="tasks-n"><div class="t">HUD Cluster</div><div class="s">Users 0 + 11</div></div><div class="tasks-v h2">1.3%</div><div class="tasks-v">86 MB</div><div class="tasks-v">41 MB</div></div></div><div class="tasks-row"><div class="tasks-grid"><div class="tasks-n"><div class="t">EX5 Dev Tool</div><div class="s">User 11 · this app</div></div><div class="tasks-v h1">0.6%</div><div class="tasks-v">24 MB</div><div class="tasks-v h1">63 MB</div></div></div><div class="tasks-row"><div class="tasks-grid"><div class="tasks-n"><div class="t">Catfish Battery</div><div class="s">User 11</div></div><div class="tasks-v h1">0.5%</div><div class="tasks-v">19 MB</div><div class="tasks-v">8 MB</div></div></div></div><div class="tasks-sec">System<span class="need" style="letter-spacing:0;text-transform:none">Stop · PIN</span></div><div class="tasks-rows"><div class="tasks-row"><div class="tasks-grid"><div class="tasks-n"><div class="t">Car Launcher</div><div class="s">System · user 0</div></div><div class="tasks-v h3">2.4%</div><div class="tasks-v h2">210 MB</div><div class="tasks-v">—</div></div></div><div class="tasks-row on"><div class="tasks-grid"><div class="tasks-n"><div class="t">Bluetooth</div><div class="s">System · user 0</div></div><div class="tasks-v h1">0.4%</div><div class="tasks-v">61 MB</div><div class="tasks-v">—</div></div><div class="tasks-exp"><div class="tasks-pk"><span class="mono muted">com.android.bluetooth</span><span class="sp grow"></span><span class="btn">App info ▸</span><span class="btn tasks-sys">Stop<span class="need">PIN</span></span></div></div></div></div><span class="tasks-thumb"></span></div>
+</main>
+<nav class="rail"><div class="brand">EX5 Dev Tool</div><div class="grp">Connect</div><a class="">ADB<span class="dot"></span></a><a class="">Remote</a><div class="grp">Look</div><a class="">System</a><a class="on">Tasks</a><a class="">Signals</a><a class="">Log</a><div class="grp">Manage</div><a class="">Apps</a><a class="">Files</a><a class="">Risky actions</a><div style="height:10px"></div><a class="">About</a><div class="foot">Offline · sends no data out</div></nav>
+<div class="scrim"><div class="dlg tasks-dlg"><h3>Stop a system app?</h3><div class="t" style="font-size:17px;font-weight:600;margin-top:10px">Bluetooth</div><div class="tasks-who">com.android.bluetooth · user 0</div><p class="tasks-warn">This is part of the car system. Stopping it can drop audio, calls or car features until it restarts or the car reboots.</p><div class="tasks-rule">Your PIN is asked on the next step. Apps you installed stop at once, without this dialog.</div><div class="acts"><span class="btn">Cancel</span><span class="btn danger">Stop anyway<span class="need">PIN next</span></span></div></div></div></div></body></html>

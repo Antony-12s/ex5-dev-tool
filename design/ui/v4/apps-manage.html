@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>v4 Apps · Manage app tab</title>
+<link rel="stylesheet" href="base.css">
+<style>
+.apps-store{display:inline-flex;align-items:center;gap:10px;height:48px;padding:0 14px 0 16px;border-radius:12px;border:1px solid var(--line2);background:var(--raised);white-space:nowrap}
+.apps-store .apps-sl{font-size:13px;color:var(--muted)}
+.apps-store b{font-size:17px;font-weight:600}
+.apps-store .apps-chev{color:var(--ink3);font-size:13px}
+.apps-store.apps-usbs{border-color:#7fe0a055}
+.apps-store.apps-usbs b{color:var(--usb)}
+.apps-mini{width:64px;height:8px;border-radius:4px;background:var(--line2);overflow:hidden;display:flex}
+.apps-mini i{display:block;height:100%}
+.apps-body{display:flex;gap:16px;flex:1;min-height:0}
+.apps-lc{width:372px;flex:none;display:flex;flex-direction:column;gap:12px;padding:16px 14px}
+.apps-search{height:48px;border-radius:12px;background:var(--inset);border:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 14px;color:var(--ink3);font-size:15px;flex:none}
+.apps-tools{display:flex;align-items:center;gap:8px;flex:none}
+.apps-tools .btn{padding:0 14px}
+.apps-list{display:flex;flex-direction:column;gap:2px;flex:1;min-height:0;overflow:hidden;position:relative}
+.apps-li{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 12px;border-radius:10px;flex:none}
+.apps-li.on{background:var(--raised);box-shadow:inset 3px 0 0 var(--accent)}
+.apps-li .t{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.apps-li .s{font-size:13px;color:var(--muted)}
+.apps-size{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.apps-chip-off{background:#e5484d22;color:#ff8a8d}
+.apps-thumb{position:absolute;right:0;top:4px;width:4px;height:150px;border-radius:2px;background:var(--line2)}
+.apps-dc{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+.apps-dh{display:flex;align-items:center;gap:14px}
+.apps-ico{width:52px;height:52px;border-radius:14px;background:var(--raised);border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:600;flex:none}
+.apps-name{font-size:22px;font-weight:600;display:flex;align-items:center;gap:10px;white-space:nowrap}
+.apps-name .chip{font-size:13px;font-weight:400}
+.apps-dh .btn{padding:0 14px}
+.apps-tabs{margin-top:18px;align-self:flex-start}
+.apps-facts{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:22px}
+.apps-fact .k{font-size:13px;color:var(--muted)}
+.apps-fact .v{font-size:20px;font-weight:600;margin-top:2px;white-space:nowrap}
+.apps-fact .u{font-size:13px;color:var(--muted);white-space:nowrap}
+.apps-sec{display:flex;align-items:center;gap:10px;margin-top:26px;margin-bottom:4px}
+.apps-sec h2{margin:0}
+.apps-pr{display:flex;align-items:center;gap:12px;min-height:52px}
+.apps-pr .t{flex:1}
+.apps-pr .s{font-size:13px;color:var(--muted);margin-right:6px}
+.apps-acts{display:flex;align-items:center;gap:10px;margin-top:auto;padding-top:16px}
+.btn.apps-usbb{border-color:#7fe0a066;color:var(--usb)}
+.apps-rr{display:flex;align-items:center;gap:14px;min-height:76px}
+.apps-rr .t{font-size:15px}.apps-rr .s{font-size:13px;color:var(--muted)}
+.apps-rr .btn{width:272px;justify-content:space-between}
+.apps-rr .btn.apps-hard{border-color:var(--bad)}
+.apps-mnote{font-size:13px;color:var(--muted);margin-top:20px;margin-bottom:6px}
+</style></head><body>
+<div class="screen" style="position:relative">
+<main class="main">
+<div class="ph"><h1>Apps</h1><span class="status">148 apps · car is in P</span><span class="sp"></span><span class="apps-store"><span class="apps-sl">Internal</span><b>57%</b><span class="apps-mini"><i style="width:8.54%;background:#5aa2ff"></i><i style="width:19.51%;background:#d29922"></i><i style="width:1.52%;background:#8fbf8a"></i><i style="width:6.71%;background:#46C2C9"></i><i style="width:1.10%;background:#A05CC0"></i><i style="width:1.34%;background:#C97AD6"></i><i style="width:0.61%;background:#8A8780"></i><i style="width:17.99%;background:#4A4A44"></i></span><span class="apps-chev">▸</span></span><span class="apps-store apps-usbs"><span class="apps-sl">USB drive</span><b>2%</b><span class="apps-mini"><i style="width:2%;min-width:3px;background:var(--usb)"></i></span><span class="apps-chev">▸</span></span></div>
+<div class="apps-body"><div class="card apps-lc"><div class="apps-search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>Search name or package</span></div><div class="apps-tools"><span class="btn">All apps · 148 ▾</span><span class="sp grow"></span><span class="btn ghost">Biggest first ⇅</span></div><div class="apps-list"><div class="apps-li"><div class="grow"><div class="t">Google Maps</div><div class="s">User 11</div></div><span class="apps-size">2.0 GB</span></div><div class="apps-li"><div class="grow"><div class="t">YT-Mod</div><div class="s">User 11</div></div><span class="apps-size">440 MB</span></div><div class="apps-li"><div class="grow"><div class="t">YT Music</div><div class="s">User 11</div></div><span class="apps-size">183 MB</span></div><div class="apps-li"><div class="grow"><div class="t">Vivaldi</div><div class="s">User 11</div></div><span class="chip usb">USB</span><span class="apps-size">165 MB</span></div><div class="apps-li"><div class="grow"><div class="t">HUD Cluster</div><div class="s">Users 0 + 11</div></div><span class="apps-size">86 MB</span></div><div class="apps-li"><div class="grow"><div class="t">EX5 Dev Tool</div><div class="s">User 11 · this app</div></div><span class="apps-size">63 MB</span></div><div class="apps-li on"><div class="grow"><div class="t">Catfish Battery</div><div class="s">User 11</div></div><span class="apps-size">48 MB</span></div><div class="apps-li"><div class="grow"><div class="t">MicroG RE</div><div class="s">User 11</div></div><span class="apps-size">47 MB</span></div><div class="apps-li"><div class="grow"><div class="t">Car Radio</div><div class="s">System app · user 0</div></div><span class="chip apps-chip-off">Disabled</span><span class="apps-size">31 MB</span></div><span class="apps-thumb"></span></div></div><div class="card apps-dc"><div class="apps-dh"><div class="apps-ico">C</div><div class="grow"><div class="apps-name">Catfish Battery<span class="chip">User 11</span></div><div class="muted">User app · version 2.4.1</div></div><span class="btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>Copy</span><span class="btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export</span></div><div class="seg apps-tabs"><span>Overview</span><span class="on">Manage app</span></div><div class="apps-mnote">Each one shows what it does and asks you to confirm.</div><div class="apps-rr"><div class="grow"><div class="t">Clear data</div><div class="s">Wipes logins, settings and saved files.</div></div><span class="btn danger">Clear data…<span class="need">P · PIN</span></span></div><div class="apps-rr"><div class="grow"><div class="t">Disable</div><div class="s">Turns it off until you enable it again.</div></div><span class="btn danger">Disable…<span class="need">P · PIN</span></span></div><div class="apps-rr"><div class="grow"><div class="t">Uninstall, keep data</div><div class="s">Removes it for user 11. Data stays.</div></div><span class="btn danger">Uninstall…<span class="need">P · PIN</span></span></div><div class="apps-rr"><div class="grow"><div class="t">Clean uninstall</div><div class="s">Removes it for all users, with data.</div></div><span class="btn danger apps-hard">Clean uninstall…<span class="need">Hold 3 s · P · PIN</span></span></div></div></div>
+</main>
+<nav class="rail"><div class="brand">EX5 Dev Tool</div><div class="grp">Connect</div><a class="">ADB<span class="dot"></span></a><a class="">Remote</a><div class="grp">Look</div><a class="">System</a><a class="">Tasks</a><a class="">Signals</a><a class="">Log</a><div class="grp">Manage</div><a class="on">Apps</a><a class="">Files</a><a class="">Risky actions</a><div style="height:10px"></div><a class="">About</a><div class="foot">Offline · sends no data out</div></nav>
+</div></body></html>

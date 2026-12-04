@@ -1,0 +1,85 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>v4 files dialog delete</title>
+<link rel="stylesheet" href="base.css"><style>
+
+.files-wrap{flex:1;min-height:0;display:flex;flex-direction:column;gap:16px}
+.files-browser{flex:1;min-height:0;display:grid;grid-template-columns:200px 1fr;grid-template-rows:48px 1fr auto;column-gap:24px;row-gap:12px}
+.files-places{grid-row:1/3;display:flex;flex-direction:column;gap:4px;min-height:0}
+.files-place{display:flex;align-items:center;gap:12px;height:60px;padding:0 10px;border-radius:12px}
+.files-place .t{font-size:15px}.files-place .s{font-size:13px;color:var(--muted)}
+.files-place.on{background:var(--raised);box-shadow:inset 3px 0 0 var(--accent)}
+.files-ico{width:36px;height:36px;border-radius:10px;background:var(--raised);display:flex;align-items:center;justify-content:center;flex:none;color:var(--muted)}
+.files-place.on .files-ico{background:var(--inset)}
+.files-tools{display:flex;align-items:center;gap:12px;min-width:0}
+.files-iconbtn{width:48px;height:48px;border-radius:12px;border:1px solid var(--line2);background:var(--raised);display:flex;align-items:center;justify-content:center;color:var(--text);flex:none}
+.files-crumbs{flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:17px;white-space:nowrap}
+.files-crumbs .p{color:var(--muted)}.files-crumbs svg{color:var(--ink3)}
+.files-list{min-height:0;overflow:hidden}
+.files-list .li{height:56px;min-height:56px;padding:0 12px;gap:14px}
+.files-list .li.sel{background:var(--raised);box-shadow:inset 3px 0 0 var(--accent);border-radius:10px;border-top-color:transparent}
+.files-list .li.sel+.li{border-top-color:transparent}
+.files-list .li.sel .chip{background:var(--inset)}
+.files-chev{color:var(--ink3);display:flex}
+.files-sel{grid-column:1/3;display:flex;align-items:center;gap:14px;border-top:1px solid var(--line);padding-top:16px;min-width:0}
+.files-sel .t{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.files-sel .s{font-size:13px;color:var(--muted);white-space:nowrap}
+.files-sel .files-ico{width:44px;height:44px}
+.files-share{display:flex;align-items:center;gap:16px;padding:18px 22px}
+.files-share .t{font-size:15px;font-weight:600}.files-share .s{font-size:13px;color:var(--muted)}
+.files-pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:400;margin-left:8px;color:var(--muted)}
+.files-pill i{width:8px;height:8px;border-radius:50%;background:var(--ink3);display:block}
+.files-pill.on{color:var(--ok)}.files-pill.on i{background:var(--ok)}
+.files-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;height:100%}
+.files-empty .t{font-size:20px;font-weight:600}
+.files-dim{opacity:.4}
+.files-acts{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.files-act{display:flex;align-items:center;gap:14px;height:56px;padding:0 16px;border-radius:12px;border:1px solid var(--line2);background:var(--raised);font-size:15px}
+.files-act.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.files-act.red{border-color:#e5484d66;color:#ff8a8d;background:none}
+.files-act .grow{flex:1}
+.files-copyrow{display:flex;align-items:center;gap:8px}
+.files-copyrow .lab{color:var(--muted);font-size:13px;width:64px;flex:none}
+.files-copyrow .btn{flex:1;padding:0 10px}
+
+.files-dl{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.files-dl li{list-style:none;display:flex;gap:12px;align-items:flex-start;font-size:15px;line-height:1.45}
+.files-dl li::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ink3);margin-top:8px;flex:none}
+.files-why{background:var(--inset);border-radius:12px;padding:12px 16px;margin-top:16px;font-size:13px;color:var(--muted);line-height:1.5}
+.files-why b{color:var(--text);font-weight:600}
+.files-dsub{color:var(--muted);font-size:15px}
+.files-kv{display:grid;grid-template-columns:120px 1fr;gap:8px 16px;font-size:13px;margin-top:10px}
+.files-kv dt{color:var(--muted)}.files-kv dd{font-family:Consolas,"Cascadia Mono",monospace;font-size:13px;word-break:break-all}
+.files-btnred{background:#e5484d1f;border-color:#e5484d99;color:#ff8a8d;font-weight:600}
+.files-qrtile{background:#fff;border-radius:14px;padding:10px;display:inline-flex}
+.files-qrnote{font-size:12px;color:var(--ink3);text-align:center;margin-top:8px}
+
+</style></head><body>
+<!-- EX5 Dev Tool v4 mock: files dialog delete. Sample data only; the QR is a decorative random SVG and does not scan. -->
+<div class="screen" style="position:relative">
+<main class="main">
+<div class="ph"><h1>Files</h1><span class="status">7 items in Download · Wi-Fi sharing is off</span></div>
+<div class="files-wrap">
+<div class="card files-browser">
+<div class="files-places"><h2>Places</h2>
+<div class="files-place on"><span class="files-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M7.5 15h5"/><circle cx="16.5" cy="15" r="1"/></svg></span><div><div class="t">Car storage</div><div class="s">Internal</div></div></div>
+<div class="files-place"><span class="files-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color:var(--usb)"><path d="M12 3v13"/><path d="M9 6l3-3 3 3"/><path d="M7 9v3l5 3M17 8v4l-5 3"/><circle cx="12" cy="18.5" r="2.5"/></svg></span><div><div class="t">USB drive</div><div class="s">SanDisk 32 GB</div></div></div>
+<div class="files-place"><span class="files-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13.5L6.2 5h11.6l2.2 8.5V19H4z"/><path d="M4 13.5h5l1.2 2h3.6l1.2-2h5"/></svg></span><div><div class="t">Received</div><div class="s">Wi-Fi uploads</div></div></div>
+<div class="files-place"><span class="files-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg></span><div><div class="t">Logs</div><div class="s">Saved logs</div></div></div>
+</div>
+<div class="files-tools"><span class="btn" style="padding:0 16px"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg> Up</span><div class="files-crumbs"><span class="p">Car storage</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg><span>Download</span></div><span class="seg"><span class="on">All</span><span>APK only</span></span><span class="files-iconbtn" title="Refresh"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4.5H15"/></svg></span></div>
+<div class="list files-list">
+<div class="li"><span class="files-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg></span><div class="grow"><div class="t">Backups</div><div class="s">Folder · Nov 21</div></div><span class="files-chev"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span></div>
+<div class="li"><span class="files-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg></span><div class="grow"><div class="t">Screenshots</div><div class="s">Folder · Dec 2</div></div><span class="files-chev"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span></div>
+<div class="li sel"><span class="files-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg></span><div class="grow"><div class="t">catfish-battery-1.6.4.apk</div><div class="s">18.2 MB · Nov 30, 14:02</div></div><span class="chip">APK</span></div>
+<div class="li"><span class="files-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg></span><div class="grow"><div class="t">hud-cluster-0.9.2.apk</div><div class="s">6.4 MB · Nov 28, 09:15</div></div><span class="chip">APK</span></div>
+<div class="li"><span class="files-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3h7l4.5 4.5V21h-11.5z"/><path d="M13.5 3v4.5H18"/></svg></span><div class="grow"><div class="t">signals-export-1126.csv</div><div class="s">412 KB · Nov 26, 18:40</div></div></div>
+<div class="li"><span class="files-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3h7l4.5 4.5V21h-11.5z"/><path d="M13.5 3v4.5H18"/></svg></span><div class="grow"><div class="t">trip-photos.zip</div><div class="s">96.0 MB · Nov 19, 11:03</div></div></div>
+<div class="li"><span class="files-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3h7l4.5 4.5V21h-11.5z"/><path d="M13.5 3v4.5H18"/></svg></span><div class="grow"><div class="t">notes.txt</div><div class="s">2 KB · Nov 12, 08:27</div></div></div>
+</div>
+<div class="files-sel"><span class="files-ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg></span><div class="grow"><div class="t">catfish-battery-1.6.4.apk</div><div class="s">Update for Catfish Battery · 1.6.3 on the car → 1.6.4 · 18.2 MB</div></div><span class="btn"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M15.5 8.5V5.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3"/></svg> Copy to Received</span><span class="btn"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor"/></svg> More</span><span class="btn pri">Install<span class="need" style="color:#13131299;border-color:#13131255">PIN</span></span></div>
+</div>
+<div class="card files-share"><span class="files-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.8 16a5 5 0 0 1 6.4 0"/><circle cx="12" cy="19.3" r="1.1" fill="currentColor"/></svg></span><div class="grow"><div class="t">Wi-Fi sharing<span class="files-pill"><i></i>Off</span></div><div class="s">Phones and PCs on the same Wi-Fi can download files and upload into Received</div></div><span class="btn">Start sharing<span class="need">PIN</span></span></div>
+</div>
+</main>
+<nav class="rail"><div class="brand">EX5 Dev Tool</div><div class="grp">Connect</div><a class="">ADB<span class="dot"></span></a><a class="">Remote</a><div class="grp">Look</div><a class="">System</a><a class="">Tasks</a><a class="">Signals</a><a class="">Log</a><div class="grp">Manage</div><a class="">Apps</a><a class="on">Files</a><a class="">Risky actions</a><div style="height:10px"></div><a class="">About</a><div class="foot">Offline · sends no data out</div></nav>
+<div class="scrim"><div class="dlg"><h3>Delete catfish-battery-1.6.4.apk?</h3><div class="files-dsub">18.2 MB · Car storage › Download</div><div class="files-why"><b>This cannot be undone.</b> The file is removed from the car for good.</div><div class="acts"><span class="btn">Cancel</span><span class="btn files-btnred">Delete</span></div></div></div>
+</div></body></html>
