@@ -46,6 +46,29 @@ public final class SysFormat {
         return iface;
     }
 
+    /** What kind of link an interface is, without its name: "Wi-Fi", "In-car Ethernet", "Mobile/SIM". */
+    public static String ifaceKind(String iface) {
+        if (iface == null) return "not found";
+        if (iface.startsWith("wlan")) return "Wi-Fi";
+        if (iface.startsWith("eth")) return "In-car Ethernet";
+        if (iface.startsWith("rmnet") || iface.startsWith("ccmni")) return "Mobile/SIM";
+        return iface;
+    }
+
+    /**
+     * System page header sentence (design/ui/v4/system.html): uptime plus live state; low storage takes the lead.
+     * {@code error} is the root-stats error when the last read failed, null otherwise.
+     */
+    public static String systemStatus(long uptimeMs, boolean live, String error, boolean lowStorage, long freeBytes) {
+        String up = uptime(uptimeMs);
+        if (lowStorage) {
+            return String.format(Locale.US, "Storage almost full · %.1f GB free · up %s", freeBytes / (double) (1L << 30), up);
+        }
+        if (live) return "Up " + up + " · all readings live, updated every second";
+        if (error != null) return "Up " + up + " · could not read system stats, retrying";
+        return "Up " + up + " · starting…";
+    }
+
     /** True when the device code (e.g. ro.product.device) carries the stand-alone token e245 (EX5, not the EM-i). */
     public static boolean isEx5(String deviceCode) {
         return deviceCode != null && deviceCode.toLowerCase(Locale.ROOT).matches(".*(?<![a-z0-9])e245(?![a-z0-9]).*");

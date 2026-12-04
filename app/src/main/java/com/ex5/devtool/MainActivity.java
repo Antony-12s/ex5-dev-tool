@@ -95,16 +95,22 @@ public class MainActivity extends Activity {
     private static final int FLASH = alpha(ACCENT, 0x73); // value-changed flash, accent at ~0.45
 
     private float density;
-    private TextView statAdb;
+    private TextView statAdb;          // big "On" / "Off"
+    private View adbDot;               // filled green dot while on, hollow while off
+    private TextView adbHeadStatus;    // the page header sentence
     private TextView connectAddress;
     private TextView connectCommand;
-    private TextView message;
-    private TextView historyText;
+    private View adbConnect;           // QR + address block, dimmed while ADB is off
+    private TextView message;          // result line under the big state (say)
+    private LinearLayout historyList;  // Recent activity rows
+    private int historyFit = 5;        // whole rows that fit the card, 5 at most
     private PowerButton adbSwitch;
-    private View bandStripe;
-    private TextView bandSub;
+    private TextView bandSub;          // PIN state under "Off"
+    private TextView timerCap;
     private BarView countdownBar;
-    private View pinAdb, pinGmw, pinVhal, pinNet;
+    private TextView adbNote;          // amber risk note while on, calm grey note while off
+    private View dotGmw, dotVhal, dotRemote;
+    private TextView stGmw, stVhal, stRemote;
     private ImageView qrImage;
     private String qrTarget = "";
     private TextView[] timerSegs;
@@ -352,158 +358,229 @@ public class MainActivity extends Activity {
         return screen;
     }
 
-    // ---- ADB console page (design/ui/v2/v2-2-console.html) ------------------------------
+    // ---- ADB page (design/ui/v4/adb.html): header sentence, main card, Settings, Recent activity ----------
 
     private View buildConsole() {
         LinearLayout main = column();
-        main.setPadding(dp(24), dp(22), dp(24), dp(22));
-        main.addView(buildBand());
+        main.setPadding(dp(24), dp(16), dp(24), dp(20));
+        adbHeadStatus = label("", 15, MUTED, false);
+        main.addView(pageHeader("ADB", adbHeadStatus));
         LinearLayout grid = row();
         LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, 0, 1f);
-        gp.topMargin = dp(16);
+        gp.topMargin = dp(12);
         main.addView(grid, gp);
-        grid.addView(buildTerminal(), new LinearLayout.LayoutParams(0, -1, 1.25f));
+        grid.addView(buildAdbMain(), new LinearLayout.LayoutParams(0, -1, 1.45f));
         LinearLayout side = column();
         grid.addView(side, withMarginLeft(0, -1, 1f, 16));
-        side.addView(buildConnect());
+        side.addView(buildSettings());
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, 0, 1f);
         sp.topMargin = dp(16);
-        side.addView(buildSettings(), sp);
+        side.addView(buildActivity(), sp);
         return main;
     }
 
-    private View buildBand() {
-        LinearLayout band = row();
-        band.setGravity(Gravity.CENTER_VERTICAL);
-        band.setBackground(rounded(PANEL, LINE, 16));
-        bandStripe = new View(this);
-        GradientDrawable stripe = new GradientDrawable();
-        stripe.setColor(LINE);
-        stripe.setCornerRadii(new float[] {dp(16), dp(16), 0, 0, 0, 0, dp(16), dp(16)});
-        bandStripe.setBackground(stripe);
-        band.addView(bandStripe, new LinearLayout.LayoutParams(dp(6), -1));
+    /** v4 page header: title plus one plain status sentence on the same line. */
+    private LinearLayout pageHeader(String title, TextView status) {
+        LinearLayout h = row();
+        h.setGravity(Gravity.CENTER_VERTICAL);
+        h.setMinimumHeight(dp(44));
+        h.addView(label(title, 26, TEXT, true));
+        status.setSingleLine(true);
+        status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        h.addView(status, withMarginLeft(0, -2, 1f, 16));
+        return h;
+    }
 
-        LinearLayout left = column();
-        left.setPadding(dp(28), dp(22), dp(16), dp(22));
-        left.addView(cap("Wireless ADB · port " + WirelessAdb.PORT));
-        statAdb = label("…", 56, TEXT, true);
-        left.addView(statAdb);
-        bandSub = label("", 14, MUTED, false);
-        bandSub.setPadding(0, dp(4), 0, 0);
-        left.addView(bandSub);
-        band.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));
-
-        LinearLayout timer = column();
-        timer.setGravity(Gravity.END);
-        timer.addView(cap("Auto-off in"));
-        statCountdown = label("—", 44, TEXT, true);
-        statCountdown.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        timer.addView(statCountdown);
-        countdownBar = new BarView(this);
-        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(dp(220), dp(6));
-        bl.topMargin = dp(10);
-        timer.addView(countdownBar, bl);
-        band.addView(timer, new LinearLayout.LayoutParams(-2, -2));
-
+    /** Main card: the switch, the auto-off timer, the connect info and one risk note. */
+    private View buildAdbMain() {
+        LinearLayout c = column();
+        c.setBackground(rounded(PANEL, LINE, 16));
+        c.setPadding(dp(22), dp(16), dp(22), dp(18));
+        LinearLayout top = row();
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout state = column();
+        state.addView(cap("WIRELESS ADB"));
+        LinearLayout big = row();
+        big.setGravity(Gravity.CENTER_VERTICAL);
+        adbDot = new View(this);
+        big.addView(adbDot, new LinearLayout.LayoutParams(dp(18), dp(18)));
+        statAdb = label("\u2026", 40, TEXT, true);
+        big.addView(statAdb, marginLeft(12));
+        state.addView(big, topMargin(2));
+        bandSub = label("", 13, MUTED, false);
+        state.addView(bandSub);
+        message = label("", 13, MUTED, false);
+        message.setVisibility(View.GONE);
+        state.addView(message);
+        top.addView(state, new LinearLayout.LayoutParams(0, -2, 1f));
         adbSwitch = new PowerButton(this);
         adbSwitch.setOnClickListener(v -> toggle());
-        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(dp(230), dp(84));
-        pl.leftMargin = dp(28);
-        pl.rightMargin = dp(24);
-        band.addView(adbSwitch, pl);
-        return band;
-    }
+        top.addView(adbSwitch, new LinearLayout.LayoutParams(dp(228), dp(76)));
+        c.addView(top);
 
-    private View buildTerminal() {
-        LinearLayout term = column();
-        term.setBackground(rounded(INSET, LINE, 16));
-        term.setPadding(dp(22), dp(16), dp(22), dp(16));
-        LinearLayout hd = row();
-        hd.setGravity(Gravity.CENTER_VERTICAL);
-        hd.addView(cap("LOG · events"));
-        TextView all = button("View all", false);
-        all.setOnClickListener(v -> showLogDialog());
-        hd.addView(all, marginLeft(16));
-        TextView clear = button("Clear", false);
-        clear.setOnClickListener(v -> confirm("Clear log?", "Deletes every event this app has recorded.",
-                () -> { History.clear(this); lastLogKey = ""; renderHistory(); }));
-        hd.addView(clear, marginLeft(8));
-        hd.addView(spacer());
-        pinAdb = pin(hd, "ADB");
-        pinGmw = pin(hd, "GMW");
-        pinVhal = pin(hd, "VHAL");
-        pinNet = pin(hd, "Net out");
-        term.addView(hd);
-        historyText = label("", 14, MUTED, false);
-        historyText.setTypeface(Typeface.MONOSPACE);
-        historyText.setLineSpacing(0, 1.5f);
-        historyText.setPadding(0, dp(12), 0, 0);
-        term.addView(historyText, new LinearLayout.LayoutParams(-1, 0, 1f));
-        renderHistory();
-        return term;
-    }
+        LinearLayout timer = row();
+        timer.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout tl = column();
+        timerCap = label("Auto-off", 13, MUTED, false);
+        tl.addView(timerCap);
+        statCountdown = label("\u2014", 30, TEXT, true);
+        statCountdown.setSingleLine(true);
+        tl.addView(statCountdown);
+        timer.addView(tl, new LinearLayout.LayoutParams(0, -2, 1f));
+        timer.addView(timerSeg(), marginLeft(12));
+        c.addView(timer, topMargin(16));
+        countdownBar = new BarView(this);
+        countdownBar.fill = OK;
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, dp(8));
+        bl.topMargin = dp(12);
+        c.addView(countdownBar, bl);
+        c.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
 
-    private View buildConnect() {
-        LinearLayout c = row();
-        c.setGravity(Gravity.CENTER_VERTICAL);
-        c.setBackground(rounded(PANEL, LINE, 16));
-        c.setPadding(dp(18), dp(16), dp(18), dp(16));
+        LinearLayout conn = row();
+        conn.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout qrCol = column();
+        qrCol.setGravity(Gravity.CENTER_HORIZONTAL);
         qrImage = new ImageView(this);
-        qrImage.setBackground(rounded(Color.WHITE, Color.WHITE, 8));
-        qrImage.setPadding(dp(6), dp(6), dp(6), dp(6));
+        qrImage.setBackground(rounded(Color.WHITE, Color.WHITE, 10));
+        qrImage.setPadding(dp(8), dp(8), dp(8), dp(8));
         qrImage.setOnClickListener(v -> showQr());
         qrImage.setContentDescription("QR for adb connect, tap to enlarge");
-        c.addView(qrImage, new LinearLayout.LayoutParams(dp(110), dp(110)));
+        qrCol.addView(qrImage, new LinearLayout.LayoutParams(dp(150), dp(150)));
+        TextView tap = label("Tap to enlarge", 12, INK3, false);
+        tap.setPadding(0, dp(4), 0, 0);
+        tap.setGravity(Gravity.CENTER_HORIZONTAL);   // the column stretches it to the QR width
+        qrCol.addView(tap);
+        conn.addView(qrCol);
         LinearLayout t = column();
-        t.setPadding(dp(18), 0, 0, 0);
-        t.addView(cap("CONNECT FROM PC"));
+        t.setPadding(dp(22), 0, 0, 0);
+        t.addView(label("Connect from a PC", 13, MUTED, false));
         connectAddress = label("-", 26, TEXT, true);
-        connectAddress.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        t.addView(connectAddress);
-        connectCommand = label("adb connect -", 13, INK3, false);
+        connectAddress.setSingleLine(true);
+        t.addView(connectAddress, topMargin(4));
+        connectCommand = label("adb connect -", 12, INK3, false);
         connectCommand.setTypeface(Typeface.MONOSPACE);
-        connectCommand.setPadding(0, dp(4), 0, dp(10));
-        t.addView(connectCommand);
+        connectCommand.setSingleLine(true);
+        t.addView(connectCommand, topMargin(2));
         LinearLayout buttons = row();
-        TextView copy = button("Copy", false);
+        buttons.setGravity(Gravity.CENTER_VERTICAL);
+        TextView copy = button("Copy command", false);
         copy.setOnClickListener(v -> copyTarget());
         buttons.addView(copy);
-        TextView refresh = button("Refresh", false);
+        TextView refresh = ghostButton("\u21bb Refresh");
         refresh.setOnClickListener(v -> refresh());
-        buttons.addView(refresh, marginLeft(10));
-        t.addView(buttons);
-        c.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+        buttons.addView(refresh, marginLeft(8));
+        t.addView(buttons, topMargin(14));
+        conn.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+        adbConnect = conn;
+        c.addView(conn);
+        c.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+
+        adbNote = label("", 13, MUTED, false);
+        adbNote.setGravity(Gravity.CENTER_VERTICAL);
+        adbNote.setMinHeight(dp(48));
+        adbNote.setPadding(dp(16), dp(8), dp(16), dp(8));
+        c.addView(adbNote, topMargin(12));
         return c;
     }
 
     private View buildSettings() {
         LinearLayout s = column();
         s.setBackground(rounded(PANEL, LINE, 16));
-        s.setPadding(dp(18), dp(2), dp(18), dp(8));
-        View[] rows = {timerSegRow(), persistRow(), watchdogRow(), verifierRow(), pinRow()};
+        s.setPadding(dp(22), dp(6), dp(16), dp(8));
+        LinearLayout head = row();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(cap("SETTINGS"), new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView details = ghostButton("\u25b8 Details");
+        details.setOnClickListener(v -> showAdbDetails());
+        head.addView(details);
+        s.addView(head);
+        View[] rows = {persistRow(), watchdogRow(), verifierRow(), pinRow()};
         for (int i = 0; i < rows.length; i++) {
             if (i > 0) s.addView(divider());
-            s.addView(rows[i], new LinearLayout.LayoutParams(-1, 0, 1f));
+            s.addView(rows[i], new LinearLayout.LayoutParams(-1, dp(58)));
         }
-        message = label("", 12, MUTED, false);
-        s.addView(message);
         return s;
     }
 
-    private LinearLayout timerSegRow() {
-        LinearLayout line = row();
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout text = column();
-        text.addView(label("Auto-off after (min)", 15, TEXT, false));
-        text.addView(label("Counted from ADB on", 12, MUTED, false));
-        line.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
+    /** Recent activity: the newest history lines (whole rows only, 5 at most), All = full log, Clear = confirm. */
+    private View buildActivity() {
+        LinearLayout c = column();
+        c.setBackground(rounded(PANEL, LINE, 16));
+        c.setPadding(dp(22), dp(8), dp(16), dp(14));
+        LinearLayout head = row();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(cap("RECENT ACTIVITY"), new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView all = button("All", false);
+        all.setOnClickListener(v -> showLogDialog());
+        head.addView(all);
+        TextView clear = ghostButton("Clear");
+        clear.setOnClickListener(v -> confirmAdb("Clear the activity log?",
+                new String[] {"Deletes every event this app has recorded. The full log is cleared too."},
+                null, null, null, "Clear", () -> { History.clear(this); lastLogKey = ""; renderHistory(); }));
+        head.addView(clear, marginLeft(4));
+        c.addView(head);
+        historyList = column();
+        historyList.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int fit = Math.max(1, Math.min(5, (b - t) / dp(36)));
+            if (fit != historyFit) { historyFit = fit; lastLogKey = ""; v.post(this::renderHistory); }
+        });
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(-1, 0, 1f);
+        hl.topMargin = dp(4);
+        c.addView(historyList, hl);
+        LinearLayout strip = row();
+        strip.setGravity(Gravity.CENTER_VERTICAL);
+        View[] dots = new View[3];
+        TextView[] names = new TextView[3];
+        for (int i = 0; i < 3; i++) {
+            dots[i] = new View(this);
+            strip.addView(dots[i], withMarginLeft(dp(8), dp(8), 0f, i == 0 ? 0 : 14));
+            names[i] = label("", 13, MUTED, false);
+            names[i].setSingleLine(true);
+            strip.addView(names[i], marginLeft(7));
+        }
+        dotGmw = dots[0]; dotVhal = dots[1]; dotRemote = dots[2];
+        stGmw = names[0]; stVhal = names[1]; stRemote = names[2];
+        c.addView(strip, topMargin(8));
+        renderHistory();
+        return c;
+    }
+
+    /** Text-only button for secondary actions (Refresh, Clear, Details): no frame, still 48 dp tall. */
+    private TextView ghostButton(String value) {
+        TextView t = label(value, 14, MUTED, false);
+        t.setGravity(Gravity.CENTER);
+        t.setMinHeight(dp(48));
+        t.setPadding(dp(12), 0, dp(12), 0);
+        return t;
+    }
+
+    /** Small safety tag such as "On: PIN" (BRIEF rule 7), shown instead of a hint sentence. */
+    private TextView needTag(String value) {
+        TextView t = label(value, 12, INK3, false);
+        t.setPadding(dp(6), dp(1), dp(6), dp(2));
+        t.setBackground(rounded(INSET, RAISED_LINE, 6));
+        return t;
+    }
+
+    /** Filled green dot = on / ready, hollow grey ring = off. */
+    private void setStateDot(View dot, boolean on) {
+        Object tag = dot.getTag();
+        if (tag instanceof Boolean && (Boolean) tag == on) return;
+        dot.setTag(on);
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        if (on) g.setColor(OK); else g.setStroke(dp(2), INK3);
+        dot.setBackground(g);
+    }
+
+    private LinearLayout timerSeg() {
         LinearLayout seg = row();
         seg.setBackground(rounded(INSET, LINE, 12));
         seg.setPadding(dp(4), dp(4), dp(4), dp(4));
         timerSegs = new TextView[AutoOff.CHOICES.length];
         for (int i = 0; i < timerSegs.length; i++) {
             final int minutes = AutoOff.CHOICES[i];
-            TextView t = label(minutes <= 0 ? "Never" : String.valueOf(minutes), 14, MUTED, false);
+            TextView t = label(minutes <= 0 ? "Never" : minutes + " min", 14, MUTED, false);
             t.setGravity(Gravity.CENTER);
             t.setOnClickListener(v -> {
                 AdbSession.setMinutes(this, minutes);
@@ -512,11 +589,10 @@ public class MainActivity extends Activity {
                 updateCountdown();
             });
             timerSegs[i] = t;
-            seg.addView(t, new LinearLayout.LayoutParams(dp(62), dp(36)));
+            seg.addView(t, new LinearLayout.LayoutParams(dp(72), dp(48)));
         }
-        line.addView(seg);
         styleSegs();
-        return line;
+        return seg;
     }
 
     private void styleSegs() {
@@ -526,29 +602,6 @@ public class MainActivity extends Activity {
             timerSegs[i].setBackground(on ? rounded(RAISED, RAISED_LINE, 9) : null);
             timerSegs[i].setTextColor(on ? TEXT : MUTED);
         }
-    }
-
-    private View pin(LinearLayout parent, String name) {
-        LinearLayout box = row();
-        box.setGravity(Gravity.CENTER_VERTICAL);
-        View dot = new View(this);
-        box.addView(dot, new LinearLayout.LayoutParams(dp(10), dp(10)));
-        box.addView(label("  " + name, 13, MUTED, false));
-        parent.addView(box, marginLeft(16));
-        setPin(dot, 0);
-        return dot;
-    }
-
-    /** 0 = off (hollow), 1 = ok (filled grey), 2 = live (orange). Words beside each dot carry the meaning too. */
-    private void setPin(View dot, int state) {
-        Object tag = dot.getTag();
-        if (tag instanceof Integer && (Integer) tag == state) return;
-        dot.setTag(state);
-        GradientDrawable g = new GradientDrawable();
-        g.setShape(GradientDrawable.OVAL);
-        if (state == 0) g.setStroke(dp(2), INK4);
-        else g.setColor(state == 2 ? ACCENT : MUTED);
-        dot.setBackground(g);
     }
 
     private TextView cap(String value) {
@@ -610,7 +663,13 @@ public class MainActivity extends Activity {
 
     private void showLogDialog() {
         Dialog dialog = newDialog();
-        LinearLayout box = dialogBox("Full log");
+        LinearLayout box = column();
+        box.setPadding(dp(24), dp(20), dp(24), dp(20));
+        LinearLayout head = row();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(label("Full log", 20, TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        head.addView(label("Last 200 events \u00b7 newest first", 13, MUTED, false));
+        box.addView(head);
         ScrollView scroll = new ScrollView(this);
         scroll.setBackground(rounded(INSET, LINE, 10));
         scroll.setPadding(dp(14), dp(10), dp(14), dp(10));
@@ -621,7 +680,7 @@ public class MainActivity extends Activity {
         String[] lines = value.isEmpty() ? new String[0] : value.split("\n");
         text.setText(lines.length == 0 ? "No log yet" : styledLog(lines, lines.length));
         scroll.addView(text);
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, dp(520));
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, dp(430));   // fits the car's ~668 dp window
         sl.topMargin = dp(12);
         box.addView(scroll, sl);
         TextView close = button("Close", true);
@@ -1228,11 +1287,12 @@ public class MainActivity extends Activity {
         long deadline = AdbSession.deadline(this);
         long now = System.currentTimeMillis();
         long left = AutoOff.remainingMs(deadline, now);
-        if (deadline > 0) {
-            String cntText = left > 0 ? AutoOff.formatRemaining(left) : "Turning off…";
-            if (!cntText.equals(statCountdown.getText().toString())) statCountdown.setText(cntText);
-            statCountdown.setTextColor(ACCENT);
-            int minutes = AdbSession.minutes(this);
+        int minutes = AdbSession.minutes(this);
+        String cap, cntText;
+        boolean counting = deadline > 0;
+        if (counting) {
+            cap = "Turns off in";
+            cntText = left > 0 ? AutoOff.formatRemaining(left) : "Turning off\u2026";
             countdownBar.setFraction(minutes > 0 ? left / (minutes * 60_000f) : 0f);
             // Safety net: if the alarm did not fire (device idle), the visible app asks the receiver itself.
             if (left == 0 && now > autoOffKickedUntil) {
@@ -1240,13 +1300,29 @@ public class MainActivity extends Activity {
                 sendBroadcast(new Intent(AdbSession.ACTION).setClass(this, AutoOffReceiver.class));
             }
         } else {
-            String idleText = AdbSession.minutes(this) > 0 ? "—" : "Never";   // the 44 sp label wrapped "No auto-off" to a clipped "No"
-            if (!idleText.equals(statCountdown.getText().toString())) statCountdown.setText(idleText);
-            statCountdown.setTextColor(MUTED);
+            cap = "Auto-off";
+            // one short word or phrase: a wrapped second line would be clipped
+            cntText = minutes <= 0 ? "Never" : adbListening ? "Not timed" : "Starts with ADB";
             countdownBar.setFraction(0f);
         }
-        setPin(pinVhal, vhalConnected ? 1 : 0);
-        setPin(pinNet, remoteHost != null ? 1 : 0);
+        if (!cap.contentEquals(timerCap.getText())) timerCap.setText(cap);
+        if (!cntText.equals(statCountdown.getText().toString())) {
+            statCountdown.setText(cntText);
+            boolean clock = counting && left > 0;
+            statCountdown.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, (clock ? 30 : 22) * density);
+            statCountdown.setTextColor(clock ? TEXT : MUTED);
+        }
+        String head = AdbText.status(adbListening, gmwUp, counting, left);
+        if (!head.contentEquals(adbHeadStatus.getText())) adbHeadStatus.setText(head);
+        setStateDot(dotGmw, gmwUp);
+        String g = gmwUp ? "Root helper ready" : "Root helper missing";
+        if (!g.contentEquals(stGmw.getText())) stGmw.setText(g);
+        setStateDot(dotVhal, vhalConnected);
+        String vh = vhalConnected ? "Car data live" : "Car data off";
+        if (!vh.contentEquals(stVhal.getText())) stVhal.setText(vh);
+        setStateDot(dotRemote, remoteHost != null);
+        String rm = remoteHost != null ? "Remote on" : "Remote off";
+        if (!rm.contentEquals(stRemote.getText())) stRemote.setText(rm);
         RemoteGate.Session pc = remoteHost == null ? null : remoteHost.session();
         readLogRecState();
         if (currentPage == P_LOG) paintLogRec();
@@ -1255,7 +1331,7 @@ public class MainActivity extends Activity {
             railFoot.setText(foot);
             railFoot.setTextColor(pc != null ? OK : remoteHost != null ? ACCENT : INK3);
         }
-        if (historyText != null) renderHistory();
+        if (historyList != null) renderHistory();
     }
 
     private TextView railFoot;
@@ -1271,43 +1347,63 @@ public class MainActivity extends Activity {
 
     // ---- Switch row helper (D5) ------------------------------------------------
 
-    /** Identical row frame used by persist, watchdog and verifier rows. */
-    private LinearLayout switchRow(String title, TextView hint, SwitchView sw) {
+    /** ADB setting row: title + one short state line, the safety tag (e.g. "On: PIN"), then the switch. */
+    private LinearLayout switchRow(String title, TextView hint, SwitchView sw, String need) {
         LinearLayout line = row();
         line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(0, dp(3), 0, 0);   // rows share the card height; 10 dp pushed the hint line out of its row
         LinearLayout text = column();
-        text.addView(label(title, 15, TEXT, false));
+        TextView name = label(title, 15, TEXT, false);
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        text.addView(name);
+        hint.setSingleLine(true);
+        hint.setEllipsize(android.text.TextUtils.TruncateAt.END);
         text.addView(hint);
         line.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
-        line.addView(sw, new LinearLayout.LayoutParams(dp(58), dp(30)));
+        if (need != null) line.addView(needTag(need), marginLeft(8));
+        line.addView(switchTarget(sw), withMarginLeft(dp(64), dp(48), 0f, 6));
         return line;
     }
 
+    /** The drawn switch stays 56 x 30 dp; this frame gives it a 64 x 48 dp touch area. */
+    private View switchTarget(SwitchView sw) {
+        FrameLayout f = new FrameLayout(this);
+        f.addView(sw, new FrameLayout.LayoutParams(dp(56), dp(30), Gravity.CENTER));
+        f.setOnClickListener(v -> { if (sw.isEnabled()) sw.performClick(); });
+        return f;
+    }
+
     private LinearLayout persistRow() {
-        persistHint = label("persist.adb.tcp.port = …", 12, MUTED, false);
+        persistHint = label("\u2026", 13, MUTED, false);
         persistSwitch = new SwitchView(this);
         persistSwitch.setOnClickListener(v -> onPersistClick());
-        return switchRow("Stay on after reboot", persistHint, persistSwitch);
+        return switchRow("Stay on after reboot", persistHint, persistSwitch, "On: PIN");
     }
 
     private void updatePersistRow() {
         boolean known = persistValue != null;
-        persistSwitch.setChecked(known && WirelessAdb.isEnabledFromPortProp(persistValue));
+        boolean on = known && WirelessAdb.isEnabledFromPortProp(persistValue);
+        persistSwitch.setChecked(on);
         persistSwitch.setEnabled(known && gmwUp && !busy);
-        persistHint.setText("persist.adb.tcp.port = "
-                + (!known ? "cannot read" : persistValue.isEmpty() ? "(empty)" : persistValue));
+        persistHint.setText(!known ? "Cannot read this setting" : on ? "On \u00b7 ADB starts with the car" : "Off \u00b7 ADB stays off after a restart");
     }
 
     private void onPersistClick() {
         if (busy) return;
         final boolean wantOn = !persistSwitch.isChecked();
-        String body = "Sets persist.adb.tcp.port to " + (wantOn ? WirelessAdb.PORT : -1)
-                + " (was: " + (persistValue == null || persistValue.isEmpty() ? "empty" : persistValue) + ")\n"
-                + "Takes effect at the next reboot" + (wantOn ? " · wireless ADB will turn on every time the car starts" : "");
-        confirm(wantOn ? "Keep ADB on after reboot?" : "Stop ADB staying on after reboot?", body, () -> {
-            if (wantOn) requirePin(() -> applyPersist(true)); else applyPersist(false);
-        });
+        String details = "persist.adb.tcp.port: " + (persistValue == null || persistValue.isEmpty() ? "empty" : persistValue)
+                + " \u2192 " + (wantOn ? WirelessAdb.PORT : -1);
+        if (wantOn) {
+            confirmAdb("Keep ADB on after reboot?", new String[] {
+                    "Wireless ADB will turn itself on every time the car starts, even if nobody opens this app.",
+                    "While it is on, anyone on the same Wi-Fi can control the head unit. The change takes effect at the next restart."},
+                    "PIN", pinTagText(), details, "Keep on after reboot", () -> requirePin(() -> applyPersist(true)));
+        } else {
+            confirmAdb("Stop ADB staying on after reboot?", new String[] {
+                    "Wireless ADB will no longer turn itself on when the car starts.",
+                    "The change takes effect at the next restart."},
+                    null, null, details, "Stop staying on", () -> applyPersist(false));
+        }
     }
 
     /** Same PIN rules as turning ADB on: create one the first time, refuse during a lockout. */
@@ -1422,6 +1518,165 @@ public class MainActivity extends Activity {
         buttonsParams.topMargin = dp(16);
         box.addView(buttons, buttonsParams);
         showDialog(dialog, box, 560);
+    }
+
+    // ---- ADB dialogs (design/ui/v4/adb-dlg-*.html) ----------------------------------------
+
+    /**
+     * ADB confirm in the v4 layout (adb-dlg-persist): title, 1-2 plain paragraphs, an optional rule tag line, a folded
+     * Details line for technical strings, Cancel + a named action. The gate that runs after it is the caller's.
+     */
+    private void confirmAdb(String title, String[] paragraphs, String need, String needText, String details,
+                            String action, Runnable onYes) {
+        Dialog dialog = newDialog();
+        LinearLayout box = dialogBox(title);
+        for (String p : paragraphs) {
+            TextView text = label(p, 15, MUTED, false);
+            text.setLineSpacing(0, 1.25f);
+            box.addView(text, topMargin(10));
+        }
+        if (need != null) {
+            LinearLayout tagLine = row();
+            tagLine.setGravity(Gravity.CENTER_VERTICAL);
+            tagLine.addView(needTag(need));
+            tagLine.addView(label(needText, 13, MUTED, false), marginLeft(10));
+            box.addView(tagLine, topMargin(14));
+        }
+        if (details != null) {
+            final TextView more = label(details, 12, INK3, false);
+            more.setTypeface(Typeface.MONOSPACE);
+            more.setVisibility(View.GONE);
+            final TextView fold = ghostButton("\u25b8 Details");
+            fold.setGravity(Gravity.CENTER_VERTICAL);
+            fold.setPadding(0, 0, dp(12), 0);
+            fold.setOnClickListener(v -> {
+                boolean open = more.getVisibility() != View.VISIBLE;
+                more.setVisibility(open ? View.VISIBLE : View.GONE);
+                fold.setText(open ? "\u25be Details" : "\u25b8 Details");
+            });
+            box.addView(fold, new LinearLayout.LayoutParams(-2, dp(48)));
+            box.addView(more);
+        }
+        LinearLayout buttons = row();
+        buttons.setGravity(Gravity.END);
+        TextView cancel = button("Cancel", false);
+        cancel.setOnClickListener(v -> dismissAnimated(dialog));
+        TextView yes = button(action, true);
+        yes.setOnClickListener(v -> { dismissAnimated(dialog); onYes.run(); });
+        buttons.addView(cancel);
+        buttons.addView(yes, marginLeft(10));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+        bp.topMargin = dp(16);
+        box.addView(buttons, bp);
+        showDialog(dialog, box, 560);
+    }
+
+    /** What the PIN step after a confirm will be, in words that match {@link #requirePin(Runnable)}. */
+    private String pinTagText() {
+        switch (pinStore.gate()) {
+            case CREATE_PIN: return "You set a PIN after you confirm.";
+            case WARN_ONLY: return "No PIN is set: a warning shows instead.";
+            default: return "You enter your PIN after you confirm.";
+        }
+    }
+
+    /** Gate for turning ADB on: same rules as {@link #requirePin(Runnable)}, with the ADB wording and dialog. */
+    private void requirePinAdbOn(Runnable then) {
+        switch (pinStore.gate()) {
+            case CREATE_PIN: createPin(then); return;
+            case WARN_ONLY: noPinDialog(then); return;
+            default:
+                if (lockedMessage(msg -> say(msg, BAD))) return;
+                promptPin("Enter PIN to turn ADB on", "5 wrong tries lock the keypad for 30 s", pin -> {
+                    if (pinStore.verify(pin)) then.run();
+                    else if (!lockedMessage(msg -> say(msg, BAD))) say("Wrong PIN", BAD);
+                });
+        }
+    }
+
+    /** No-PIN warning shown on every ADB-on while the PIN is off (adb-dlg-nopin). */
+    private void noPinDialog(Runnable then) {
+        Dialog dialog = newDialog();
+        LinearLayout box = dialogBox("Turn ADB on without a PIN?");
+        box.addView(iconLine("\u26a0", WARN, "Anyone who can touch this screen can turn wireless ADB on."), topMargin(12));
+        box.addView(iconLine("\u26a0", WARN, "While ADB is on, any device on the same Wi-Fi gets full control of the head unit: "
+                + "install apps, read data, run root commands."), topMargin(10));
+        box.addView(iconLine("\u24d8", MUTED, "Keep an auto-off timer and use only a Wi-Fi you trust."), topMargin(10));
+        LinearLayout buttons = row();
+        buttons.setGravity(Gravity.CENTER_VERTICAL);
+        final boolean hasPin = pinStore.isSet();
+        TextView usePin = ghostButton(hasPin ? "Use my PIN" : "Set a PIN");
+        usePin.setTextColor(TEXT);
+        usePin.setPadding(0, 0, dp(12), 0);
+        usePin.setOnClickListener(v -> {
+            dismissAnimated(dialog);
+            Runnable require = () -> {
+                pinStore.setRequired(true);
+                addHistory("Setting: PIN before turning ADB on");
+                updatePinRow();
+                refresh();
+            };
+            if (hasPin) { require.run(); requirePinAdbOn(then); }
+            else createPin(() -> { require.run(); then.run(); });
+        });
+        buttons.addView(usePin);
+        buttons.addView(spacer());
+        TextView cancel = button("Cancel", false);
+        cancel.setOnClickListener(v -> dismissAnimated(dialog));
+        buttons.addView(cancel);
+        TextView on = button("Turn on", true);
+        on.setOnClickListener(v -> { dismissAnimated(dialog); then.run(); });
+        buttons.addView(on, marginLeft(10));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+        bp.topMargin = dp(18);
+        box.addView(buttons, bp);
+        showDialog(dialog, box, 600);
+    }
+
+    private LinearLayout iconLine(String icon, int iconColor, String text) {
+        LinearLayout l = row();
+        TextView i = label(icon, 15, iconColor, false);
+        l.addView(i, new LinearLayout.LayoutParams(dp(28), -2));
+        TextView t = label(text, 15, TEXT, false);
+        t.setLineSpacing(0, 1.2f);
+        l.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+        return l;
+    }
+
+    /** Settings > Details: the technical strings the rows no longer show. Read-only. */
+    private void showAdbDetails() {
+        Dialog dialog = newDialog();
+        LinearLayout box = dialogBox("ADB details");
+        String persist = persistValue == null ? "cannot read" : persistValue.isEmpty() ? "(empty)" : persistValue;
+        String verify = verifierValue == null ? "(not set = on)" : verifierValue;
+        String[][] rows = {
+                {"Wireless ADB port", String.valueOf(WirelessAdb.PORT)},
+                {"persist.adb.tcp.port", persist + "  (stay on after reboot)"},
+                {WirelessAdb.VERIFY_ADB_KEY, verify},
+                {"App check keys", WirelessAdb.VERIFY_ADB_KEY + " + " + WirelessAdb.VERIFIER_KEY + " are set together"},
+                {"App check note", "while on, adb installs may fail verification when offline"},
+                {"Re-enable if it drops", "checked every 15 s \u00b7 only the ADB session this app turned on"},
+                {"PIN", "turning ADB off needs no PIN \u00b7 5 wrong tries lock 30 s"},
+                {"Root helper", "GMW " + GmwClient.HOST + ":" + GmwClient.PORT + " \u00b7 " + (gmwUp ? "ready" : "not found")},
+                {"Car data", "VHAL :40004 \u00b7 " + (vhalConnected ? "live" : "not connected")},
+        };
+        for (String[] r : rows) {
+            LinearLayout line = row();
+            line.setPadding(0, dp(5), 0, dp(5));
+            TextView k = label(r[0], 13, MUTED, false);
+            line.addView(k, new LinearLayout.LayoutParams(dp(230), -2));
+            TextView v = label(r[1], 13, TEXT, false);
+            v.setTypeface(Typeface.MONOSPACE);
+            line.addView(v, new LinearLayout.LayoutParams(0, -2, 1f));
+            box.addView(line, r == rows[0] ? topMargin(10) : new LinearLayout.LayoutParams(-1, -2));
+        }
+        TextView close = button("Close", true);
+        close.setOnClickListener(v -> dismissAnimated(dialog));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2);
+        cl.topMargin = dp(14);
+        cl.gravity = Gravity.END;
+        box.addView(close, cl);
+        showDialog(dialog, box, 760);
     }
 
     /** Full SHA-256 of the signer of an installed package, or null when it is not visible here. */
@@ -3446,12 +3701,16 @@ public class MainActivity extends Activity {
 
     private final java.util.concurrent.ExecutorService statsExec = java.util.concurrent.Executors.newSingleThreadExecutor();
     private StatsRunner sysRunner;
-    private TextView sysTitle, sysSub, sysLive, cpuHead, cpuBig, cpuSub, coreCaption, shaderCount;
-    private GraphView cpuGraph;
-    private LinearLayout coreGrid, shaderSquares;
-    private Tile gpuTile, ramTile, storageTile, netTile;
+    private TextView sysHeadStatus, cpuBig, cpuSub, coreCaption, shaderCount;
+    private TextView gpuBig, gpuTemp, netKind, netRate, ramDetail, stoDetail, gpuDetail, netDetail;
+    private TextView cpuDetailsBtn, memDetailsBtn, gnDetailsBtn;
+    private boolean cpuDetailsOn, memDetailsOn, gnDetailsOn;
+    private GraphView cpuGraph, gpuGraph, netGraph, ramGraph;
+    private LinearLayout coreGrid, coreCells, shaderSquares, cpuPerCore, memBlocks, memDetails, gnDetails;
+    private UsageBlock memBlock, stoBlock;
     private BarView storageBar;
-    private final Map<Integer, Tile> coreTiles = new java.util.TreeMap<>();
+    private final Map<Integer, Tile> coreTiles = new java.util.TreeMap<>();      // per-core graphs (Processor > Details)
+    private final Map<Integer, CoreCell> coreCellViews = new java.util.TreeMap<>();
     private SysStats.Ring cpuRing, gpuRing, gpuCompRing, ramRing, rxRing, txRing;
     private final Map<Integer, SysStats.Ring> coreRings = new HashMap<>();
     private SysStats.Report sysPrev, sysReport;
@@ -3459,7 +3718,7 @@ public class MainActivity extends Activity {
     private float cpuPct = Float.NaN;
     private long sysReportMs, netPrevMs, netPrevRx = -1, netPrevTx = -1;
 
-    /** One small inset tile: title left, value right, optional graph, sub line. */
+    /** One small inset tile: title left, value right, optional graph, sub line (per-core graphs in Details). */
     private final class Tile {
         final LinearLayout box = column();
         final TextView title = label("", 12, MUTED, false);
@@ -3479,7 +3738,7 @@ public class MainActivity extends Activity {
             box.addView(head);
             if (withGraph) {
                 graph = new GraphView(MainActivity.this);
-                graph.setMinimumHeight(dp(36));
+                graph.setMinimumHeight(dp(24));
                 LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, 0, 1f);
                 gp.topMargin = dp(6);
                 box.addView(graph, gp);
@@ -3488,67 +3747,181 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void buildSystemPage(LinearLayout main) {
-        main.setPadding(dp(24), dp(22), dp(24), dp(22));
-        LinearLayout head = row();
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setBackground(rounded(PANEL, LINE, 16));
-        head.setPadding(dp(20), dp(16), dp(20), dp(16));
-        LinearLayout ht = column();
-        ht.addView(cap("HEAD UNIT"));
-        sysTitle = label("", 22, TEXT, true);
-        sysTitle.setPadding(0, dp(6), 0, 0);
-        ht.addView(sysTitle);
-        sysSub = label("", 12, MUTED, false);
-        sysSub.setTypeface(Typeface.MONOSPACE);
-        sysSub.setPadding(0, dp(6), 0, 0);
-        ht.addView(sysSub);
-        head.addView(ht, new LinearLayout.LayoutParams(0, -2, 1f));
-        sysLive = label("", 13, MUTED, false);
-        head.addView(sysLive);
-        main.addView(head);
+    /** One compact core cell: name, %, bar, current GHz (system.html). */
+    private final class CoreCell {
+        final LinearLayout box = column();
+        final TextView pct = label("n/a", 20, TEXT, true);
+        final BarView bar = new BarView(MainActivity.this);
+        final TextView ghz = label("", 12, INK3, false);
 
+        CoreCell(String name) {
+            box.addView(label(name, 13, MUTED, false));
+            pct.setSingleLine(true);
+            box.addView(pct, topMargin(2));
+            bar.fill = MUTED;
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(6));
+            bp.topMargin = dp(6);
+            box.addView(bar, bp);
+            box.addView(ghz, topMargin(6));
+        }
+    }
+
+    /** Memory / Storage line: name + free on the right, big used value + "of N GB used", one bar. */
+    private final class UsageBlock {
+        final LinearLayout box = column();
+        final TextView free = label("", 13, MUTED, false);
+        final TextView value = label("n/a", 26, TEXT, true);
+        final TextView unit = label("", 15, MUTED, false);
+        final BarView bar = new BarView(MainActivity.this);
+
+        UsageBlock(String name) {
+            LinearLayout head = row();
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            head.addView(label(name, 15, TEXT, false), new LinearLayout.LayoutParams(0, -2, 1f));
+            head.addView(free);
+            box.addView(head);
+            LinearLayout v = row();
+            v.addView(value);
+            v.addView(unit, marginLeft(8));
+            box.addView(v, topMargin(2));
+            bar.fill = MUTED;
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(8));
+            bp.topMargin = dp(8);
+            box.addView(bar, bp);
+        }
+    }
+
+    /** "▸ Details" toggle at a card edge, 48 dp tall. */
+    private TextView detailsToggle(Runnable onTap) {
+        TextView t = ghostButton("\u25b8 Details");
+        t.setOnClickListener(v -> onTap.run());
+        return t;
+    }
+
+    private void buildSystemPage(LinearLayout main) {
+        main.setPadding(dp(24), dp(16), dp(24), dp(20));
+        sysHeadStatus = label("", 15, MUTED, false);
+        main.addView(pageHeader("System", sysHeadStatus));
         LinearLayout grid = row();
         LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, 0, 1f);
-        gl.topMargin = dp(14);
+        gl.topMargin = dp(12);
         main.addView(grid, gl);
 
+        // Processor: the main card, one big 60 s graph (per-core graphs behind Details)
         LinearLayout cpu = column();
         cpu.setBackground(rounded(PANEL, LINE, 16));
-        cpu.setPadding(dp(20), dp(18), dp(20), dp(18));
-        LinearLayout ch = row();
-        cpuHead = cap("CPU · LAST 60 S");
-        ch.addView(cpuHead, new LinearLayout.LayoutParams(0, -2, 1f));
-        ch.addView(label("sample history", 12, MUTED, false));
-        cpu.addView(ch);
+        cpu.setPadding(dp(22), dp(16), dp(22), dp(4));
+        cpu.addView(cap("PROCESSOR"));
         LinearLayout big = row();
-        big.setGravity(Gravity.BOTTOM);
-        cpuBig = label("n/a", 30, TEXT, true);
-        cpuBig.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        cpuBig = label("n/a", 40, TEXT, true);
         big.addView(cpuBig);
-        cpuSub = label("  total", 12, MUTED, false);
-        cpuSub.setPadding(0, 0, 0, dp(6));
-        big.addView(cpuSub);
-        cpu.addView(big, topMargin(6));
+        cpuSub = label("in use", 15, MUTED, false);
+        big.addView(cpuSub, marginLeft(14));
+        cpu.addView(big, topMargin(4));
+        FrameLayout area = new FrameLayout(this);
         cpuGraph = new GraphView(this);
-        LinearLayout.LayoutParams cg = new LinearLayout.LayoutParams(-1, dp(72));
-        cg.topMargin = dp(8);
-        cpu.addView(cpuGraph, cg);
+        area.addView(cpuGraph, new FrameLayout.LayoutParams(-1, -1));
+        cpuPerCore = column();
         coreGrid = column();
-        LinearLayout.LayoutParams cgl = new LinearLayout.LayoutParams(-1, 0, 1f);
-        cgl.topMargin = dp(10);
-        cpu.addView(coreGrid, cgl);
+        cpuPerCore.addView(coreGrid, new LinearLayout.LayoutParams(-1, 0, 1f));
         coreCaption = label("", 12, MUTED, false);
         coreCaption.setTypeface(Typeface.MONOSPACE);
-        cpu.addView(coreCaption, topMargin(8));
+        cpuPerCore.addView(coreCaption, topMargin(6));
+        cpuPerCore.setVisibility(View.GONE);
+        area.addView(cpuPerCore, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, 0, 1f);
+        al.topMargin = dp(8);
+        cpu.addView(area, al);
+        LinearLayout axis = row();
+        axis.addView(label("60 s ago", 12, INK3, false), new LinearLayout.LayoutParams(0, -2, 1f));
+        axis.addView(label("now", 12, INK3, false));
+        cpu.addView(axis, topMargin(4));
+        coreCells = row();
+        cpu.addView(coreCells, topMargin(12));
+        cpuDetailsBtn = detailsToggle(() -> { cpuDetailsOn = !cpuDetailsOn; applySysDetails(); });
+        cpuDetailsBtn.setPadding(0, 0, dp(12), 0);
+        cpu.addView(cpuDetailsBtn, new LinearLayout.LayoutParams(-2, dp(48)));
         grid.addView(cpu, new LinearLayout.LayoutParams(0, -1, 1.45f));
 
         LinearLayout right = column();
-        right.setBackground(rounded(PANEL, LINE, 16));
-        right.setPadding(dp(20), dp(18), dp(20), dp(18));
-        right.addView(cap("GPU · MEMORY · STORAGE · NETWORK"));
-        gpuTile = new Tile("GPU", true);
-        right.addView(gpuTile.box, weightTop(1.4f, 8));
+        grid.addView(right, withMarginLeft(0, -1, 1f, 16));
+
+        // Memory and storage: used / free bars (RAM graph and shared storage behind Details)
+        LinearLayout mem = column();
+        mem.setBackground(rounded(PANEL, LINE, 16));
+        mem.setPadding(dp(22), dp(4), dp(16), dp(16));
+        LinearLayout mh = row();
+        mh.setGravity(Gravity.CENTER_VERTICAL);
+        mh.addView(cap("MEMORY AND STORAGE"), new LinearLayout.LayoutParams(0, -2, 1f));
+        memDetailsBtn = detailsToggle(() -> { memDetailsOn = !memDetailsOn; applySysDetails(); });
+        mh.addView(memDetailsBtn);
+        mem.addView(mh);
+        memBlocks = column();
+        memBlock = new UsageBlock("Memory");
+        memBlocks.addView(memBlock.box);
+        stoBlock = new UsageBlock("Storage");
+        storageBar = stoBlock.bar;
+        memBlocks.addView(stoBlock.box, topMargin(14));
+        mem.addView(memBlocks);
+        memDetails = column();
+        ramDetail = label("", 13, MUTED, false);
+        memDetails.addView(ramDetail);
+        ramGraph = new GraphView(this);
+        LinearLayout.LayoutParams rg = new LinearLayout.LayoutParams(-1, dp(64));
+        rg.topMargin = dp(6);
+        memDetails.addView(ramGraph, rg);
+        stoDetail = label("", 13, MUTED, false);
+        memDetails.addView(stoDetail, topMargin(8));
+        memDetails.setVisibility(View.GONE);
+        mem.addView(memDetails);
+        right.addView(mem);
+
+        // Graphics and network: two small graphs (GPU internals, interface and scale behind Details)
+        LinearLayout gn = column();
+        gn.setBackground(rounded(PANEL, LINE, 16));
+        gn.setPadding(dp(22), dp(4), dp(16), dp(16));
+        LinearLayout gh = row();
+        gh.setGravity(Gravity.CENTER_VERTICAL);
+        gh.addView(cap("GRAPHICS AND NETWORK"), new LinearLayout.LayoutParams(0, -2, 1f));
+        gnDetailsBtn = detailsToggle(() -> { gnDetailsOn = !gnDetailsOn; applySysDetails(); });
+        gh.addView(gnDetailsBtn);
+        gn.addView(gh);
+        LinearLayout gt = row();
+        gt.setGravity(Gravity.CENTER_VERTICAL);
+        gt.addView(label("Graphics (GPU)", 15, TEXT, false), new LinearLayout.LayoutParams(0, -2, 1f));
+        gpuTemp = label("", 13, MUTED, false);
+        gt.addView(gpuTemp);
+        gn.addView(gt);
+        LinearLayout gv = row();
+        gpuBig = label("n/a", 26, TEXT, true);
+        gv.addView(gpuBig);
+        gv.addView(label("in use", 15, MUTED, false), marginLeft(8));
+        gn.addView(gv);
+        gpuGraph = new GraphView(this);
+        gpuGraph.setMinimumHeight(dp(24));
+        LinearLayout.LayoutParams gg = new LinearLayout.LayoutParams(-1, 0, 1f);
+        gg.topMargin = dp(6);
+        gn.addView(gpuGraph, gg);
+        LinearLayout nt = row();
+        nt.setGravity(Gravity.CENTER_VERTICAL);
+        netKind = label("Network", 15, TEXT, false);
+        nt.addView(netKind, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView lg = label("", 13, MUTED, false);
+        lg.setText(legend("down", "up"));
+        nt.addView(lg);
+        gn.addView(nt, topMargin(10));
+        netRate = label("n/a", 22, TEXT, true);
+        netRate.setSingleLine(true);
+        gn.addView(netRate);
+        netGraph = new GraphView(this);
+        netGraph.setMinimumHeight(dp(24));
+        LinearLayout.LayoutParams ng = new LinearLayout.LayoutParams(-1, 0, 1f);
+        ng.topMargin = dp(6);
+        gn.addView(netGraph, ng);
+        gnDetails = column();
+        gpuDetail = label("", 12, MUTED, false);
+        gpuDetail.setTypeface(Typeface.MONOSPACE);
+        gnDetails.addView(gpuDetail, topMargin(6));
         LinearLayout shaders = row();
         shaders.setGravity(Gravity.CENTER_VERTICAL);
         shaders.addView(label("Shader cores", 12, MUTED, false));
@@ -3556,18 +3929,36 @@ public class MainActivity extends Activity {
         shaders.addView(shaderSquares, marginLeft(8));
         shaderCount = label("n/a", 12, MUTED, false);
         shaders.addView(shaderCount, marginLeft(8));
-        right.addView(shaders, topMargin(8));
-        ramTile = new Tile("RAM", true);
-        right.addView(ramTile.box, weightTop(1f, 8));
-        storageTile = new Tile("Storage · user data", false);
-        storageBar = new BarView(this);
-        LinearLayout.LayoutParams sb = new LinearLayout.LayoutParams(-1, dp(10));
-        sb.topMargin = dp(10);
-        storageTile.box.addView(storageBar, 1, sb);
-        right.addView(storageTile.box, topMargin(8));
-        netTile = new Tile("Network", true);
-        right.addView(netTile.box, weightTop(1f, 8));
-        grid.addView(right, withMarginLeft(0, -1, 1f, 14));
+        gnDetails.addView(shaders, topMargin(6));
+        netDetail = label("", 12, MUTED, false);
+        netDetail.setTypeface(Typeface.MONOSPACE);
+        gnDetails.addView(netDetail, topMargin(6));
+        gnDetails.setVisibility(View.GONE);
+        gn.addView(gnDetails);
+        LinearLayout.LayoutParams gnl = new LinearLayout.LayoutParams(-1, 0, 1f);
+        gnl.topMargin = dp(16);
+        right.addView(gn, gnl);
+    }
+
+    /** Shows or hides each card's Details part; the main values stay where they are. */
+    private void applySysDetails() {
+        cpuGraph.setVisibility(cpuDetailsOn ? View.GONE : View.VISIBLE);
+        cpuPerCore.setVisibility(cpuDetailsOn ? View.VISIBLE : View.GONE);
+        memBlocks.setVisibility(memDetailsOn ? View.GONE : View.VISIBLE);
+        memDetails.setVisibility(memDetailsOn ? View.VISIBLE : View.GONE);
+        netGraph.setVisibility(gnDetailsOn ? View.GONE : View.VISIBLE);   // the GPU graph stays and gains the compute line
+        gnDetails.setVisibility(gnDetailsOn ? View.VISIBLE : View.GONE);
+        cpuDetailsBtn.setText(cpuDetailsOn ? "\u25be Hide details" : "\u25b8 Details");
+        memDetailsBtn.setText(memDetailsOn ? "\u25be Hide" : "\u25b8 Details");
+        gnDetailsBtn.setText(gnDetailsOn ? "\u25be Hide" : "\u25b8 Details");
+        if (cpuRing != null) tickSystemPaintOnly();
+    }
+
+    /** Repaint from the samples already in memory (no new sample, no root call). */
+    private void tickSystemPaintOnly() {
+        ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+        ((ActivityManager) getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(memory);
+        paintSystem(memory);
     }
 
     private LinearLayout.LayoutParams weightTop(float weight, int topDp) {
@@ -3651,6 +4042,8 @@ public class MainActivity extends Activity {
         if (same) return;
         coreGrid.removeAllViews();
         coreTiles.clear();
+        coreCells.removeAllViews();
+        coreCellViews.clear();
         LinearLayout line = null;
         for (int i = 0; i < ids.length; i++) {
             if (i % 3 == 0) {
@@ -3663,6 +4056,9 @@ public class MainActivity extends Activity {
             t.sub.setVisibility(View.GONE);
             line.addView(t.box, withMarginLeft(0, -1, 1f, i % 3 == 0 ? 0 : 8));
             coreTiles.put(ids[i], t);
+            CoreCell cell = new CoreCell("Core " + ids[i]);
+            coreCells.addView(cell.box, withMarginLeft(0, -2, 1f, i == 0 ? 0 : 12));
+            coreCellViews.put(ids[i], cell);
         }
         for (int k = ids.length % 3; line != null && k > 0 && k < 3; k++) line.addView(new View(this), withMarginLeft(0, -1, 1f, 8));
     }
@@ -3671,60 +4067,7 @@ public class MainActivity extends Activity {
 
     private void paintSystem(ActivityManager.MemoryInfo memory) {
         SysStats.Report r = sysReport;
-        sysTitle.setText(Build.PRODUCT);
-        sysSub.setText(Build.HARDWARE + (SysFormat.isEx5(Build.PRODUCT) ? " · e245" : "") + " · Android " + Build.VERSION.RELEASE
-                + " (SDK " + Build.VERSION.SDK_INT + ") · up " + SysFormat.uptime(SystemClock.elapsedRealtime()));
         String err = sysRunner == null ? null : sysRunner.error;
-        if (r != null) {
-            SpannableStringBuilder live = new SpannableStringBuilder("● Live · 1 s");
-            live.setSpan(new ForegroundColorSpan(ACCENT), 0, 1, 0);
-            sysLive.setText(live);
-        } else {
-            sysLive.setText(err != null ? "Root stats: " + err + " · n/a" : "Starting root stats…");
-        }
-
-        if (r != null) ensureCoreTiles(r.coreIds());
-        int cores = coreTiles.size();
-        cpuHead.setText(("CPU · " + (cores > 0 ? cores + " cores · " : "") + "last 60 s").toUpperCase(Locale.ROOT));
-        cpuBig.setText(SysStats.pct(cpuPct));
-        Float cpuTemp = r == null ? null : r.tempC("thermal_ap0", "thermal_top");
-        cpuSub.setText("  total" + (cpuTemp == null ? "" : String.format(Locale.US, " · %.0f °C", cpuTemp)));
-        cpuGraph.set(cpuRing.snapshot(), null, 100f);
-        for (Map.Entry<Integer, Tile> e : coreTiles.entrySet()) {
-            Float p = corePct.get(e.getKey());
-            long[] f = r == null ? null : r.freqKhz.get(e.getKey());
-            e.getValue().value.setText(SysStats.pct(p == null ? Float.NaN : p) + " · " + (f == null ? "n/a" : SysStats.ghz(f[0])));
-            SysStats.Ring ring = coreRings.get(e.getKey());
-            e.getValue().graph.set(ring == null ? null : ring.snapshot(), null, 100f);
-        }
-        if (r != null) coreCaption.setText(SysStats.coreCaption(r));
-
-        boolean gpuOk = r != null && r.gpuUtil != null;
-        gpuTile.title.setText("GPU" + (r != null && r.gpuName != null ? " · " + r.gpuName : ""));
-        gpuTile.value.setText(gpuOk ? r.gpuUtil + " % · " + SysStats.mhz(r.gpuFreqHz == null ? 0 : r.gpuFreqHz) : "n/a");
-        gpuTile.graph.set(gpuRing.snapshot(), gpuCompRing.snapshot(), 100f);
-        Float gpuTemp = r == null ? null : r.tempC("thermal_gpu0");
-        SpannableStringBuilder gs = legend("graphics", "compute");
-        gs.append(" ").append(r != null && r.gpuCompute != null ? r.gpuCompute + " %" : "n/a");
-        if (gpuTemp != null) gs.append(String.format(Locale.US, " · %.0f °C", gpuTemp));
-        if (r != null && r.gpuMaxHz != null) gs.append(" · max ").append(SysStats.mhz(r.gpuMaxHz));
-        gpuTile.sub.setText(gs);
-        int shaders = r == null || r.gpuCores == null ? 0 : r.gpuCores;
-        if (shaderSquares.getChildCount() != shaders && (r != null)) {
-            shaderSquares.removeAllViews();
-            for (int i = 0; i < shaders; i++) {
-                View sq = new View(this);
-                sq.setBackground(rounded(ACCENT, ACCENT, 4));
-                shaderSquares.addView(sq, withMarginLeft(dp(14), dp(14), 0f, i == 0 ? 0 : 4));
-            }
-        }
-        shaderCount.setText(shaderSquares.getChildCount() > 0 ? shaderSquares.getChildCount() + " enabled" : "n/a");
-
-        long used = memory.totalMem - memory.availMem;
-        ramTile.value.setText(memory.totalMem > 0
-                ? gb(used) + " / " + gb(memory.totalMem) + " GB · " + Math.round(100.0 * used / memory.totalMem) + " %" : "n/a");
-        ramTile.graph.set(ramRing.snapshot(), null, 100f);
-        ramTile.sub.setText(memory.totalMem > 0 ? gb(memory.availMem) + " GB available" : "");
 
         long total = 0, free = 0;
         try {
@@ -3739,40 +4082,103 @@ public class MainActivity extends Activity {
             shFree = shared.getAvailableBytes();
         } catch (RuntimeException ignored) { }
         boolean warn = SysStats.lowStorage(free, total) || SysStats.lowStorage(shFree, shTotal);
-        storageTile.box.setBackground(rounded(BG, warn ? alpha(BAD, 0x66) : LINE, 12));
-        storageTile.value.setText(total > 0 ? gb(total - free) + " / " + gb(total) + " GB · " + Math.round(100.0 * (total - free) / total) + " %" : "n/a");
-        storageBar.fill = warn ? BAD : ACCENT;
+        long minFree = shTotal > 0 && shTotal != total ? Math.min(free, shFree) : free;
+
+        // header: uptime and live / error state in one sentence; low storage takes the lead
+        String head = SysFormat.systemStatus(SystemClock.elapsedRealtime(), r != null, err, warn, minFree);
+        if (!head.contentEquals(sysHeadStatus.getText())) sysHeadStatus.setText(head);
+        sysHeadStatus.setTextColor(warn ? BAD : MUTED);
+
+        if (r != null) ensureCoreTiles(r.coreIds());
+        int cores = coreCellViews.size();
+        cpuBig.setText(SysStats.pct(cpuPct));
+        Float cpuTemp = r == null ? null : r.tempC("thermal_ap0", "thermal_top");
+        cpuSub.setText("in use" + (cpuTemp == null ? "" : String.format(Locale.US, " \u00b7 %.0f \u00b0C", cpuTemp))
+                + (cores > 0 ? " \u00b7 " + cores + " cores" : ""));
+        cpuGraph.set(cpuRing.snapshot(), null, 100f);
+        for (Map.Entry<Integer, CoreCell> e : coreCellViews.entrySet()) {
+            Float p = corePct.get(e.getKey());
+            float pv = p == null ? Float.NaN : p;
+            long[] f = r == null ? null : r.freqKhz.get(e.getKey());
+            CoreCell cell = e.getValue();
+            cell.pct.setText(SysStats.pct(pv));
+            cell.bar.setFraction(Float.isNaN(pv) ? 0f : pv / 100f);
+            cell.ghz.setText(f == null ? "n/a" : SysStats.ghz(f[0]));
+            Tile t = coreTiles.get(e.getKey());
+            if (t != null) {
+                t.value.setText(SysStats.pct(pv) + " \u00b7 " + (f == null ? "n/a" : SysStats.ghz(f[0])));
+                SysStats.Ring ring = coreRings.get(e.getKey());
+                t.graph.set(ring == null ? null : ring.snapshot(), null, 100f);
+            }
+        }
+        coreCaption.setText(r != null ? SysStats.coreCaption(r) : err != null ? "Root stats: " + err : "Starting root stats\u2026");
+
+        boolean gpuOk = r != null && r.gpuUtil != null;
+        gpuBig.setText(gpuOk ? r.gpuUtil + " %" : "n/a");
+        Float gTemp = r == null ? null : r.tempC("thermal_gpu0");
+        gpuTemp.setText(gTemp == null ? "" : String.format(Locale.US, "%.0f \u00b0C", gTemp));
+        gpuGraph.set(gpuRing.snapshot(), gnDetailsOn ? gpuCompRing.snapshot() : null, 100f);
+        SpannableStringBuilder gd = new SpannableStringBuilder();
+        gd.append("GPU ").append(r != null && r.gpuName != null ? r.gpuName : "n/a");
+        gd.append(" \u00b7 ").append(gpuOk ? SysStats.mhz(r.gpuFreqHz == null ? 0 : r.gpuFreqHz) : "n/a");
+        if (r != null && r.gpuMaxHz != null) gd.append(" of ").append(SysStats.mhz(r.gpuMaxHz)).append(" max");
+        gd.append("\n");
+        gd.append(legend("graphics", "compute")).append(" ").append(r != null && r.gpuCompute != null ? r.gpuCompute + " %" : "n/a");
+        gpuDetail.setText(gd);
+        int shaders = r == null || r.gpuCores == null ? 0 : r.gpuCores;
+        if (shaderSquares.getChildCount() != shaders && (r != null)) {
+            shaderSquares.removeAllViews();
+            for (int i = 0; i < shaders; i++) {
+                View sq = new View(this);
+                sq.setBackground(rounded(MUTED, MUTED, 3));
+                shaderSquares.addView(sq, withMarginLeft(dp(12), dp(12), 0f, i == 0 ? 0 : 4));
+            }
+        }
+        shaderCount.setText(shaderSquares.getChildCount() > 0 ? shaderSquares.getChildCount() + " enabled" : "n/a");
+
+        long used = memory.totalMem - memory.availMem;
+        boolean memOk = memory.totalMem > 0;
+        memBlock.value.setText(memOk ? gb(used) : "n/a");
+        memBlock.unit.setText(memOk ? "of " + gb(memory.totalMem) + " GB used" : "");
+        memBlock.free.setText(memOk ? gb(memory.availMem) + " GB free" : "");
+        memBlock.bar.setFraction(memOk ? used / (float) memory.totalMem : 0f);
+        ramDetail.setText(memOk ? "Memory \u00b7 " + Math.round(100.0 * used / memory.totalMem) + " % used \u00b7 last 60 s" : "Memory \u00b7 n/a");
+        ramGraph.set(ramRing.snapshot(), null, 100f);
+
+        stoBlock.value.setText(total > 0 ? gb(total - free) : "n/a");
+        stoBlock.value.setTextColor(warn ? BAD : TEXT);
+        stoBlock.unit.setText(total > 0 ? "of " + gb(total) + " GB used" : "");
+        stoBlock.free.setText(total > 0 ? gb(free) + " GB free" : "");
+        stoBlock.free.setTextColor(warn ? BAD : MUTED);
+        storageBar.fill = warn ? BAD : MUTED;
         storageBar.setFraction(total > 0 ? (total - free) / (float) total : 0f);
         storageBar.invalidate();
-        long minFree = shTotal > 0 && shTotal != total ? Math.min(free, shFree) : free;
-        String shared = shTotal > 0 && shTotal != total ? " · shared " + gb(shFree) + " / " + gb(shTotal) + " GB free" : "";
-        if (warn) {
-            SpannableStringBuilder w = new SpannableStringBuilder("Only " + gb(minFree) + " GB free");
-            w.setSpan(new ForegroundColorSpan(BAD), 0, w.length(), 0);
-            w.append(" · large copies may fail").append(shared);
-            storageTile.sub.setText(w);
-        } else {
-            storageTile.sub.setText(total > 0 ? gb(free) + " GB free" + shared : "n/a");
-        }
+        String stoText = "Storage = user data" + (total > 0 ? " \u00b7 " + Math.round(100.0 * (total - free) / total) + " % used" : "");
+        stoText += shTotal > 0 && shTotal != total
+                ? "\nShared storage \u00b7 " + gb(shFree) + " of " + gb(shTotal) + " GB free"
+                : "\nShared storage \u00b7 same space as user data";
+        if (warn) stoText += "\nOnly " + gb(minFree) + " GB free \u00b7 large copies may fail";
+        stoDetail.setText(stoText);
+        stoDetail.setTextColor(warn ? BAD : MUTED);
 
         String iface = activeInterface();
-        netTile.title.setText("Network" + (iface == null ? "" : " · " + SysFormat.ifaceLabel(iface)));
+        netKind.setText("Network \u00b7 " + SysFormat.ifaceKind(iface));
         float down = rxRing.last(), up = txRing.last();
-        netTile.value.setText(Float.isNaN(down) ? "n/a" : "↓ " + SysStats.rate(down) + " · ↑ " + SysStats.rate(up));
+        netRate.setText(Float.isNaN(down) ? "n/a" : "\u2193 " + SysStats.rate(down) + "    \u2191 " + SysStats.rate(up));
         float[] rxs = rxRing.snapshot(), txs = txRing.snapshot();
         double scale = SysStats.rateScale(rxs, txs);
-        netTile.graph.set(rxs, txs, (float) scale);
-        netTile.sub.setText(legend("download", "upload").append(" · scale ").append(SysStats.rate(scale)));
+        netGraph.set(rxs, txs, (float) scale);
+        netDetail.setText("Interface " + (iface == null ? "not found" : iface) + " \u00b7 graph scale " + SysStats.rate(scale));
     }
 
-    /** "━ first  ━ second" with the accent / muted line colours of the graph. */
+    /** "━ first  ┅ second" in the graph's line colours (neutral grey: blue is kept for actions). */
     private SpannableStringBuilder legend(String first, String second) {
         SpannableStringBuilder sb = new SpannableStringBuilder();
-        sb.append("━");
-        sb.setSpan(new ForegroundColorSpan(ACCENT), 0, 1, 0);
+        sb.append("\u2501");
+        sb.setSpan(new ForegroundColorSpan(TEXT), 0, 1, 0);
         sb.append(" ").append(first).append("  ");
         int at = sb.length();
-        sb.append("━");
+        sb.append("\u2505");
         sb.setSpan(new ForegroundColorSpan(MUTED), at, at + 1, 0);
         sb.append(" ").append(second);
         return sb;
@@ -6308,20 +6714,21 @@ public class MainActivity extends Activity {
     private LinearLayout pinRow() {
         LinearLayout line = row();
         line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(0, dp(3), 0, 0);
         LinearLayout text = column();
-        text.addView(label("PIN before turning ADB on", 15, TEXT, false));
-        pinHint = label("", 12, MUTED, false);
+        TextView name = label("PIN to turn ADB on", 15, TEXT, false);
+        name.setSingleLine(true);
+        text.addView(name);
+        pinHint = label("", 13, MUTED, false);
+        pinHint.setSingleLine(true);
+        pinHint.setEllipsize(android.text.TextUtils.TruncateAt.END);
         text.addView(pinHint);
         line.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
-        pinButton = button(pinStore.isSet() ? "Change PIN" : "Set PIN", false);
+        pinButton = button("Change", false);
         pinButton.setOnClickListener(v -> changePin());
-        line.addView(pinButton);
+        line.addView(pinButton, marginLeft(8));
         pinSwitch = new SwitchView(this);
         pinSwitch.setOnClickListener(v -> onPinSwitch());
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(58), dp(30));
-        sp.leftMargin = dp(16);
-        line.addView(pinSwitch, sp);
+        line.addView(switchTarget(pinSwitch), withMarginLeft(dp(64), dp(48), 0f, 6));
         updatePinRow();
         return line;
     }
@@ -6330,14 +6737,17 @@ public class MainActivity extends Activity {
         boolean on = pinStore.isRequired();
         pinSwitch.setChecked(on);
         pinButton.setVisibility(on ? View.VISIBLE : View.GONE);
-        pinHint.setText(on ? "Turning off needs no PIN · 5 wrong tries lock for 30 s"
-                : "No PIN · anyone at the screen can turn ADB on");
+        pinHint.setText(on ? "On \u00b7 5 wrong tries lock 30 s" : "Off \u00b7 anyone at the screen can turn ADB on");
         pinHint.setTextColor(on ? MUTED : WARN);
     }
 
     private void onPinSwitch() {
         if (pinStore.isRequired()) {
-            confirm("Turn the PIN off?", noPinWarning(), () -> {
+            confirmAdb("Turn the PIN off?", new String[] {
+                    "Without a PIN, anyone who can touch the car screen can turn wireless ADB on right away.",
+                    "While ADB is on, any device on the same Wi-Fi gets full control of the head unit. "
+                            + "Keep an auto-off timer and use only a Wi-Fi you trust."},
+                    pinStore.isSet() ? "PIN" : null, "You enter your current PIN after you confirm.", null, "Turn PIN off", () -> {
                 Runnable off = () -> {
                     pinStore.setRequired(false);
                     addHistory("Setting: no PIN before turning ADB on");
@@ -6368,22 +6778,22 @@ public class MainActivity extends Activity {
                 + "Recommended: keep an auto-off timer and use only a Wi-Fi you trust.";
     }
 
-    // ---- package verifier row ------------------------------------------------------------
+    // ---- watchdog and package verifier rows -----------------------------------------------
 
     private LinearLayout watchdogRow() {
-        watchdogHint = label("", 12, MUTED, false);
+        watchdogHint = label("", 13, MUTED, false);
         watchdogSwitch = new SwitchView(this);
         watchdogSwitch.setOnClickListener(v -> onWatchdogClick());
-        return switchRow("Watchdog: re-enable ADB when it drops", watchdogHint, watchdogSwitch);
+        return switchRow("Re-enable if it drops", watchdogHint, watchdogSwitch, "On: PIN");
     }
 
     private void updateWatchdogRow() {
         boolean on = WatchdogReceiver.enabled(this);
         watchdogSwitch.setChecked(on);
         watchdogSwitch.setEnabled(!busy);
-        watchdogHint.setText(on ? "On · checked every 15 s · only ADB this app turned on"
-                : "Off · dropped ADB stays off");
-        watchdogHint.setTextColor(on ? MUTED : WARN);
+        // off is the safer state, so it reads grey, not amber
+        watchdogHint.setText(on ? "On \u00b7 checked every 15 s" : "Off \u00b7 a dropped ADB stays off");
+        watchdogHint.setTextColor(MUTED);
     }
 
     private void onWatchdogClick() {
@@ -6394,10 +6804,11 @@ public class MainActivity extends Activity {
             refresh();
             return;
         }
-        confirm("Turn on the ADB watchdog?",
-                "If the ADB session this app turned on drops, the app re-enables it through GMW without asking again.\n"
-                        + "It stops when you turn ADB off or the auto-off timer runs.\n"
-                        + "So if someone or another app turns ADB off in between, the app turns it back on.",
+        confirmAdb("Re-enable ADB if it drops?", new String[] {
+                "If the ADB session this app turned on drops, the app turns it back on through the root helper without asking again.",
+                "It stops when you turn ADB off or the auto-off timer runs. If someone or another app turns ADB off in between, "
+                        + "the app turns it back on."},
+                "PIN", pinTagText(), "Checked every 15 s \u00b7 only the ADB session this app turned on", "Turn on",
                 () -> requirePin(() -> {
                     WatchdogReceiver.setEnabled(this, true);
                     addHistory("Watchdog on");
@@ -6406,18 +6817,17 @@ public class MainActivity extends Activity {
     }
 
     private LinearLayout verifierRow() {
-        verifierHint = label("", 12, MUTED, false);
+        verifierHint = label("", 13, MUTED, false);
         verifierSwitch = new SwitchView(this);
         verifierSwitch.setOnClickListener(v -> onVerifierClick());
-        return switchRow("Verify apps installed over ADB", verifierHint, verifierSwitch);
+        return switchRow("Check apps installed by ADB", verifierHint, verifierSwitch, "Off: PIN");
     }
 
     private void updateVerifierRow() {
         boolean on = WirelessAdb.isVerifierOn(verifierValue);
         verifierSwitch.setChecked(on);
         verifierSwitch.setEnabled(gmwUp && !busy);
-        verifierHint.setText(on ? "On (default) · adb installs may fail verification when offline"
-                : "Off · adb installs skip the check · turn it back on when done");
+        verifierHint.setText(on ? "On \u00b7 recommended" : "Off \u00b7 turn it back on when done");
         verifierHint.setTextColor(on ? MUTED : WARN);
     }
 
@@ -6425,10 +6835,11 @@ public class MainActivity extends Activity {
         if (busy) return;
         final boolean wantOn = !verifierSwitch.isChecked();
         if (wantOn) { applyVerifier(true); return; }
-        confirm("Turn app verification off?",
-                "Sets " + WirelessAdb.VERIFY_ADB_KEY + " and " + WirelessAdb.VERIFIER_KEY + " to 0.\n"
-                        + "Apps installed over adb are not checked, so anyone with ADB access can install harmful apps more easily.\nTurn it back on when done.",
-                () -> requirePin(() -> applyVerifier(false)));
+        confirmAdb("Turn app checks off?", new String[] {
+                "Apps installed over ADB are not checked, so anyone with ADB access can install harmful apps more easily.",
+                "Turn it back on when done."},
+                "PIN", pinTagText(), "Sets " + WirelessAdb.VERIFY_ADB_KEY + " and " + WirelessAdb.VERIFIER_KEY + " to 0",
+                "Turn checks off", () -> requirePin(() -> applyVerifier(false)));
     }
 
     private void applyVerifier(final boolean wantOn) {
@@ -6489,14 +6900,21 @@ public class MainActivity extends Activity {
         this.gmwUp = gmwUp;
         this.adbListening = adbOn;
         if (gmwUp && fileNoGmw) { fileSay("", MUTED); if (fileDir != null) openDir(fileDir); }
-        statAdb.setText(adbOn ? "ON" : "OFF");
-        statAdb.setTextColor(adbOn ? ACCENT : TEXT);
-        bandSub.setText(adbOn ? "Anyone on the same Wi-Fi can reach the head unit · turn off when done"
-                : gmwUp ? (pinStore.isRequired() ? "Turn on only when needed · PIN required"
-                        : "Turn on only when needed · no PIN set up") : "GMW (:57577) not found, so the app cannot turn ADB on/off");
-        ((GradientDrawable) bandStripe.getBackground()).setColor(adbOn ? ACCENT : LINE);
-        setPin(pinAdb, adbOn ? 2 : 0);
-        setPin(pinGmw, gmwUp ? 1 : 0);
+        statAdb.setText(adbOn ? "On" : "Off");
+        setStateDot(adbDot, adbOn);
+        bandSub.setText(pinStore.isRequired() ? "PIN needed to turn on" : "No PIN set \u00b7 anyone at the screen can turn it on");
+        bandSub.setVisibility(adbOn ? View.GONE : View.VISIBLE);
+        if (adbOn) {
+            adbNote.setText("\u26a0  Anyone on the same Wi-Fi can control the head unit while ADB is on. Turn it off when done.");
+            adbNote.setTextColor(WARN);
+            adbNote.setBackground(rounded(alpha(WARN, 0x1f), alpha(WARN, 0x40), 12));
+        } else {
+            adbNote.setText(gmwUp ? "\u24d8  Turn ADB on only when you need it."
+                    : "\u24d8  Root helper (GMW) not found \u00b7 the app cannot switch ADB \u00b7 tap Refresh to retry");
+            adbNote.setTextColor(MUTED);
+            adbNote.setBackground(rounded(INSET, LINE, 12));
+        }
+        adbConnect.setAlpha(adbOn ? 1f : 0.55f);   // dimmed but readable while off
         String ip = ips.isEmpty() ? "not found" : NetInfo.addressOf(ips.get(0));
         currentTarget = ips.isEmpty() ? "-" : WirelessAdb.connectTarget(ip);
         if (!currentTarget.equals(qrTarget)) {
@@ -6508,8 +6926,10 @@ public class MainActivity extends Activity {
                 qrImage.setImageDrawable(null);
             }
         }
-        connectAddress.setText(currentTarget);
-        connectCommand.setText("adb connect " + currentTarget);
+        boolean noIp = "-".equals(currentTarget);
+        connectAddress.setText(noIp ? "No Wi-Fi address yet" : currentTarget);
+        connectAddress.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, (noIp ? 18 : 26) * density);
+        connectCommand.setText(noIp ? "Tap Refresh to look again" : "adb connect " + currentTarget);
         adbSwitch.setChecked(adbOn);
         adbSwitch.setEnabled(gmwUp && !busy);
         // closed elsewhere: forget the timer, unless the watchdog is keeping this session alive (its drop-and-revive must keep the timer)
@@ -6525,7 +6945,7 @@ public class MainActivity extends Activity {
         if (busy) return;
         final boolean wantOn = !adbSwitch.isChecked();
         if (!wantOn) { runToggle(false); return; }
-        requirePin(() -> runToggle(true));
+        requirePinAdbOn(() -> runToggle(true));
     }
 
     private boolean lockedMessage(java.util.function.Consumer<String> sink) {
@@ -6541,7 +6961,7 @@ public class MainActivity extends Activity {
             promptPin("Confirm PIN again", "", second -> {
                 if (first.equals(second) && pinStore.set(first)) {
                     say("PIN set", OK);
-                    pinButton.setText("Change PIN");
+                    pinButton.setText("Change");
                     if (then != null) then.run();
                 } else {
                     say("PINs did not match, PIN not set", BAD);
@@ -6566,49 +6986,54 @@ public class MainActivity extends Activity {
         Dialog dialog = newDialog();
         LinearLayout box = column();
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setPadding(dp(28), dp(22), dp(28), dp(22));
-        box.addView(label(title, 18, TEXT, true));
-        if (!hint.isEmpty()) box.addView(label(hint, 13, MUTED, false));
+        box.setPadding(dp(24), dp(20), dp(24), dp(20));
+        box.addView(label(title, 19, TEXT, true));
+        if (!hint.isEmpty()) {
+            TextView h = label(hint, 13, MUTED, false);
+            h.setPadding(0, dp(4), 0, 0);
+            box.addView(h);
+        }
         final StringBuilder digits = new StringBuilder();
-        TextView dots = label("", 34, TEXT, true);
+        TextView dots = label("", 30, TEXT, true);
         dots.setGravity(Gravity.CENTER);
         dots.setLetterSpacing(0.3f);
         dots.setBackground(rounded(INSET, LINE, 12));
         dots.setContentDescription("PIN");
-        LinearLayout.LayoutParams dp0 = new LinearLayout.LayoutParams(-1, dp(72));
-        dp0.topMargin = dp(16);
+        LinearLayout.LayoutParams dp0 = new LinearLayout.LayoutParams(-1, dp(64));
+        dp0.topMargin = dp(14);
         box.addView(dots, dp0);
         TextView ok = button("OK", true);
         Runnable redraw = () -> {
             StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < digits.length(); i++) sb.append('●');
+            for (int i = 0; i < digits.length(); i++) sb.append('\u25cf');
             dots.setText(digits.length() == 0 ? "" : sb);
             boolean ready = digits.length() >= PinStore.MIN_DIGITS;
             ok.setEnabled(ready);
             ok.setAlpha(ready ? 1f : 0.4f);
         };
-        String[] keys = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "⌫"};
+        String[] keys = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "\u232b"};
         LinearLayout pad = column();
         for (int r = 0; r < 4; r++) {
             LinearLayout keyRow = row();
             for (int c = 0; c < 3; c++) {
                 final String key = keys[r * 3 + c];
-                TextView k = label(key, 26, key.matches("[0-9]") ? TEXT : MUTED, true);
+                boolean digit = key.matches("[0-9]");
+                TextView k = label(key.equals("C") ? "Clear" : key, digit ? 24 : 17, digit ? TEXT : MUTED, digit);
                 k.setGravity(Gravity.CENTER);
-                k.setBackground(rounded(RAISED, LINE, 14));
-                k.setContentDescription(key.equals("C") ? "clear" : key.equals("⌫") ? "backspace" : key);
+                k.setBackground(rounded(RAISED, LINE, 12));
+                k.setContentDescription(key.equals("C") ? "clear" : key.equals("\u232b") ? "backspace" : key);
                 k.setOnClickListener(v -> {
                     if (key.equals("C")) digits.setLength(0);
-                    else if (key.equals("⌫")) { if (digits.length() > 0) digits.setLength(digits.length() - 1); }
+                    else if (key.equals("\u232b")) { if (digits.length() > 0) digits.setLength(digits.length() - 1); }
                     else if (digits.length() < PinStore.MAX_DIGITS) digits.append(key);
                     redraw.run();
                 });
-                LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(0, dp(76), 1f);
-                if (c > 0) kp.leftMargin = dp(12);
+                LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(0, dp(64), 1f);
+                if (c > 0) kp.leftMargin = dp(10);
                 keyRow.addView(k, kp);
             }
             LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
-            rp.topMargin = dp(12);
+            rp.topMargin = dp(10);
             pad.addView(keyRow, rp);
         }
         box.addView(pad, new LinearLayout.LayoutParams(-1, -2));
@@ -6620,19 +7045,19 @@ public class MainActivity extends Activity {
             dismissAnimated(dialog);
             callback.onPin(pin);
         });
-        buttons.addView(cancel, new LinearLayout.LayoutParams(0, dp(60), 1f));
-        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(0, dp(60), 1f);
-        op.leftMargin = dp(12);
+        buttons.addView(cancel, new LinearLayout.LayoutParams(0, dp(56), 1f));
+        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(0, dp(56), 1f);
+        op.leftMargin = dp(10);
         buttons.addView(ok, op);
         LinearLayout.LayoutParams buttonsParams = new LinearLayout.LayoutParams(-1, -2);
-        buttonsParams.topMargin = dp(18);
+        buttonsParams.topMargin = dp(16);
         box.addView(buttons, buttonsParams);
         redraw.run();
         showDialog(dialog, box, 460);
     }
 
     private void showQr() {
-        if ("-".equals(currentTarget)) { say("No IP to build a QR from", WARN); return; }
+        if ("-".equals(currentTarget)) { say("No Wi-Fi address yet, so there is no QR", WARN); return; }
         String content = "adb connect " + currentTarget;
         final Bitmap bitmap;
         try {
@@ -6642,19 +7067,26 @@ public class MainActivity extends Activity {
             return;
         }
         Dialog dialog = newDialog();
-        LinearLayout box = dialogBox("Scan to copy the command");
+        LinearLayout box = column();
         box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setPadding(dp(24), dp(20), dp(24), dp(20));
+        box.addView(label("Scan to copy the command", 19, TEXT, true));
+        TextView sub = label("Scan with a phone, then paste the text on your PC", 13, MUTED, false);
+        sub.setPadding(0, dp(4), 0, 0);
+        box.addView(sub);
         ImageView image = qrImage(bitmap);
-        LinearLayout.LayoutParams imageParams = new LinearLayout.LayoutParams(dp(380), dp(380));
+        image.setBackground(rounded(Color.WHITE, Color.WHITE, 12));
+        LinearLayout.LayoutParams imageParams = new LinearLayout.LayoutParams(dp(330), dp(330));
         imageParams.topMargin = dp(14);
         box.addView(image, imageParams);
-        TextView text = label(content, 16, MUTED, false);
+        TextView text = label(content, 15, TEXT, false);
+        text.setTypeface(Typeface.MONOSPACE);
         text.setPadding(0, dp(12), 0, dp(12));
         box.addView(text);
         TextView close = button("Close", true);
         close.setOnClickListener(v -> dismissAnimated(dialog));
-        box.addView(close);
-        showDialog(dialog, box, 520);
+        box.addView(close, new LinearLayout.LayoutParams(dp(160), -2));
+        showDialog(dialog, box, 500);
     }
 
     private static Bitmap qrBitmap(String text, int size) throws WriterException {
@@ -6704,7 +7136,7 @@ public class MainActivity extends Activity {
                 busy = false;
                 String action = wantOn ? "on" : "off";
                 if (ok) {
-                    say("ADB wireless turned " + action + " (verified)", OK);
+                    say("\u2713 Turned " + action + " at " + new SimpleDateFormat("HH:mm", Locale.US).format(new Date()) + " and checked", OK);
                     int minutes = AdbSession.minutes(MainActivity.this);
                     addHistory(action + " · via GMW · " + WirelessAdb.PORT
                             + (wantOn && minutes > 0 ? " · auto-off in " + AutoOff.label(minutes) : ""));
@@ -6731,6 +7163,7 @@ public class MainActivity extends Activity {
     private void say(String value, int color) {
         message.setText(value);
         message.setTextColor(color);
+        message.setVisibility(value == null || value.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     private void addHistory(String line) {
@@ -6738,15 +7171,34 @@ public class MainActivity extends Activity {
         renderHistory();
     }
 
+    /** Recent activity: the newest history lines as written (time + text), as many whole rows as fit, 5 at most. */
     private void renderHistory() {
+        if (historyList == null) return;
         String value = History.read(this);
-        if (value.isEmpty()) { historyText.setText("No log yet"); lastLogKey = ""; return; }
-        String[] lines = value.split("\n");
-        int shown = Math.min(lines.length, 16);
-        String key = lines.length + "|" + lines[0];
+        int nl = value.indexOf('\n');
+        String key = historyFit + "|" + value.length() + "|" + (nl < 0 ? value : value.substring(0, nl));
         if (key.equals(lastLogKey)) return;
         lastLogKey = key;
-        historyText.setText(styledLog(lines, shown));
+        historyList.removeAllViews();
+        List<String[]> rows = AdbText.recent(value, historyFit);
+        if (rows.isEmpty()) {
+            TextView none = label("No activity yet", 15, MUTED, false);
+            none.setGravity(Gravity.CENTER_VERTICAL);
+            historyList.addView(none, new LinearLayout.LayoutParams(-1, dp(36)));
+            return;
+        }
+        for (String[] r : rows) {
+            LinearLayout line = row();
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.addView(label(r[0], 14, INK3, false), new LinearLayout.LayoutParams(dp(54), -2));
+            int tone = AdbText.tone(r[1]);
+            TextView t = label(r[1], 15, tone == AdbText.TONE_OK ? OK : tone == AdbText.TONE_BAD ? BAD
+                    : tone == AdbText.TONE_WARN ? WARN : TEXT, false);
+            t.setSingleLine(true);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            line.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+            historyList.addView(line, new LinearLayout.LayoutParams(-1, dp(36)));
+        }
     }
 
     private static void sleep(long ms) {
@@ -6759,7 +7211,7 @@ public class MainActivity extends Activity {
     private static final String ABOUT_KOFI = "https://ko-fi.com/catfishfarm";
     private View aboutPage;
     private TextView aboutVersion, aboutBuilt, aboutDebug, aboutMsg;
-    private TextView aboutProduct, aboutModel, aboutAndroid, aboutSlot, aboutUser, aboutGmw, aboutSelinux, aboutAdb;
+    private TextView aboutProduct, aboutModel, aboutHardware, aboutAndroid, aboutSlot, aboutUser, aboutGmw, aboutSelinux, aboutAdb;
     private String aboutDebugText;
     private int aboutGen;
 
@@ -6816,6 +7268,7 @@ public class MainActivity extends Activity {
         LinearLayout car = card("This car \u00b7 read-only");
         aboutProduct = aboutRow(car, "Product");
         aboutModel = aboutRow(car, "Model");
+        aboutHardware = aboutRow(car, "Hardware");   // moved here from the System page (v4)
         aboutAndroid = aboutRow(car, "Android");
         aboutSlot = aboutRow(car, "Active slot");
         aboutUser = aboutRow(car, "This app runs as");
@@ -6963,6 +7416,7 @@ public class MainActivity extends Activity {
                 if (gen != aboutGen || isDestroyed()) return;
                 aboutProduct.setText(fProduct);
                 aboutModel.setText(Build.MODEL);
+                aboutHardware.setText(Build.HARDWARE + (SysFormat.isEx5(Build.PRODUCT) ? " \u00b7 e245" : ""));
                 aboutAndroid.setText(android);
                 aboutSlot.setText(fSlot);
                 aboutUser.setText(user);
@@ -7205,15 +7659,15 @@ public class MainActivity extends Activity {
             super(context);
             setOrientation(HORIZONTAL);
             setPadding(dp(6), dp(6), dp(6), dp(6));
-            off = half("OFF");
-            on = half("ON");
+            off = half("Off");
+            on = half("On");
             addView(off, new LinearLayout.LayoutParams(0, -1, 1f));
             addView(on, new LinearLayout.LayoutParams(0, -1, 1f));
             restyle();
         }
 
         private TextView half(String text) {
-            TextView t = label(text, 22, MUTED, true);
+            TextView t = label(text, 20, MUTED, true);
             t.setGravity(Gravity.CENTER);
             return t;
         }
@@ -7267,7 +7721,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 60 s area graph like Windows Task Manager: series a = accent line + fill, b = muted line; NaN = gap. */
+    /** 60 s area graph like Windows Task Manager: series a = light grey line + fill, b = dashed muted line; NaN = gap. */
     /** Every System graph, redrawn together by one clock (see {@link #drawGraphFrame()}). */
     private final List<GraphView> graphs = new ArrayList<>();
     private final Handler graphClock = new Handler(Looper.getMainLooper());
@@ -7298,6 +7752,7 @@ public class MainActivity extends Activity {
         private float max = 100f;
         private long sampleMs;   // uptime of the last set(): the line glides one step left over the next second
         private float glide = 1f;
+        private final android.graphics.DashPathEffect dash = new android.graphics.DashPathEffect(new float[] {dp(4), dp(3)}, 0);
 
         GraphView(Context context) { super(context); graphs.add(this); }
 
@@ -7324,8 +7779,10 @@ public class MainActivity extends Activity {
             paint.setColor(LINE);
             for (int i = 1; i < 4; i++) canvas.drawLine(w * i / 4f, 0, w * i / 4f, h, paint);
             canvas.drawLine(0, h / 2f, w, h / 2f, paint);
+            paint.setPathEffect(dash);
             series(canvas, b, MUTED, false, w, h);
-            series(canvas, a, ACCENT, true, w, h);
+            paint.setPathEffect(null);
+            series(canvas, a, TEXT, true, w, h);
             canvas.restore();
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1);
