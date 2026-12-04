@@ -5030,7 +5030,7 @@ public class MainActivity extends Activity {
             case AppList.PART_APPS: return ACCENT;
             case AppList.PART_APP_DATA: return WARN;
             case AppList.PART_MEDIA: return OK;
-            case AppList.PART_LOGS: return 0xFF5B8DEF;
+            case AppList.PART_LOGS: return 0xFF46C2C9;   // teal: blue is now the Apps (accent) colour
             case AppList.PART_TEMP: return 0xFFA05CC0;
             case AppList.PART_OTHER_USERS: return 0xFFC97AD6;
             case AppList.PART_SYSTEM: return 0xFF8A8780;
