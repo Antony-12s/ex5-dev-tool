@@ -34,6 +34,15 @@ public final class AppListTest {
                 && rows.stream().anyMatch(e -> e.pkg.equals("com.android.settings") && e.bytes == 64L * 1024)
                 && rows.stream().anyMatch(e -> e.pkg.equals("com.android.nfc") && e.bytes == 2048L * 1024));
         check("no size is -1, not 0", rows.stream().anyMatch(e -> e.bytes == -1));
+        // an app moved to the USB drive: its data lives under /mnt/expand/<uuid>/ and does not count as internal
+        String vol = "00000000-1111-4222-8333-444444444444";
+        Map<String, Long> moved = AppList.parseDu("700\t/mnt/expand/" + vol + "/user/11/com.yahooeu2k.ex5.split\n"
+                + "20\t/mnt/expand/" + vol + "/user_de/11/com.yahooeu2k.ex5.split\n9\t/mnt/expand/" + vol + "/x/user/11/com.android.nfc\n");
+        AppList.applySizes(rows, moved);
+        check("size of an app on the USB drive", rows.stream().anyMatch(e -> e.pkg.equals("com.yahooeu2k.ex5.split") && e.bytes == 720L * 1024));
+        check("a deeper /mnt/expand path is not an app dir", rows.stream().noneMatch(e -> e.pkg.equals("com.android.nfc") && e.bytes == 9L * 1024));
+        check("drive data is not an internal storage part", AppList.storageParts(moved).values().stream().allMatch(v -> v == 0L));
+        AppList.applySizes(rows, sizes);
         long[] media = AppList.mediaBytes(sizes);
         check("media split: Android folder vs the rest", media[0] == 1024L * 1024 && media[1] == (5120L + 300) * 1024);
 
@@ -54,7 +63,7 @@ public final class AppListTest {
                 && AppList.partOf("/data/local/tmp") == null && AppList.partOf("/data/cache") == null);
         String cmd = AppList.duCommand("/d", "42");
         check("du command lists each storage root once, after the per-app globs",
-                cmd.contains(" /data/media/11/* /data/app /data/dalvik-cache /data/log /data/local ") && cmd.indexOf("/data/app") == cmd.lastIndexOf("/data/app")
+                cmd.contains(" /data/media/11/* /mnt/expand/*/user/0/* /mnt/expand/*/user/11/* /mnt/expand/*/user_de/0/* /mnt/expand/*/user_de/11/* /data/app /data/dalvik-cache /data/log /data/local ") && cmd.indexOf("/data/app") == cmd.lastIndexOf("/data/app")
                 && cmd.indexOf("/data/user/0/*") < cmd.indexOf("/data/log") && cmd.length() < 1000);
 
         // views

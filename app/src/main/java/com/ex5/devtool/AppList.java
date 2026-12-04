@@ -64,7 +64,7 @@ public final class AppList {
      */
     public static String duCommand(String dir, String tag) {
         if (!isTag(tag)) return null;
-        return "D=" + dir + ";(rm -f $D/" + DU_PREFIX + "*.txt;du -sk /data/user/0/* /data/user/11/* /data/user_de/0/* /data/user_de/11/* /data/media/0/* /data/media/11/* /data/app /data/dalvik-cache /data/log /data/local /data/user/10 /data/user_de/10 /data/media/10 /data/vendor /data/system /data/system_ce /data/system_de /data/misc /data/McuLog /data/kernellog /data/tombstones /data/data >$D/.du 2>/dev/null;chmod 666 $D/.du;mv $D/.du $D/"
+        return "D=" + dir + ";(rm -f $D/" + DU_PREFIX + "*.txt;du -sk /data/user/0/* /data/user/11/* /data/user_de/0/* /data/user_de/11/* /data/media/0/* /data/media/11/* /mnt/expand/*/user/0/* /mnt/expand/*/user/11/* /mnt/expand/*/user_de/0/* /mnt/expand/*/user_de/11/* /data/app /data/dalvik-cache /data/log /data/local /data/user/10 /data/user_de/10 /data/media/10 /data/vendor /data/system /data/system_ce /data/system_de /data/misc /data/McuLog /data/kernellog /data/tombstones /data/data >$D/.du 2>/dev/null;chmod 666 $D/.du;mv $D/.du $D/"
                 + duReport(tag) + ") </dev/null >/dev/null 2>&1 &";
     }
 
@@ -106,8 +106,22 @@ public final class AppList {
         for (Entry e : rows) {
             Long ce = du.get("/data/user/" + e.user + "/" + e.pkg);
             Long de = du.get("/data/user_de/" + e.user + "/" + e.pkg);
+            // an app moved to the USB drive keeps its data on /mnt/expand/<uuid>/ instead
+            if (ce == null) ce = onDrive(du, "/user/" + e.user + "/" + e.pkg);
+            if (de == null) de = onDrive(du, "/user_de/" + e.user + "/" + e.pkg);
             e.bytes = ce == null && de == null ? -1 : (ce == null ? 0 : ce) + (de == null ? 0 : de);
         }
+    }
+
+    /** du size of /mnt/expand/<volume><suffix>, or null when no adopted drive holds it. */
+    static Long onDrive(Map<String, Long> du, String suffix) {
+        for (Map.Entry<String, Long> en : du.entrySet()) {
+            String k = en.getKey();
+            if (!k.startsWith("/mnt/expand/") || !k.endsWith(suffix)) continue;
+            String volume = k.substring("/mnt/expand/".length(), k.length() - suffix.length());
+            if (!volume.isEmpty() && volume.indexOf('/') < 0) return en.getValue();
+        }
+        return null;
     }
 
     /** Bytes under /data/media: index 0 = Android folder (all app data on shared storage), index 1 = everything else. */
