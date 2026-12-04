@@ -58,6 +58,30 @@ public final class GmwClient {
         return sendRead(HOST, PORT, command, 4000, 3);
     }
 
+    /**
+     * For a command that changes things and leaves a trace as soon as it starts (e.g. creates its report file).
+     * On a missing ACK it waits settleMs and asks ran(): if the trace is there the command ran, otherwise GMW never
+     * ran it (seen on the car) and it is sent again. Never resends a command that already started.
+     */
+    public static boolean sendChecked(String host, int port, String command, int timeoutMs,
+                                      java.util.function.BooleanSupplier ran, long settleMs, int tries) throws IOException {
+        IOException last = null;
+        for (int i = 0; i < tries; i++) {
+            try {
+                return send(host, port, command, timeoutMs);
+            } catch (java.net.SocketTimeoutException e) {
+                last = e;
+                try { Thread.sleep(settleMs); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); throw e; }
+                if (ran.getAsBoolean()) return true;
+            }
+        }
+        throw last;
+    }
+
+    public static boolean sendChecked(String command, java.util.function.BooleanSupplier ran) throws IOException {
+        return sendChecked(HOST, PORT, command, 6000, ran, 1500, 3);
+    }
+
     /** One plain TCP connect, no protocol: is something listening? */
     public static boolean isListening(String host, int port, int timeoutMs) {
         try (Socket socket = new Socket()) {

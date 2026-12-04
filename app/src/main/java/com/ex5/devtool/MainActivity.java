@@ -5675,7 +5675,8 @@ public class MainActivity extends Activity {
             boolean sent = false;
             String error = null;
             try {
-                sent = GmwClient.send(cmd);
+                // the move report is created the moment the script starts, so it tells "ran, ACK lost" from "never ran"
+                sent = GmwClient.sendChecked(cmd, () -> readReport(UsbStorage.moveReportName(tag)) != null);
             } catch (Exception ex) {
                 error = ex.getClass().getSimpleName();
             }

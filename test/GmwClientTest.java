@@ -73,6 +73,32 @@ public final class GmwClientTest {
         check("sendRead gives up after its tries", threw);
         mute.close();
 
+        // sendChecked: a silent GMW whose command left its trace counts as sent, with no second send
+        java.net.ServerSocket ranSilently = new java.net.ServerSocket(0);
+        final int[] accepted = {0};
+        Thread ranThread = new Thread(() -> {
+            try { while (true) { java.net.Socket s = ranSilently.accept(); accepted[0]++; } } catch (IOException ignored) { }
+        });
+        ranThread.start();
+        check("sendChecked: trace present after a lost ACK = sent", GmwClient.sendChecked("127.0.0.1", ranSilently.getLocalPort(), "id", 300, () -> true, 50, 3));
+        Thread.sleep(100);
+        check("sendChecked never resends a command that started", accepted[0] == 1);
+        ranSilently.close();
+        // no trace: sent again, and the second send answers
+        java.net.ServerSocket lost = new java.net.ServerSocket(0);
+        Thread lostThread = new Thread(() -> {
+            try {
+                java.net.Socket silent = lost.accept();
+                java.net.Socket answered = lost.accept();
+                answered.getInputStream().read(new byte[64]);
+                answered.getOutputStream().write("ACK1".getBytes("US-ASCII")); answered.getOutputStream().flush();
+                silent.close(); answered.close();
+            } catch (IOException ignored) { }
+        });
+        lostThread.start();
+        check("sendChecked: no trace = sent again", GmwClient.sendChecked("127.0.0.1", lost.getLocalPort(), "id", 300, () -> false, 50, 3));
+        lost.close();
+
         threw = false;
         try { GmwClient.send("127.0.0.1", 1, new String(new char[1001]).replace('\0', 'x'), 500); }
         catch (IOException e) { threw = e.getMessage().contains("1..1000"); }
