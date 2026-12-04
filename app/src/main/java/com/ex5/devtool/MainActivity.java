@@ -4231,13 +4231,13 @@ public class MainActivity extends Activity {
     private static final long APPS_LIST_WAIT_MS = 8000, APPS_DU_WAIT_MS = 18000, APPS_DETAIL_WAIT_MS = 10000;
     private static final long REBOOT_HOLD_MS = 3000;
     private View appsPage, riskyPage;
-    private LinearLayout appsRows, appsDetailBox, appsActionsBox, appsStorageBar, riskyRecent;
+    private LinearLayout appsRows, appsDetailBox, appsActionsBox, appsStorageRows, riskyRecent;
     private boolean appsMsgFromLoad;      // the message line shows a load problem (cleared by the next good load)
     private EditText appsSearch;
     private ScrollView appsListScroll;
     private View appsSelectedRow;
     private boolean appsScrollToSelected;   // set when Tasks opened this page on one app
-    private TextView appsMsg, appsSortButton, appsSortName, appsSortSize, storageText, storageLegend, riskyMsg, riskyGear, riskyRemote;
+    private TextView appsMsg, appsSortButton, appsSortName, appsSortSize, storageText, riskyMsg, riskyGear, riskyRemote;
     private TextView riskyAdbdWireless, riskyAdbdPort, riskyUptime, riskyBootAdb, riskyAdbdButton, riskyRebootButton;
     private final TextView[] appsFilterPills = new TextView[5];
     private final TextView[] appsPermPills = new TextView[3];
@@ -4295,13 +4295,9 @@ public class MainActivity extends Activity {
         storeLeft.addView(cap("Internal storage"));
         storageText = label("…", 24, TEXT, true);
         storeLeft.addView(storageText);
-        appsStorageBar = row();
-        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(-1, dp(12));
-        barParams.topMargin = dp(8);
-        storeLeft.addView(appsStorageBar, barParams);
-        storageLegend = label("", 12, MUTED, false);
-        storageLegend.setPadding(0, dp(6), 0, 0);
-        storeLeft.addView(storageLegend);
+        appsStorageRows = column();
+        appsStorageRows.setPadding(0, dp(6), 0, 0);
+        storeLeft.addView(appsStorageRows);
         store.addView(storeLeft, new LinearLayout.LayoutParams(0, -2, 1f));
         appsSortButton = button("Manage", false);
         appsSortButton.setOnClickListener(v -> setAppsSort(AppList.Sort.SIZE));
@@ -4659,50 +4655,69 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Storage card: one row per part (name, bar as a share of the whole disk, size), then Free. */
     private void paintStorage() {
         if (storageText == null) return;
         long[] s = appsStorage;
+        appsStorageRows.removeAllViews();
         if (s == null || s[0] <= 0) {
             storageText.setText("…");
-            storageLegend.setText("Reading storage…");
-            appsStorageBar.removeAllViews();
+            appsStorageRows.addView(label("Reading storage…", 13, MUTED, false));
             return;
         }
         long total = s[0], free = s[1];
         storageText.setText(AppAdmin.usedPercent(total, free) + "% used");
-        // Measured parts from the root du report (disjoint paths, see AppList.storageBytes). Dev Tool has no slice of
-        // its own: its files are a few hundred KB, invisible in the bar, and they are already inside App data.
+        // Before du arrives nothing is measured: the whole used space is one row called "Used".
         List<AppAdmin.Seg> parts = new ArrayList<>();
         if (appsDu != null) {
-            long[] b = AppList.storageBytes(appsDu);
-            parts.add(new AppAdmin.Seg("Apps", b[AppList.ST_APPS]));
-            parts.add(new AppAdmin.Seg("App data", b[AppList.ST_APP_DATA]));
-            parts.add(new AppAdmin.Seg("Media & files", b[AppList.ST_MEDIA]));
+            for (java.util.Map.Entry<String, Long> en : AppList.storageParts(appsDu).entrySet()) {
+                parts.add(new AppAdmin.Seg(en.getKey(), en.getValue()));
+            }
         }
-        appsStorageBar.removeAllViews();
-        SpannableStringBuilder legend = new SpannableStringBuilder();
-        // Until du arrives nothing is measured, so the whole used space is the remainder: call it plainly "Used".
-        String rest = appsDu == null ? "Used" : "System & other";
+        String rest = appsDu == null ? "Used" : "Not identified";
         for (AppAdmin.Seg g : AppAdmin.storageSegments(total, free, parts, rest)) {
-            int color = storageColor(g.name);
-            View piece = new View(this);
-            piece.setBackgroundColor(color);
-            appsStorageBar.addView(piece, new LinearLayout.LayoutParams(0, -1, (float) g.bytes * 1000f / total));
-            int at = legend.length();
-            legend.append("■ ").append(g.name).append(" ").append(AppList.size(g.bytes)).append("   ");
-            legend.setSpan(new ForegroundColorSpan(color), at, at + 1, 0);
+            appsStorageRows.addView(storageRow(g.name, g.bytes, total, g.name.equals("Free")));
         }
-        if (appsDu == null) legend.append("  (sizes still measuring)");
-        storageLegend.setText(legend);
+        if (appsDu == null) appsStorageRows.addView(label("sizes still measuring", 11, MUTED, false));
+    }
+
+    private LinearLayout storageRow(String name, long bytes, long total, boolean isFree) {
+        LinearLayout line = row();
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setPadding(0, dp(3), 0, dp(3));
+        TextView label = label(name, 13, isFree ? MUTED : TEXT, false);
+        line.addView(label, new LinearLayout.LayoutParams(dp(150), -2));
+        FrameLayout track = new FrameLayout(this);
+        track.setBackground(rounded(INSET, LINE, 4));
+        View fill = new View(this);
+        fill.setBackground(rounded(storageColor(name), storageColor(name), 4));
+        int share = total <= 0 ? 0 : (int) Math.min(1000, bytes * 1000 / total);
+        track.addView(fill, new FrameLayout.LayoutParams(0, -1));
+        LinearLayout.LayoutParams trackParams = new LinearLayout.LayoutParams(0, dp(8), 1f);
+        line.addView(track, trackParams);
+        track.post(() -> {
+            FrameLayout.LayoutParams fp = (FrameLayout.LayoutParams) fill.getLayoutParams();
+            fp.width = track.getWidth() * share / 1000;
+            fill.setLayoutParams(fp);
+        });
+        TextView size = label(AppList.size(bytes), 13, isFree ? MUTED : TEXT, false);
+        size.setTypeface(Typeface.MONOSPACE);
+        size.setGravity(Gravity.END);
+        line.addView(size, new LinearLayout.LayoutParams(dp(74), -2));
+        return line;
     }
 
     private int storageColor(String name) {
         switch (name) {
-            case "Apps": return ACCENT;
-            case "App data": return WARN;
-            case "Media & files": return OK;
-            case "System & other":
-            case "Used": return alpha(MUTED, 0x88);
+            case AppList.PART_APPS: return ACCENT;
+            case AppList.PART_APP_DATA: return WARN;
+            case AppList.PART_MEDIA: return OK;
+            case AppList.PART_LOGS: return 0xFF5B8DEF;
+            case AppList.PART_TEMP: return 0xFFA05CC0;
+            case AppList.PART_OTHER_USERS: return 0xFFC97AD6;
+            case AppList.PART_SYSTEM: return 0xFF8A8780;
+            case "Used":
+            case "Not identified": return 0xFF4A4A44;
             default: return RAISED_LINE;   // Free
         }
     }

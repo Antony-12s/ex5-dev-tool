@@ -58,13 +58,13 @@ public final class AppList {
     }
 
     /**
-     * Root command writing duReport(tag), or null. du -sk lines: per-app data (CE and DE) of both users, the shared
-     * storage top level of both users, and the installed app code (/data/app APKs, /data/dalvik-cache ART files).
-     * The paths never overlap, so summing them never counts a byte twice.
+     * Root command writing duReport(tag), or null. du -sk lines for the storage bar (see storageParts) and the
+     * per-app sizes: per-app dirs of both users, the top level of their shared storage, installed app code, logs,
+     * temp, other user 10, and system dirs. Whole roots and single levels only, so no byte is counted twice.
      */
     public static String duCommand(String dir, String tag) {
         if (!isTag(tag)) return null;
-        return "D=" + dir + ";(rm -f $D/" + DU_PREFIX + "*.txt;du -sk /data/user/0/* /data/user/11/* /data/user_de/0/* /data/user_de/11/* /data/media/0/* /data/media/11/* /data/app /data/dalvik-cache >$D/.du 2>/dev/null;chmod 666 $D/.du;mv $D/.du $D/"
+        return "D=" + dir + ";(rm -f $D/" + DU_PREFIX + "*.txt;du -sk /data/user/0/* /data/user/11/* /data/user_de/0/* /data/user_de/11/* /data/media/0/* /data/media/11/* /data/app /data/dalvik-cache /data/log /data/local /data/user/10 /data/user_de/10 /data/media/10 /data/vendor /data/system /data/system_ce /data/system_de /data/misc /data/McuLog /data/kernellog /data/tombstones /data/data >$D/.du 2>/dev/null;chmod 666 $D/.du;mv $D/.du $D/"
                 + duReport(tag) + ") </dev/null >/dev/null 2>&1 &";
     }
 
@@ -121,26 +121,40 @@ public final class AppList {
         return new long[] {android, other};
     }
 
-    /** Index of each storage bar part in storageBytes(). */
-    public static final int ST_APPS = 0, ST_APP_DATA = 1, ST_MEDIA = 2;
+    public static final String PART_APPS = "Apps", PART_APP_DATA = "App data", PART_MEDIA = "Media & files",
+            PART_LOGS = "Car logs", PART_TEMP = "Temp files", PART_OTHER_USERS = "Other users", PART_SYSTEM = "System";
+    /** Storage bar parts in display order. */
+    public static final List<String> PARTS = java.util.Arrays.asList(PART_APPS, PART_APP_DATA, PART_MEDIA,
+            PART_LOGS, PART_TEMP, PART_OTHER_USERS, PART_SYSTEM);
+    private static final String[] OTHER_USER_ROOTS = {"/data/user/10", "/data/user_de/10", "/data/media/10"};
+    private static final String[] SYSTEM_ROOTS = {"/data/vendor", "/data/system", "/data/system_ce", "/data/system_de",
+            "/data/misc", "/data/McuLog", "/data/kernellog", "/data/tombstones", "/data/data"};
 
     /**
-     * Measured bytes for the storage bar from the du map, one value per ST_* index:
-     * apps = /data/app + /data/dalvik-cache (installed APKs and their compiled code);
-     * app data = every per-app dir of /data/user/U and /data/user_de/U plus /data/media/U/Android (app files on shared storage);
-     * media = the rest of /data/media/U (photos, downloads, other user files).
-     * Only direct children of the listed roots count (one path level), so a deeper line can never be added twice.
+     * Measured bytes per storage part, from the du map. Each du line counts for at most one part: whole roots
+     * (logs, temp, other user, system, installed apps) or one path level under a user root (app data, media).
+     * Lines that match no part (e.g. a deeper path) are ignored, so nothing is counted twice.
      */
-    public static long[] storageBytes(Map<String, Long> du) {
-        long[] out = new long[3];
+    public static Map<String, Long> storageParts(Map<String, Long> du) {
+        Map<String, Long> out = new LinkedHashMap<>();
+        for (String part : PARTS) out.put(part, 0L);
         for (Map.Entry<String, Long> en : du.entrySet()) {
-            String path = en.getKey();
-            long bytes = en.getValue() == null ? 0 : Math.max(0, en.getValue());
-            if (path.equals("/data/app") || path.equals("/data/dalvik-cache")) out[ST_APPS] += bytes;
-            else if (childOfUserRoot(path, "/data/user/") || childOfUserRoot(path, "/data/user_de/")) out[ST_APP_DATA] += bytes;
-            else if (childOfUserRoot(path, "/data/media/")) out[path.endsWith("/Android") ? ST_APP_DATA : ST_MEDIA] += bytes;
+            String part = partOf(en.getKey());
+            if (part != null) out.put(part, out.get(part) + Math.max(0, en.getValue() == null ? 0 : en.getValue()));
         }
         return out;
+    }
+
+    /** Storage part of one du path, or null when the path is not counted. */
+    static String partOf(String path) {
+        if (path.equals("/data/app") || path.equals("/data/dalvik-cache")) return PART_APPS;
+        if (path.equals("/data/log")) return PART_LOGS;
+        if (path.equals("/data/local")) return PART_TEMP;
+        for (String root : OTHER_USER_ROOTS) if (path.equals(root)) return PART_OTHER_USERS;
+        for (String root : SYSTEM_ROOTS) if (path.equals(root)) return PART_SYSTEM;
+        if (childOfUserRoot(path, "/data/user/") || childOfUserRoot(path, "/data/user_de/")) return PART_APP_DATA;
+        if (childOfUserRoot(path, "/data/media/")) return path.endsWith("/Android") ? PART_APP_DATA : PART_MEDIA;
+        return null;
     }
 
     /** True for root + "U/name" with U a known user and name a single path segment. */
