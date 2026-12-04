@@ -192,3 +192,27 @@
   - Tasks: Status column dropped; heat is a soft pill in 3 steps (5 / 20 / 50 % of the old full-scale values).
   - Rail: grouped Connect / Look / Manage / About with the same page ids; items 48 dp so 10 items and 3 captions fit the
     car's 668 dp window; the static "v0.1" footer line was dropped (the real version is on About).
+- Signals and Log as built (owner answers to design/ui/v4/signals.md and log.md, plus choices made while coding):
+  - Signals: row tap opens the detail dialog (all technical fields, Close + Pin to top / Unpin as the blue button); pinning
+    is a 48 dp star at the row start. Table = name + value + updated; a Columns dialog adds Prop ID / Hex / Type / Area /
+    Access / Mode back, at most 3 at a time (more would squeeze the name column below ~250 dp at 1280 dp), saved in prefs.
+  - Signals labels: `SignalText.label` drops a group prefix (PERF, ENV, INFO, HVAC, CARINFO; for ADAPT the module prefix),
+    sentence case, acronyms kept ("ABS active"). No static name map, so GEAR_SELECTION reads "Gear selection", not the
+    mock's "Gear lever". Rows without a name show a muted "Vendor property" (APVP: "Unknown signal") with the hex id as
+    the grey second line; APVP rows keep their module as the second line (their names are not snake case).
+  - Signals: changed rows = neutral raised row + "was X" under the value (cut at 24 characters; "new since the snapshot"
+    when the key was not in it). The 5 s accent on a fresh value and the change flash stay (motion, per signals.md).
+    Live only, no Pause. Export CSV is the only blue button; in ADAPT it becomes a plain disabled "No CSV".
+  - Signals: export results ride at the end of the header sentence with the file name only; the full path goes to the
+    ADB activity history ("Signals CSV saved: ..."). Errors are one sentence + Retry in the card (APVP table missing,
+    ADAPT refused); "VHAL not reachable" has no action because the stream reconnects by itself.
+  - Signals: the "Changed N" count without a snapshot counts rows that changed at least once since first seen (the same
+    rows the filter shows).
+  - Log: one Filter button opens the levels + tags dialog; its text is `Logcat.filterSummary` ("Debug to Error · all tags",
+    "Error only · adbd", "2 tags"). Header actions Pause/Resume, Clear view (view only), Save... (blue). Lines show the
+    time once per second in a gutter (seconds only, ms in the expanded line), level badge (E red, W amber), tag, 15 sp
+    message; tap expands in place with PID and the exact time. Error lines lightly red-tinted.
+  - Log line rows are 34 dp, not 48 dp: they are text to read, the tap only expands; 48 dp lines would show about 8 lines
+    on the car's 668 dp window. Every button and dialog row on the page is 48 dp.
+  - Log: recording strip = one slim card (switch, title, one-line hint, size on the right; the thin bar only while on);
+    its confirm is unchanged. Save dialog = radio tiles per the mock; masking and the raw warning unchanged.

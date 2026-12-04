@@ -718,7 +718,7 @@ public class MainActivity extends Activity {
         return sb;
     }
 
-    // ---- Log page (design/ui/log/log-C-wide-taglist.html) ---------------------------------
+    // ---- Log page (design/ui/v4/log.html): logcat viewer, header actions, one Filter dialog, slim recording strip ---------------------------------
 
     private static final int LOG_KEEP = 5000;        // lines kept in memory for the view
     private static final int LOG_READ = 256 * 1024;  // most bytes read from the log file per tick
@@ -729,8 +729,10 @@ public class MainActivity extends Activity {
     private final List<Logcat.Line> logShown = new ArrayList<>();
     private BaseAdapter logAdapter;
     private ListView logList;
-    private TextView logStatus, logPauseBtn, logTagsBtn, logRecTitle, logRecInfo;
-    private final TextView[] logChips = new TextView[Logcat.LEVELS.length()];
+    private TextView logStatus, logPauseBtn, logFilterSum, logRecTitle, logRecInfo, logHint, logErrorText;
+    private LinearLayout logErrorRow;
+    /** Lines the user tapped open (by identity; cleared with the view). */
+    private final Set<Logcat.Line> logExpanded = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private SwitchView logRecSwitch;
     private BarView logRecBar;
     private String logError, logNote;
@@ -753,68 +755,73 @@ public class MainActivity extends Activity {
     }
 
     private void buildLogPage(LinearLayout main) {
-        main.setPadding(dp(24), dp(22), dp(24), dp(22));
+        main.setPadding(dp(24), dp(16), dp(24), dp(20));
+        logStatus = label("", 15, MUTED, false);
+        LinearLayout head = pageHeader("Log", logStatus);
+        logPauseBtn = button("Pause", false);
+        logPauseBtn.setOnClickListener(v -> { logPaused = !logPaused; paintLog(); });
+        head.addView(logPauseBtn, marginLeft(12));
+        TextView clear = button("Clear view", false);
+        // the view only: the car's own log is untouched
+        clear.setOnClickListener(v -> { logLines.clear(); logExpanded.clear(); logNote = null; paintLog(); });
+        head.addView(clear, marginLeft(12));
+        TextView save = button("Save\u2026", true);
+        save.setOnClickListener(v -> showLogSave());
+        head.addView(save, marginLeft(12));
+        main.addView(head);
+
         LinearLayout c = column();
         c.setBackground(rounded(PANEL, LINE, 16));
-        c.setPadding(dp(20), dp(16), dp(20), dp(16));
-        main.addView(c, new LinearLayout.LayoutParams(-1, 0, 1f));
-
-        LinearLayout head = row();
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(cap("LOGCAT"));
-        logStatus = label("", 13, MUTED, false);
-        head.addView(logStatus, withMarginLeft(0, -2, 1f, 16));
-        logPauseBtn = smallButton("Pause", false);
-        logPauseBtn.setOnClickListener(v -> { logPaused = !logPaused; paintLog(); });
-        head.addView(logPauseBtn, marginLeft(8));
-        TextView clear = smallButton("Clear", false);
-        clear.setOnClickListener(v -> { logLines.clear(); logNote = null; paintLog(); });   // the view only, not the car's log
-        head.addView(clear, marginLeft(8));
-        TextView save = smallButton("Save\u2026", true);
-        save.setOnClickListener(v -> showLogSave());
-        head.addView(save, marginLeft(8));
-        c.addView(head);
+        c.setPadding(dp(20), dp(16), dp(20), dp(6));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, 0, 1f);
+        cp.topMargin = dp(12);
+        main.addView(c, cp);
 
         LinearLayout tb = row();
         tb.setGravity(Gravity.CENTER_VERTICAL);
-        tb.setPadding(0, dp(12), 0, 0);
-        EditText search = new EditText(this);
-        search.setHint("Search text, tag or PID");
-        search.setHintTextColor(INK3);
-        search.setTextColor(TEXT);
-        search.setSingleLine(true);
-        search.setBackground(rounded(BG, LINE, 10));
-        search.setPadding(dp(14), dp(8), dp(14), dp(8));
-        search.setMinHeight(dp(40));
-        search.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 13 * density);
-        search.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int n) { }
-            @Override public void onTextChanged(CharSequence s, int a, int b, int n) { }
-            @Override public void afterTextChanged(Editable s) { logFilter.query = s.toString(); paintLog(); }
-        });
-        tb.addView(search, new LinearLayout.LayoutParams(0, -2, 1f));
-        for (int k = 0; k < logChips.length; k++) {
-            TextView chip = label(String.valueOf(Logcat.LEVELS.charAt(k)), 13, MUTED, true);
-            chip.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-            chip.setGravity(Gravity.CENTER);
-            chip.setMinWidth(dp(40));
-            chip.setMinHeight(dp(40));
-            final int level = k;
-            chip.setOnClickListener(v -> { logFilter.levels[level] = !logFilter.levels[level]; paintLog(); });
-            logChips[k] = chip;
-            tb.addView(chip, marginLeft(k == 0 ? 12 : 6));
-        }
-        logTagsBtn = smallButton("Tags \u25be", false);
-        logTagsBtn.setOnClickListener(this::showLogTags);
-        logTagsBtn.setMinWidth(dp(118));   // "Tags · 3" must not push the level chips around
-        tb.addView(logTagsBtn, marginLeft(12));
+        EditText search = searchBox("Search text, tag or PID");
+        search.addTextChangedListener(afterChange(() -> { logFilter.query = search.getText().toString(); paintLog(); }));
+        tb.addView(search, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        // one Filter button (levels + tags in a dialog); its text says what is filtered
+        LinearLayout fb = row();
+        fb.setGravity(Gravity.CENTER_VERTICAL);
+        fb.setMinimumHeight(dp(48));
+        fb.setPadding(dp(18), 0, dp(14), 0);
+        fb.setBackground(rounded(RAISED, RAISED_LINE, 12));
+        fb.addView(label("Filter", 15, TEXT, true));
+        logFilterSum = label("", 13, MUTED, false);
+        logFilterSum.setSingleLine(true);
+        logFilterSum.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        logFilterSum.setMaxWidth(dp(300));
+        fb.addView(logFilterSum, marginLeft(10));
+        fb.addView(label("\u25be", 13, INK3, false), marginLeft(10));
+        fb.setClickable(true);
+        fb.setOnClickListener(v -> showLogFilter());
+        tb.addView(fb, marginLeft(12));
         c.addView(tb);
+
+        // rule 9: "Log not coming: …" + one Retry
+        logErrorRow = row();
+        logErrorRow.setGravity(Gravity.CENTER_VERTICAL);
+        logErrorRow.setMinimumHeight(dp(48));
+        logErrorRow.setPadding(dp(16), 0, dp(6), 0);
+        logErrorRow.setBackground(rounded(RAISED, RAISED_LINE, 12));
+        logErrorText = label("", 14, WARN, false);
+        logErrorRow.addView(logErrorText, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView retry = ghostButton("Retry");
+        retry.setTextColor(TEXT);
+        retry.setOnClickListener(v -> {
+            logError = null;
+            statsExec.execute(() -> { logTail = null; logStartMs = 0; });
+            paintLog();
+            tickLog();
+        });
+        logErrorRow.addView(retry);
+        logErrorRow.setVisibility(View.GONE);
+        c.addView(logErrorRow, topMargin(10));
 
         logList = new ListView(this);
         logList.setDivider(null);
-        logList.setBackground(rounded(BG, LINE, 12));
-        logList.setPadding(0, dp(6), 0, dp(6));
-        logList.setClipToPadding(false);
         logList.setTranscriptMode(ListView.TRANSCRIPT_MODE_NORMAL);   // follows new lines only while at the bottom
         logList.setStackFromBottom(true);
         logAdapter = new BaseAdapter() {
@@ -822,53 +829,131 @@ public class MainActivity extends Activity {
             @Override public Object getItem(int i) { return logShown.get(i); }
             @Override public long getItemId(int i) { return i; }
             @Override public View getView(int i, View convert, ViewGroup parent) {
-                TextView t = convert instanceof TextView ? (TextView) convert : logRowView();
-                t.setText(logText(logShown.get(i)));
-                return t;
+                View v = convert != null && convert.getTag() instanceof LogHolder ? convert : makeLogRow();
+                bindLogRow((LogHolder) v.getTag(), i);
+                return v;
             }
         };
         logList.setAdapter(logAdapter);
+        logList.setOnItemClickListener((parent, view, position, id) -> {
+            if (position >= logShown.size()) return;
+            Logcat.Line l = logShown.get(position);
+            if (!logExpanded.remove(l)) {
+                if (logExpanded.size() >= 200) logExpanded.clear();
+                logExpanded.add(l);
+            }
+            logAdapter.notifyDataSetChanged();
+        });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1f);
-        lp.topMargin = dp(12);
+        lp.topMargin = dp(10);
         c.addView(logList, lp);
+        logHint = label("", 13, INK3, false);
+        logHint.setGravity(Gravity.END);
+        logHint.setSingleLine(true);
+        logHint.setPadding(0, dp(4), dp(8), dp(4));
+        c.addView(logHint, new LinearLayout.LayoutParams(-1, -2));
 
+        // recording strip: one slim card (switch, title, one-line hint, state on the right)
         LinearLayout rec = row();
         rec.setGravity(Gravity.CENTER_VERTICAL);
         rec.setBackground(rounded(PANEL, LINE, 16));
-        rec.setPadding(dp(20), dp(14), dp(20), dp(14));
+        rec.setPadding(dp(14), dp(6), dp(20), dp(6));
         logRecSwitch = new SwitchView(this);
         logRecSwitch.setOnClickListener(v -> toggleLogRecord());
-        rec.addView(logRecSwitch, new LinearLayout.LayoutParams(dp(58), dp(30)));
+        rec.addView(switchTarget(logRecSwitch), new LinearLayout.LayoutParams(dp(64), dp(48)));
         LinearLayout txt = column();
-        LinearLayout tr = row();
-        tr.setGravity(Gravity.CENTER_VERTICAL);
         logRecTitle = label("Record in the background", 15, TEXT, true);
-        tr.addView(logRecTitle, new LinearLayout.LayoutParams(0, -2, 1f));
-        logRecInfo = label("", 13, MUTED, false);
-        tr.addView(logRecInfo);
-        txt.addView(tr);
-        logRecBar = new BarView(this);
-        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, dp(6));
-        bl.topMargin = dp(8);
-        txt.addView(logRecBar, bl);
-        TextView hint = label("Keeps running after you leave this page, until you turn it off or the car restarts. "
-                + "The oldest part is dropped at 200 MB. Saved logs go to Files \u203a Logs.", 12, MUTED, false);
-        hint.setPadding(0, dp(6), 0, 0);
+        logRecTitle.setSingleLine(true);
+        txt.addView(logRecTitle);
+        TextView hint = label("Keeps logging after you leave this page, up to 200 MB. Saved logs go to Files \u203a Logs.", 13, MUTED, false);
+        hint.setSingleLine(true);
+        hint.setEllipsize(android.text.TextUtils.TruncateAt.END);
         txt.addView(hint);
-        rec.addView(txt, withMarginLeft(0, -2, 1f, 16));
-        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
-        rl.topMargin = dp(14);
-        main.addView(rec, rl);
+        logRecBar = new BarView(this);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, dp(4));
+        bl.topMargin = dp(6);
+        txt.addView(logRecBar, bl);
+        rec.addView(txt, withMarginLeft(0, -2, 1f, 12));
+        logRecInfo = label("", 13, MUTED, false);
+        logRecInfo.setSingleLine(true);
+        rec.addView(logRecInfo, marginLeft(16));
+        main.addView(rec, topMargin(12));
         paintLog();
     }
 
-    private TextView logRowView() {
-        TextView t = label("", 12, TEXT, false);
-        t.setTypeface(Typeface.MONOSPACE);
-        t.setSingleLine(true);
-        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        t.setPadding(dp(12), dp(1), dp(12), dp(1));
-        return t;
+    private static final class LogHolder {
+        View rule;
+        LinearLayout line;
+        TextView time, badge, tag, msg, meta;
+    }
+
+    /** Log line (design/ui/v4/log.html): second gutter, level badge, tag, message; PID + exact time when expanded. */
+    private View makeLogRow() {
+        LogHolder h = new LogHolder();
+        LinearLayout outer = column();
+        h.rule = new View(this);
+        h.rule.setBackgroundColor(LINE);
+        outer.addView(h.rule, new LinearLayout.LayoutParams(-1, 1));
+        h.line = row();
+        h.line.setPadding(dp(8), dp(5), dp(8), dp(5));
+        h.line.setMinimumHeight(dp(34));
+        h.time = label("", 13, INK3, false);
+        h.time.setSingleLine(true);
+        h.time.setPadding(0, dp(2), 0, 0);
+        h.line.addView(h.time, new LinearLayout.LayoutParams(dp(78), -2));
+        h.badge = label("", 12, MUTED, true);
+        h.badge.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(22), dp(22));
+        bp.leftMargin = dp(8);
+        h.line.addView(h.badge, bp);
+        h.tag = label("", 13, MUTED, false);
+        h.tag.setSingleLine(true);
+        h.tag.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        h.tag.setPadding(0, dp(2), 0, 0);
+        h.line.addView(h.tag, withMarginLeft(dp(164), -2, 0f, 14));
+        LinearLayout body = column();
+        h.msg = label("", 15, TEXT, false);
+        h.meta = label("", 12, INK3, false);
+        h.meta.setTypeface(Typeface.MONOSPACE);
+        body.addView(h.msg);
+        body.addView(h.meta, topMargin(4));
+        h.line.addView(body, withMarginLeft(0, -2, 1f, 14));
+        outer.addView(h.line, new LinearLayout.LayoutParams(-1, -2));
+        outer.setTag(h);
+        return outer;
+    }
+
+    private void bindLogRow(LogHolder h, int i) {
+        Logcat.Line l = logShown.get(i);
+        String sec = Logcat.gutterTime(l);
+        boolean showTime = !sec.isEmpty() && (i == 0 || !sec.equals(Logcat.gutterTime(logShown.get(i - 1))));
+        h.time.setText(showTime ? sec : "");
+        h.rule.setVisibility(showTime && i > 0 ? View.VISIBLE : View.INVISIBLE);
+        boolean open = logExpanded.contains(l);
+        boolean error = false;
+        if (l.level == '?') {
+            h.badge.setText("");
+            h.badge.setBackground(null);
+            h.tag.setText("");
+            h.msg.setText(logHighlight(l.raw));
+            h.msg.setTextColor(INK3);
+        } else {
+            char c = l.chip();
+            error = c == 'E';
+            int color = levelColor(c);
+            h.badge.setText(String.valueOf(l.level));
+            h.badge.setTextColor(color);
+            h.badge.setBackground(c == 'E' || c == 'W' ? rounded(alpha(color, 0x2e), alpha(color, 0x2e), 6) : null);
+            h.tag.setText(logHighlight(l.tag));
+            h.msg.setText(logHighlight(l.msg));
+            h.msg.setTextColor(TEXT);
+        }
+        h.msg.setSingleLine(!open);
+        if (!open) h.msg.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        boolean meta = open && l.level != '?';
+        h.meta.setVisibility(meta ? View.VISIBLE : View.GONE);
+        if (meta) h.meta.setText("PID " + l.pid + " \u00b7 " + l.time);
+        h.line.setBackground(open ? rounded(RAISED, RAISED_LINE, 8) : error ? rounded(alpha(BAD, 0x1c), alpha(BAD, 0x1c), 8) : null);
     }
 
     private static int levelColor(char chip) {
@@ -881,24 +966,14 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** time, PID, level, tag, message; the search term highlighted. */
-    private CharSequence logText(Logcat.Line l) {
-        SpannableStringBuilder b = new SpannableStringBuilder();
-        if (l.level == '?') {
-            span(b, l.raw, INK3, false);
-        } else {
-            span(b, l.time + " ", INK3, false);
-            span(b, String.format(Locale.US, "%6d ", l.pid), INK3, false);
-            span(b, " " + l.level + "  ", levelColor(l.chip()), true);
-            span(b, l.tag + "  ", MUTED, false);
-            span(b, l.msg, TEXT, false);
-        }
+    /** The search term highlighted in a piece of a line. */
+    private CharSequence logHighlight(String s) {
         String q = logFilter.query.trim().toLowerCase(Locale.ROOT);
-        if (!q.isEmpty()) {
-            String low = b.toString().toLowerCase(Locale.ROOT);
-            for (int i = low.indexOf(q); i >= 0; i = low.indexOf(q, i + q.length()))
-                b.setSpan(new android.text.style.BackgroundColorSpan(alpha(ACCENT, 90)), i, i + q.length(), 0);
-        }
+        if (q.isEmpty() || s.isEmpty()) return s;
+        SpannableStringBuilder b = new SpannableStringBuilder(s);
+        String low = s.toLowerCase(Locale.ROOT);
+        for (int i = low.indexOf(q); i >= 0; i = low.indexOf(q, i + q.length()))
+            b.setSpan(new android.text.style.BackgroundColorSpan(alpha(ACCENT, 90)), i, i + q.length(), 0);
         return b;
     }
 
@@ -914,34 +989,32 @@ public class MainActivity extends Activity {
         logShown.clear();
         logShown.addAll(Logcat.filter(logLines, logFilter));
         logAdapter.notifyDataSetChanged();
-        String count = String.format(Locale.US, "%,d lines shown of %,d", logShown.size(), logLines.size());
         if (logError != null) {
             logStatus.setText("Log not coming: " + logError);
             logStatus.setTextColor(WARN);
+            logErrorText.setText("Log not coming: " + logError);
+            logErrorRow.setVisibility(View.VISIBLE);
         } else {
-            String state = logPaused ? "Paused" : logRecOn ? "Live \u00b7 from the recording" : "Live";
-            logStatus.setText(state + " \u00b7 " + count + (logNote == null ? "" : " \u00b7 " + logNote));
+            logStatus.setText(Logcat.headline(logPaused, logRecOn, logShown.size(), logLines.size())
+                    + (logNote == null ? "" : " \u00b7 " + logNote));
             logStatus.setTextColor(logPaused ? WARN : MUTED);
+            logErrorRow.setVisibility(View.GONE);
         }
         logPauseBtn.setText(logPaused ? "Resume" : "Pause");
-        for (int k = 0; k < logChips.length; k++) {
-            boolean on = logFilter.levels[k];
-            char lv = Logcat.LEVELS.charAt(k);
-            logChips[k].setTextColor(on ? (lv == 'V' || lv == 'D' ? TEXT : levelColor(lv)) : INK3);
-            logChips[k].setBackground(rounded(on ? RAISED : PANEL, on ? INK3 : LINE, 9));
-        }
-        int n = logFilter.tags.size();
-        logTagsBtn.setText(n == 0 ? "Tags \u25be" : "Tags \u00b7 " + n + " \u25be");
+        logFilterSum.setText(Logcat.filterSummary(logFilter));
+        logHint.setText(logPaused ? "Paused \u00b7 new lines wait until you resume \u00b7 tap a line to see it whole"
+                : "Following new lines \u00b7 tap a line to see it whole");
         paintLogRec();
     }
 
     private void paintLogRec() {
         if (logRecSwitch == null) return;
         if (logRecSwitch.isChecked() != logRecOn) logRecSwitch.setChecked(logRecOn);
-        logRecTitle.setText(logRecOn ? "\u25cf Recording in the background" : "Record in the background");
-        String size = String.format(Locale.US, "%.1f MB of %d MB", logRecBytes / 1048576.0, Logcat.REC_CAP_BYTES / 1048576);
-        logRecInfo.setText(logRecOn ? "since " + new SimpleDateFormat("HH:mm", Locale.US).format(new Date(logRecSince)) + " \u00b7 " + size
+        logRecTitle.setText(logRecOn ? "\u25cf Recording since " + new SimpleDateFormat("HH:mm", Locale.US).format(new Date(logRecSince))
+                : "Record in the background");
+        logRecInfo.setText(logRecOn ? String.format(Locale.US, "%.1f MB of %d MB", logRecBytes / 1048576.0, Logcat.REC_CAP_BYTES / 1048576)
                 : logRecBytes > 0 ? "Off \u00b7 last recording " + String.format(Locale.US, "%.1f MB", logRecBytes / 1048576.0) : "Off");
+        logRecBar.setVisibility(logRecOn ? View.VISIBLE : View.GONE);
         logRecBar.setFraction(Math.min(1f, logRecBytes / (float) Logcat.REC_CAP_BYTES));
     }
 
@@ -1058,40 +1131,57 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    /** Ticked tag list under the Tags button: most lines first, a find box, and Clear tags. */
-    private void showLogTags(View anchor) {
-        LinearLayout box = column();
-        box.setBackground(rounded(PANEL, INK3, 14));
-        box.setPadding(dp(14), dp(12), dp(14), dp(12));
-        EditText find = new EditText(this);
-        find.setHint("Find a tag");
-        find.setHintTextColor(INK3);
-        find.setTextColor(TEXT);
-        find.setSingleLine(true);
-        find.setBackground(rounded(BG, LINE, 9));
-        find.setPadding(dp(12), dp(6), dp(12), dp(6));
-        find.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 13 * density);
-        box.addView(find, new LinearLayout.LayoutParams(-1, dp(38)));
-        LinearLayout rows = column();
+    /** Filter dialog (design/ui/v4/log-dlg-filter.html): levels as five toggles, then the tags with a find box. */
+    private void showLogFilter() {
+        final Dialog dialog = newDialog();
+        LinearLayout box = dialogBox("Filter log");
+        box.addView(label("Changes the view right away. Save \u203a This view keeps the same filter.", 15, MUTED, false), topMargin(6));
+        box.addView(cap("LEVELS"), topMargin(16));
+        LinearLayout lv = row();
+        final TextView[] chips = new TextView[Logcat.LEVELS.length()];
+        final Runnable paintChips = () -> {
+            for (int k = 0; k < chips.length; k++) {
+                boolean on = logFilter.levels[k];
+                char lc = Logcat.LEVELS.charAt(k);
+                SpannableStringBuilder b = new SpannableStringBuilder();
+                span(b, "\u25cf  ", on ? (lc == 'V' ? INK3 : levelColor(lc)) : INK4, false);
+                span(b, Logcat.LEVEL_NAMES[k], on ? TEXT : INK3, false);
+                chips[k].setText(b);
+                chips[k].setBackground(on ? rounded(RAISED, RAISED_LINE, 12) : rounded(PANEL, LINE, 12));
+            }
+        };
+        for (int k = 0; k < chips.length; k++) {
+            final int level = k;
+            TextView chip = label("", 14, TEXT, false);
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setOnClickListener(v -> { logFilter.levels[level] = !logFilter.levels[level]; paintChips.run(); paintLog(); });
+            chips[k] = chip;
+            lv.addView(chip, withMarginLeft(0, dp(48), 1f, k == 0 ? 0 : 8));
+        }
+        paintChips.run();
+        box.addView(lv, topMargin(8));
+        LinearLayout th = row();
+        th.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView tagsCap = cap("TAGS");
+        th.addView(tagsCap, new LinearLayout.LayoutParams(0, -2, 1f));
+        th.addView(label("Most lines first", 12, INK3, false));
+        box.addView(th, topMargin(16));
+        final EditText find = searchBox("Find a tag");
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, dp(48));
+        fl.topMargin = dp(8);
+        box.addView(find, fl);
+        final LinearLayout rows = column();
         ScrollView sv = new ScrollView(this);
         sv.addView(rows);
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, dp(340));
-        sp.topMargin = dp(6);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, dp(216));   // ~4.5 rows: the dialog fits 668 dp
+        sp.topMargin = dp(4);
         box.addView(sv, sp);
-        LinearLayout foot = row();
-        foot.setPadding(0, dp(8), 0, 0);
-        TextView clear = label("Clear tags", 13, ACCENT, false);
-        clear.setMinHeight(dp(36));
-        clear.setGravity(Gravity.CENTER_VERTICAL);
-        foot.addView(clear, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView order = label("Most lines first", 12, INK3, false);
-        order.setGravity(Gravity.CENTER_VERTICAL);
-        order.setMinHeight(dp(36));
-        foot.addView(order);
-        box.addView(foot);
         final List<Map.Entry<String, Integer>> counts = Logcat.tagCounts(logLines);
         final Runnable[] fill = new Runnable[1];
         fill[0] = () -> {
+            int n = logFilter.tags.size();
+            tagsCap.setText(n == 0 ? "TAGS \u00b7 ALL" : "TAGS \u00b7 " + n + " PICKED");
             rows.removeAllViews();
             String q = find.getText().toString().trim().toLowerCase(Locale.ROOT);
             List<Map.Entry<String, Integer>> list = new ArrayList<>();
@@ -1108,89 +1198,126 @@ public class MainActivity extends Activity {
                 final String tag = e.getKey();
                 LinearLayout r = row();
                 r.setGravity(Gravity.CENTER_VERTICAL);
-                r.setMinimumHeight(dp(40));
-                View bx = new View(this);
-                boolean on = logFilter.tags.contains(tag);
-                bx.setBackground(rounded(on ? ACCENT : 0, on ? ACCENT : INK3, 5));
-                r.addView(bx, new LinearLayout.LayoutParams(dp(18), dp(18)));
-                r.addView(label(tag, 14, TEXT, false), withMarginLeft(0, -2, 1f, 12));
-                TextView n = label(String.valueOf(e.getValue()), 12, INK3, false);
-                n.setTypeface(Typeface.MONOSPACE);
-                r.addView(n);
+                r.setPadding(dp(6), 0, dp(6), 0);
+                r.addView(checkBox(logFilter.tags.contains(tag)), new LinearLayout.LayoutParams(dp(22), dp(22)));
+                TextView name = label(tag, 15, TEXT, false);
+                name.setSingleLine(true);
+                name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                r.addView(name, withMarginLeft(0, -2, 1f, 14));
+                int c = e.getValue();
+                r.addView(label(String.format(Locale.US, "%,d %s", c, c == 1 ? "line" : "lines"), 13, INK3, false), marginLeft(8));
                 r.setOnClickListener(v -> {
                     if (!logFilter.tags.remove(tag)) logFilter.tags.add(tag);
                     fill[0].run();
                     paintLog();
                 });
-                rows.addView(r);
+                if (shown > 1) rows.addView(divider());
+                rows.addView(r, new LinearLayout.LayoutParams(-1, dp(48)));
             }
-            if (shown == 0) rows.addView(label(counts.isEmpty() ? "No tags yet" : "No tag matches", 13, INK3, false));
+            if (shown == 0) {
+                TextView none = label(counts.isEmpty() ? "No tags yet" : "No tag matches", 14, INK3, false);
+                none.setPadding(dp(6), dp(14), 0, 0);
+                rows.addView(none);
+            }
         };
-        find.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int n) { }
-            @Override public void onTextChanged(CharSequence s, int a, int b, int n) { }
-            @Override public void afterTextChanged(Editable s) { fill[0].run(); }
-        });
-        clear.setOnClickListener(v -> { logFilter.tags.clear(); fill[0].run(); paintLog(); });
+        find.addTextChangedListener(afterChange(() -> fill[0].run()));
         fill[0].run();
-        android.widget.PopupWindow pw = new android.widget.PopupWindow(box, dp(320), -2, true);
-        pw.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
-        pw.setOutsideTouchable(true);
-        pw.showAsDropDown(anchor, anchor.getWidth() - dp(320), dp(6));
+        LinearLayout foot = row();
+        foot.setGravity(Gravity.CENTER_VERTICAL);
+        TextView clear = ghostButton("Clear tags");
+        clear.setTextColor(TEXT);
+        clear.setOnClickListener(v -> { logFilter.tags.clear(); fill[0].run(); paintLog(); });
+        foot.addView(clear);
+        foot.addView(spacer());
+        TextView done = button("Done", true);
+        done.setOnClickListener(v -> dismissAnimated(dialog));
+        foot.addView(done);
+        box.addView(foot, topMargin(14));
+        showDialog(dialog, box, 620);
     }
 
-    /** Save: this view or the whole recording, masked (default) or raw with a warning. */
+    /** Radio tile for the Save dialog: a ring (filled while picked), the title (+ an optional chip) and a muted line. */
+    private LinearLayout radioTile(String title, String sub, View chip) {
+        LinearLayout t = row();
+        t.setPadding(dp(16), dp(12), dp(16), dp(12));
+        t.setMinimumHeight(dp(56));
+        View ring = new View(this);
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(dp(20), dp(20));
+        rp.topMargin = dp(1);
+        t.addView(ring, rp);
+        LinearLayout col = column();
+        LinearLayout top = row();
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(label(title, 15, TEXT, true));
+        if (chip != null) top.addView(chip, marginLeft(10));
+        col.addView(top);
+        TextView s = label(sub, 13, MUTED, false);
+        s.setLineSpacing(0, 1.15f);
+        col.addView(s, topMargin(2));
+        t.addView(col, withMarginLeft(0, -2, 1f, 14));
+        t.setClickable(true);
+        return t;
+    }
+
+    private void paintRadioTile(LinearLayout tile, boolean on) {
+        tile.setBackground(on ? rounded(alpha(ACCENT, 0x1f), ACCENT, 12) : rounded(RAISED, RAISED_LINE, 12));
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setStroke(dp(2), on ? ACCENT : INK3);
+        g.setColor(0);
+        android.graphics.drawable.Drawable ring = g;
+        if (on) {
+            GradientDrawable dot = new GradientDrawable();
+            dot.setShape(GradientDrawable.OVAL);
+            dot.setColor(ACCENT);
+            android.graphics.drawable.LayerDrawable ld = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {g, dot});
+            ld.setLayerInset(1, dp(5), dp(5), dp(5), dp(5));
+            ring = ld;
+        }
+        tile.getChildAt(0).setBackground(ring);
+    }
+
+    /** Save (design/ui/v4/log-dlg-save.html): this view or the whole recording, masked (recommended) or raw with a warning. */
     private void showLogSave() {
         final File logs = logsDir();
         final long recBytes = Logcat.recBytes(logs);
         final boolean[] whole = {false}, raw = {false};
-        Dialog dialog = newDialog();
+        final Dialog dialog = newDialog();
         LinearLayout box = dialogBox("Save log");
-        TextView what = cap("WHAT TO SAVE");
-        what.setPadding(0, dp(16), 0, dp(8));
-        box.addView(what);
+        box.addView(label("Goes to Files \u203a Logs on the car. Nothing leaves the car.", 15, MUTED, false), topMargin(6));
+        box.addView(cap("WHAT TO SAVE"), topMargin(16));
         LinearLayout seg = row();
-        TextView view = label(String.format(Locale.US, "This view \u00b7 %,d lines", logShown.size()), 13, TEXT, false);
-        TextView all = label(recBytes > 0 ? String.format(Locale.US, "Whole recording \u00b7 %.1f MB", recBytes / 1048576.0) : "No recording yet", 13, TEXT, false);
-        for (TextView t : new TextView[] {view, all}) { t.setGravity(Gravity.CENTER); t.setMinHeight(dp(42)); }
-        seg.addView(view, new LinearLayout.LayoutParams(0, -2, 1f));
-        seg.addView(all, withMarginLeft(0, -2, 1f, 8));
-        box.addView(seg);
-        TextView priv = cap("PRIVATE DATA");
-        priv.setPadding(0, dp(16), 0, 0);
-        box.addView(priv);
-        LinearLayout masked = column(), rawRow = column();
-        masked.setPadding(dp(14), dp(12), dp(14), dp(12));
-        rawRow.setPadding(dp(14), dp(12), dp(14), dp(12));
-        masked.addView(label("Masked \u00b7 default", 15, TEXT, true));
-        masked.addView(label("VIN, GPS position, Wi-Fi names and IP/MAC addresses are replaced with [VIN] [GPS] [WIFI] [IP] [MAC]. "
-                + "Only known shapes are caught, so read it before you share.", 12, MUTED, false));
-        rawRow.addView(label("Raw", 15, TEXT, true));
-        rawRow.addView(label("Keeps every line as the car wrote it.", 12, MUTED, false));
-        TextView warn = label("Contains the car's VIN, where it has been and network names. Keep it to yourself; do not post or share.", 12, WARN, false);
-        warn.setPadding(dp(10), dp(8), dp(10), dp(8));
-        warn.setBackground(rounded(alpha(WARN, 25), alpha(WARN, 120), 10));
-        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(-1, -2);
-        wp.topMargin = dp(8);
-        rawRow.addView(warn, wp);
-        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-1, -2);
-        op.topMargin = dp(10);
-        box.addView(masked, op);
-        LinearLayout.LayoutParams op2 = new LinearLayout.LayoutParams(-1, -2);
-        op2.topMargin = dp(10);
-        box.addView(rawRow, op2);
-        TextView name = label("", 12, INK3, false);
+        final LinearLayout view = radioTile("This view", String.format(Locale.US, "%,d lines, with the filter", logShown.size()), null);
+        final LinearLayout all = radioTile("Whole recording", recBytes > 0
+                ? String.format(Locale.US, "%.1f MB, every line", recBytes / 1048576.0) : "No recording yet", null);
+        seg.addView(view, new LinearLayout.LayoutParams(0, -1, 1f));
+        seg.addView(all, withMarginLeft(0, -1, 1f, 12));
+        box.addView(seg, topMargin(8));
+        box.addView(cap("PRIVATE DATA"), topMargin(16));
+        final LinearLayout masked = radioTile("Masked", "VIN, GPS, Wi-Fi names, IP and MAC become [VIN] [GPS] [WIFI] [IP] [MAC]. "
+                + "Only known shapes are caught, so read it before you share.", chip("recommended", OK, alpha(OK, 0x24)));
+        final LinearLayout rawRow = radioTile("Raw", "Every line as the car wrote it.", null);
+        TextView warn = label("\u26a0 Contains the VIN, places and network names. Keep it to yourself.", 13, WARN, false);
+        ((LinearLayout) rawRow.getChildAt(1)).addView(warn, topMargin(4));
+        box.addView(masked, topMargin(8));
+        box.addView(rawRow, topMargin(10));
+        LinearLayout nameRow = row();
+        nameRow.setGravity(Gravity.CENTER_VERTICAL);
+        nameRow.addView(label("File name", 13, MUTED, false));
+        final TextView name = label("", 13, TEXT, false);
         name.setTypeface(Typeface.MONOSPACE);
-        name.setPadding(0, dp(12), 0, 0);
-        box.addView(name);
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        nameRow.addView(name, withMarginLeft(0, -2, 1f, 8));
+        box.addView(nameRow, topMargin(14));
         final String stamp = new SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(new Date());
         Runnable paint = () -> {
-            view.setBackground(rounded(!whole[0] ? RAISED : PANEL, !whole[0] ? INK3 : LINE, 10));
-            all.setBackground(rounded(whole[0] ? RAISED : PANEL, whole[0] ? INK3 : LINE, 10));
-            all.setTextColor(recBytes > 0 ? TEXT : INK3);
-            masked.setBackground(rounded(!raw[0] ? alpha(ACCENT, 31) : PANEL, !raw[0] ? ACCENT : LINE, 12));
-            rawRow.setBackground(rounded(raw[0] ? alpha(ACCENT, 31) : PANEL, raw[0] ? ACCENT : LINE, 12));
-            name.setText("Saved to Files \u203a Logs \u203a logcat-" + stamp + "-" + (raw[0] ? "raw" : "masked") + ".txt");
+            paintRadioTile(view, !whole[0]);
+            paintRadioTile(all, whole[0]);
+            all.setAlpha(recBytes > 0 ? 1f : 0.45f);
+            paintRadioTile(masked, !raw[0]);
+            paintRadioTile(rawRow, raw[0]);
+            name.setText("logcat-" + stamp + "-" + (raw[0] ? "raw" : "masked") + ".txt");
         };
         view.setOnClickListener(v -> { whole[0] = false; paint.run(); });
         all.setOnClickListener(v -> { if (recBytes > 0) { whole[0] = true; paint.run(); } });
@@ -1198,6 +1325,7 @@ public class MainActivity extends Activity {
         rawRow.setOnClickListener(v -> { raw[0] = true; paint.run(); });
         paint.run();
         LinearLayout buttons = row();
+        buttons.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         TextView cancel = button("Cancel", false);
         cancel.setOnClickListener(v -> dismissAnimated(dialog));
         TextView ok = button("Save", true);
@@ -1207,12 +1335,10 @@ public class MainActivity extends Activity {
             for (Logcat.Line l : logShown) lines.add(l.raw);
             saveLog(whole[0] ? null : lines, logs, !raw[0], "logcat-" + stamp + "-" + (raw[0] ? "raw" : "masked") + ".txt");
         });
-        buttons.addView(cancel, new LinearLayout.LayoutParams(0, -2, 1f));
-        buttons.addView(ok, withMarginLeft(0, -2, 1f, 12));
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
-        bp.topMargin = dp(18);
-        box.addView(buttons, bp);
-        showDialog(dialog, box, 560);
+        buttons.addView(cancel);
+        buttons.addView(ok, marginLeft(10));
+        box.addView(buttons, topMargin(18));
+        showDialog(dialog, box, 620);
     }
 
     /** viewLines null = the whole recording, oldest file first. Masked keeps each header and masks the rest of the line. */
@@ -1912,7 +2038,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---- Signal Explorer page ----------------------------------------------------------
+    // ---- Signals page (design/ui/v4/signals.html): header source switch + Export CSV, one table card ----------
 
     private View signalPage;
     private final SignalStore signals = new SignalStore();
@@ -1922,7 +2048,8 @@ public class MainActivity extends Activity {
     private volatile boolean apvpConnected;
     private volatile String apvpError;
     private boolean apvpMode, apvpLoading, adaptMode;
-    private TextView srcVhal, srcApvp, srcAdapt, adaptModuleButton, exportButton;
+    private final TextView[] srcSegs = new TextView[3];   // VHAL, APVP, ADAPT
+    private TextView adaptModuleButton, exportButton;
     private final SignalStore adaptSignals = new SignalStore();
     private AdaptSource adapt;
     private volatile String adaptModule = "ICarInfo";
@@ -1935,17 +2062,26 @@ public class MainActivity extends Activity {
     private VhalNames vhalNames = VhalNames.parse(null);
     private final Set<Long> pinnedKeys = new HashSet<>();
     private EditText signalSearch;
-    private TextView signalMessage, snapButton, clearSnapButton, changedButton;
+    private TextView signalHeadStatus, snapButton, clearSnapButton, signalErrorText, signalErrorAction;
+    private LinearLayout signalErrorBox;
+    private Runnable signalErrorRetry;
+    private final TextView[] sigFilterSegs = new TextView[2];   // All N | Changed N
+    private String signalNote;          // last export result, shown at the end of the header sentence
+    private int signalNoteColor = MUTED;
     private boolean onlyChanged;
     private List<SignalStore.Row> signalRows = new ArrayList<>();
+    private final List<Object> signalItems = new ArrayList<>();   // String = group caption, SignalStore.Row = a signal
     private BaseAdapter signalAdapter;
-
-    private static final float[] SIG_COLS = {1.05f, .95f, 2.3f, .8f, .7f, .6f, .95f, 1.5f, .8f};
-    private TextView statCount, statCountLabel, statPinned, statChanged, statChangedLabel, statSource, statSourceLabel;
+    /** Optional technical columns (the Columns picker); name, value and updated always show. */
+    private static final String[] SIG_EXTRA = {"Prop ID", "Hex", "Type", "Area", "Access", "Mode"};
+    private static final int[] SIG_EXTRA_DP = {104, 108, 76, 56, 64, 96};
+    private static final int SIG_EXTRA_MAX = 3;   // more would squeeze the name below ~250 dp at 1280 dp
+    private final boolean[] sigCols = new boolean[SIG_EXTRA.length];
+    private final TextView[] sigHeadExtra = new TextView[SIG_EXTRA.length];
 
     private static final class SigHolder {
-        View edge;
-        TextView star, id, hex, name, desc, type, area, access, mode, value, updated;
+        TextView star, name, sub, value, was, updated;
+        final TextView[] extra = new TextView[SIG_EXTRA.length];
         long key = Long.MIN_VALUE;   // row last bound here, with its source and shown value (for the change flash)
         int source = -1;
         String shown;
@@ -1961,233 +2097,255 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    private TextView tag() {
-        TextView t = label("", 10, MUTED, true);
-        t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        t.setPadding(dp(6), dp(2), dp(6), dp(2));
-        return t;
+    /** v4 search field: 48 dp, inset fill, 15 sp text. The caller adds the TextWatcher. */
+    private EditText searchBox(String hint) {
+        EditText e = new EditText(this);
+        e.setSingleLine(true);
+        e.setHint(hint);
+        e.setHintTextColor(INK3);
+        e.setTextColor(TEXT);
+        e.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 15 * density);
+        e.setBackground(rounded(INSET, LINE, 12));
+        e.setPadding(dp(14), 0, dp(14), 0);
+        e.setGravity(Gravity.CENTER_VERTICAL);
+        return e;
     }
 
-    /** One table line: 3 dp change edge, star (30 dp), then the weighted columns of signals-A-table.html. */
-    private LinearLayout signalGrid(View edge, View star, View... cells) {
+    private static TextWatcher afterChange(Runnable r) {
+        return new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(Editable s) { r.run(); }
+        };
+    }
+
+    /** One table line: star (48 dp target), name (fills), the picked technical columns, value, updated, chevron. */
+    private LinearLayout signalLine(View star, View name, TextView[] extra, View value, View updated, View chevron) {
         LinearLayout line = row();
         line.setGravity(Gravity.CENTER_VERTICAL);
-        line.addView(edge, new LinearLayout.LayoutParams(dp(3), -1));
-        LinearLayout inner = row();
-        inner.setGravity(Gravity.CENTER_VERTICAL);
-        inner.setPadding(dp(13), 0, dp(16), 0);
-        inner.addView(star, new LinearLayout.LayoutParams(dp(30), -2));
-        for (int i = 0; i < cells.length; i++) inner.addView(cells[i], withMarginLeft(0, -2, SIG_COLS[i], 8));
-        line.addView(inner, new LinearLayout.LayoutParams(0, -2, 1f));
+        line.addView(star, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        line.addView(name, withMarginLeft(0, -2, 1f, 4));
+        for (int i = 0; i < extra.length; i++) line.addView(extra[i], withMarginLeft(dp(SIG_EXTRA_DP[i]), -2, 0f, 12));
+        line.addView(value, withMarginLeft(dp(200), -2, 0f, 12));
+        line.addView(updated, withMarginLeft(dp(84), -2, 0f, 12));
+        line.addView(chevron, withMarginLeft(dp(20), -2, 0f, 6));
         return line;
-    }
-
-    /** A cell holding a tag that keeps its own width. */
-    private LinearLayout tagCell(TextView tag) {
-        LinearLayout cell = row();
-        cell.addView(tag);
-        return cell;
-    }
-
-    private LinearLayout statBlock(TextView big, TextView small) {
-        LinearLayout b = column();
-        big.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        b.addView(big);
-        b.addView(small);
-        return b;
     }
 
     private void buildSignalPage(LinearLayout main) {
         loadNames();
         loadPins();
-        main.setPadding(dp(18), dp(16), dp(18), dp(16));
-        LinearLayout wt = column();
-        wt.setBackground(rounded(PANEL, LINE, 16));
-        main.addView(wt, new LinearLayout.LayoutParams(-1, -1));
+        loadSignalCols();
+        main.setPadding(dp(24), dp(16), dp(24), dp(20));
+        signalHeadStatus = label("", 15, MUTED, false);
+        LinearLayout head = pageHeader("Signals", signalHeadStatus);
+        head.addView(segControl(new String[] {"VHAL", "APVP", "ADAPT"}, srcSegs, this::setSource), marginLeft(12));
+        exportButton = button("Export CSV", true);   // the page's one primary button
+        exportButton.setSingleLine(true);
+        exportButton.setOnClickListener(v -> exportCsv());
+        head.addView(exportButton, marginLeft(12));
+        main.addView(head);
 
-        LinearLayout controls = row();
-        controls.setGravity(Gravity.CENTER_VERTICAL);
-        controls.setPadding(dp(16), dp(12), dp(16), dp(12));
-        LinearLayout src = row();
-        src.setBackground(rounded(BG, LINE, 10));
-        src.setPadding(dp(3), dp(3), dp(3), dp(3));
-        srcVhal = label("VHAL", 13, TEXT, true);
-        srcApvp = label("APVP", 13, MUTED, true);
-        srcAdapt = label("ADAPT", 13, MUTED, true);
-        for (TextView t : new TextView[] {srcVhal, srcApvp, srcAdapt}) {
-            t.setGravity(Gravity.CENTER);
-            src.addView(t, new LinearLayout.LayoutParams(dp(70), dp(38)));
-        }
-        srcVhal.setOnClickListener(v -> setSource(0));
-        srcApvp.setOnClickListener(v -> setSource(1));
-        srcAdapt.setOnClickListener(v -> setSource(2));
-        controls.addView(src);
-        signalSearch = new EditText(this);
-        signalSearch.setHint("Search name, hex or ID");
-        signalSearch.setHintTextColor(INK3);
-        signalSearch.setTextColor(TEXT);
-        signalSearch.setSingleLine(true);
-        signalSearch.setBackground(rounded(BG, LINE, 10));
-        signalSearch.setPadding(dp(14), dp(8), dp(14), dp(8));
-        signalSearch.setMinHeight(dp(40));
-        signalSearch.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 13 * density);
-        signalSearch.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
-            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
-            @Override public void afterTextChanged(Editable s) { updateSignalPage(); }
-        });
-        controls.addView(signalSearch, withMarginLeft(0, -2, 1f, 10));
-        adaptModuleButton = smallButton("Module: " + adaptModule + " ▾", false);
+        LinearLayout card = column();
+        card.setBackground(rounded(PANEL, LINE, 16));
+        card.setPadding(dp(20), dp(14), dp(20), dp(6));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, 0, 1f);
+        cl.topMargin = dp(12);
+        main.addView(card, cl);
+
+        LinearLayout tb = row();
+        tb.setGravity(Gravity.CENTER_VERTICAL);
+        adaptModuleButton = button("Module: " + adaptModule + " \u25be", false);
+        adaptModuleButton.setSingleLine(true);
         adaptModuleButton.setOnClickListener(v -> chooseAdaptModule());
         adaptModuleButton.setVisibility(View.GONE);
-        controls.addView(adaptModuleButton, marginLeft(10));
-        changedButton = smallButton("Changed only", false);
-        changedButton.setOnClickListener(v -> { onlyChanged = !onlyChanged; updateSignalPage(); });
-        controls.addView(changedButton, marginLeft(10));
-        snapButton = smallButton("Snapshot", false);
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-2, -2);
+        ml.rightMargin = dp(12);
+        tb.addView(adaptModuleButton, ml);
+        signalSearch = searchBox("Search name, hex or ID");
+        signalSearch.addTextChangedListener(afterChange(this::updateSignalPage));
+        tb.addView(signalSearch, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        tb.addView(segControl(new String[] {"All", "Changed"}, sigFilterSegs, i -> { onlyChanged = i == 1; updateSignalPage(); }), marginLeft(12));
+        snapButton = button("Snapshot", false);
+        snapButton.setSingleLine(true);
         snapButton.setOnClickListener(v -> { store().takeSnapshot(System.currentTimeMillis()); updateSignalPage(); });
-        controls.addView(snapButton, marginLeft(10));
-        clearSnapButton = smallButton("Clear", false);
+        tb.addView(snapButton, marginLeft(12));
+        clearSnapButton = ghostButton("Clear");   // shown only while a snapshot exists
         clearSnapButton.setOnClickListener(v -> { store().clearSnapshot(); updateSignalPage(); });
-        controls.addView(clearSnapButton, marginLeft(10));
-        exportButton = smallButton("Export CSV", true);
-        exportButton.setOnClickListener(v -> exportCsv());
-        controls.addView(exportButton, marginLeft(10));
-        wt.addView(controls);
-        wt.addView(divider());
+        tb.addView(clearSnapButton, marginLeft(4));
+        TextView cols = ghostButton("Columns");
+        cols.setOnClickListener(v -> showSignalColumns());
+        tb.addView(cols);
+        card.addView(tb);
 
-        LinearLayout stats = row();
-        stats.setGravity(Gravity.BOTTOM);
-        stats.setPadding(dp(16), dp(12), dp(16), dp(4));
-        statCount = label("0", 20, TEXT, true);
-        statCountLabel = label("signals", 12, MUTED, false);
-        statPinned = label("0", 20, TEXT, true);
-        statChanged = label("—", 20, ACCENT, true);
-        statChangedLabel = label("no snapshot yet", 12, MUTED, false);
-        statSource = label("VHAL", 20, TEXT, true);
-        statSourceLabel = label("", 12, MUTED, false);
-        stats.addView(statBlock(statCount, statCountLabel));
-        stats.addView(statBlock(statPinned, label("pinned", 12, MUTED, false)), marginLeft(26));
-        stats.addView(statBlock(statChanged, statChangedLabel), marginLeft(26));
-        stats.addView(statBlock(statSource, statSourceLabel), withMarginLeft(0, -2, 1f, 26));
-        stats.addView(label("Tap a row to pin", 12, INK3, false));
-        wt.addView(stats);
-        signalMessage = label("", 13, MUTED, false);
-        signalMessage.setPadding(dp(16), dp(4), dp(16), 0);
-        wt.addView(signalMessage);
+        // rule 9: one sentence + one action (APVP table missing, ADAPT refused, VHAL not reachable)
+        signalErrorBox = row();
+        signalErrorBox.setGravity(Gravity.CENTER_VERTICAL);
+        signalErrorBox.setMinimumHeight(dp(48));
+        signalErrorBox.setPadding(dp(16), 0, dp(6), 0);
+        signalErrorBox.setBackground(rounded(RAISED, RAISED_LINE, 12));
+        signalErrorText = label("", 14, MUTED, false);
+        signalErrorText.setMaxLines(2);
+        signalErrorText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        signalErrorBox.addView(signalErrorText, new LinearLayout.LayoutParams(0, -2, 1f));
+        signalErrorAction = ghostButton("Retry");
+        signalErrorAction.setTextColor(TEXT);
+        signalErrorAction.setOnClickListener(v -> { if (signalErrorRetry != null) signalErrorRetry.run(); });
+        signalErrorBox.addView(signalErrorAction);
+        signalErrorBox.setVisibility(View.GONE);
+        card.addView(signalErrorBox, topMargin(10));
 
-        String[] heads = {"Prop ID", "Hex", "Name", "Type", "Area", "Access", "Mode", "Value", "Updated"};
-        TextView[] hv = new TextView[heads.length];
-        for (int i = 0; i < heads.length; i++) {
-            hv[i] = label(heads[i].toUpperCase(Locale.ROOT), 11, MUTED, false);
-            hv[i].setLetterSpacing(0.08f);
-            hv[i].setSingleLine(true);
-            if (i >= 7) hv[i].setGravity(Gravity.END);
+        TextView nameCap = cap("NAME");
+        TextView valueCap = cap("VALUE");
+        valueCap.setGravity(Gravity.END);
+        TextView updCap = cap("UPDATED");
+        updCap.setGravity(Gravity.END);
+        for (int i = 0; i < SIG_EXTRA.length; i++) {
+            sigHeadExtra[i] = cap(SIG_EXTRA[i].toUpperCase(Locale.ROOT));
+            sigHeadExtra[i].setSingleLine(true);
         }
-        // empty TextView, not a bare View: a bare View with wrap_content takes all the height and centres the header
-        LinearLayout header = signalGrid(new View(this), label("", 11, MUTED, false), hv);
-        header.getChildAt(0).setLayoutParams(new LinearLayout.LayoutParams(dp(3), 1)); // no full-height edge in the header row
-        header.setPadding(0, dp(14), 0, dp(8));
-        wt.addView(header, new LinearLayout.LayoutParams(-1, -2));
-        wt.addView(divider());
+        // empty labels, not bare Views: a bare View with wrap_content takes all the height and centres the header
+        LinearLayout header = signalLine(label("", 12, INK3, false), nameCap, sigHeadExtra, valueCap, updCap, label("", 12, INK3, false));
+        header.getChildAt(0).setLayoutParams(new LinearLayout.LayoutParams(dp(48), -2));
+        header.setPadding(0, dp(10), dp(8), dp(4));
+        card.addView(header, new LinearLayout.LayoutParams(-1, -2));
 
         ListView list = lineList();
         signalAdapter = new BaseAdapter() {
-            @Override public int getCount() { return signalRows.size(); }
-            @Override public Object getItem(int position) { return signalRows.get(position); }
-            @Override public long getItemId(int position) { return signalRows.get(position).key; }
+            @Override public int getCount() { return signalItems.size(); }
+            @Override public Object getItem(int position) { return signalItems.get(position); }
+            @Override public long getItemId(int position) {
+                Object o = signalItems.get(position);
+                return o instanceof SignalStore.Row ? ((SignalStore.Row) o).key : Long.MIN_VALUE + position;
+            }
+            @Override public int getViewTypeCount() { return 2; }
+            @Override public int getItemViewType(int position) { return signalItems.get(position) instanceof String ? 1 : 0; }
+            @Override public boolean isEnabled(int position) { return signalItems.get(position) instanceof SignalStore.Row; }
             @Override public View getView(int position, View convertView, ViewGroup parent) {
+                Object o = signalItems.get(position);
+                if (o instanceof String) {
+                    TextView t = convertView instanceof TextView ? (TextView) convertView : cap("");
+                    t.setText((String) o);
+                    t.setPadding(dp(52), dp(14), 0, dp(6));
+                    return t;
+                }
                 View line = convertView != null && convertView.getTag() instanceof SigHolder ? convertView : makeSignalRow();
-                bindSignalRow(line, signalRows.get(position));
+                bindSignalRow(line, (SignalStore.Row) o);
                 return line;
             }
         };
         list.setAdapter(signalAdapter);
         list.setOnItemClickListener((parent, view, position, id) -> {
-            long key = signalRows.get(position).key;
-            if (!pinnedKeys.remove(key)) pinnedKeys.add(key);
-            savePins();
-            updateSignalPage();
+            Object o = signalItems.get(position);
+            if (o instanceof SignalStore.Row) showSignalDetail((SignalStore.Row) o);
         });
-        srcVhal.setBackground(rounded(RAISED, RAISED, 7));
-        wt.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
-        updateSignalPage();
+        card.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+        applySignalCols();
+        setSource(0);
     }
 
     private View makeSignalRow() {
-        SigHolder h = new SigHolder();
-        h.edge = new View(this);
-        h.star = label("☆", 15, MUTED, false);
-        h.id = label("", 13, MUTED, false);
-        h.hex = label("", 13, MUTED, false);
-        for (TextView t : new TextView[] {h.id, h.hex}) { t.setTypeface(Typeface.MONOSPACE); t.setSingleLine(true); }
+        final SigHolder h = new SigHolder();
+        h.star = label("\u2606", 18, INK3, false);
+        h.star.setGravity(Gravity.CENTER);
+        h.star.setOnClickListener(v -> togglePin(h.key));   // its own 48 dp target; the rest of the row opens the detail
         LinearLayout names = column();
-        h.name = label("", 14, TEXT, true);
+        h.name = label("", 15, TEXT, false);
         h.name.setSingleLine(true);
-        h.desc = label("", 11, MUTED, false);
-        h.desc.setSingleLine(true);
+        h.name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        h.sub = label("", 13, MUTED, false);
+        h.sub.setSingleLine(true);
+        h.sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
         names.addView(h.name);
-        names.addView(h.desc);
-        h.type = tag();
-        h.access = tag();
-        h.area = label("", 13, MUTED, false);
-        h.area.setTypeface(Typeface.MONOSPACE);
-        h.mode = label("", 12, MUTED, false);
-        h.mode.setTypeface(Typeface.MONOSPACE);
-        h.value = label("", 14, TEXT, false);
-        h.value.setTypeface(Typeface.MONOSPACE);
+        names.addView(h.sub);
+        for (int i = 0; i < SIG_EXTRA.length; i++) {
+            h.extra[i] = label("", 13, MUTED, false);
+            h.extra[i].setTypeface(Typeface.MONOSPACE);
+            h.extra[i].setSingleLine(true);
+            h.extra[i].setEllipsize(android.text.TextUtils.TruncateAt.END);
+        }
+        LinearLayout val = column();
+        val.setGravity(Gravity.END);
+        h.value = label("", 17, TEXT, true);
+        h.value.setSingleLine(true);
+        h.value.setEllipsize(android.text.TextUtils.TruncateAt.END);
         h.value.setGravity(Gravity.END);
         h.flash = new Flash(h.value);
-        h.updated = label("", 12, MUTED, false);
-        h.updated.setTypeface(Typeface.MONOSPACE);
+        h.was = label("", 12, MUTED, false);
+        h.was.setSingleLine(true);
+        h.was.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        h.was.setGravity(Gravity.END);
+        val.addView(h.value, new LinearLayout.LayoutParams(-1, -2));
+        val.addView(h.was, new LinearLayout.LayoutParams(-1, -2));
+        h.updated = label("", 13, MUTED, false);
+        h.updated.setSingleLine(true);
         h.updated.setGravity(Gravity.END);
-        LinearLayout line = signalGrid(h.edge, h.star, h.id, h.hex, names, tagCell(h.type), h.area, tagCell(h.access), h.mode, h.value, h.updated);
-        line.setMinimumHeight(dp(40));
-        line.getChildAt(1).setPadding(dp(13), dp(6), dp(16), dp(6));
+        TextView chevron = label("\u203a", 18, INK3, false);
+        LinearLayout line = signalLine(h.star, names, h.extra, val, h.updated, chevron);
+        line.setMinimumHeight(dp(56));
+        line.setPadding(0, dp(4), dp(8), dp(4));
         line.setTag(h);
         return line;
     }
 
+    /** Prop ID, Hex, Type, Area, Access, Mode of a row in the current source ("\u2014" where the source has none). */
+    private String[] signalFacts(SignalStore.Row row) {
+        String dash = "\u2014";
+        String id = Integer.toUnsignedString(row.prop);
+        if (adaptMode) return new String[] {id, VhalNames.shortHex(row.prop), dash, dash, dash, dash};
+        if (apvpMode) {
+            ApvpConfig cfg = apvpConfig;
+            ApvpConfig.Signal sig = cfg != null ? cfg.byId(row.prop) : null;
+            return new String[] {id, VhalNames.shortHex(row.prop), sig == null ? dash : sig.typeName(), dash,
+                    sig == null ? dash : sig.readOnly ? "R" : "RW", dash};
+        }
+        VhalNames.Info info = vhalNames.info(row.prop);
+        return new String[] {id, VhalNames.hex(row.prop), VhalNames.dataTypeName(row.prop), String.valueOf(row.area),
+                info == null ? dash : VhalNames.accessShort(info.access), info == null ? dash : VhalNames.modeShort(info.changeMode)};
+    }
+
+    /** First line: the property name, or a muted "Vendor property" / "Unknown signal" when the car gives none. */
+    private String signalTitle(SignalStore.Row row) {
+        return !row.name.isEmpty() ? row.name : apvpMode ? "Unknown signal" : "Vendor property";
+    }
+
+    /** Muted second line: a plain label from the name (VHAL, ADAPT) or the module (APVP); the hex id where no label exists. */
+    private String signalSub(SignalStore.Row row, String[] facts) {
+        String s;
+        if (row.name.isEmpty()) s = "";
+        else if (apvpMode) {
+            ApvpConfig cfg = apvpConfig;
+            ApvpConfig.Signal sig = cfg != null ? cfg.byId(row.prop) : null;
+            s = sig == null || sig.module == null ? "" : sig.module;
+        } else s = SignalText.label(row.name, adaptMode ? SignalText.modulePrefix(adaptModule) : null);
+        if (s.isEmpty()) s = facts[1];
+        if (row.display.startsWith("[hidden]")) s += " \u00b7 private, never read";
+        return s;
+    }
+
+    private boolean signalNoTime(SignalStore.Row row, String mode) {
+        return "static".equals(mode) || row.updatedAtMs <= 0 || row.display.startsWith("[string]") || row.display.startsWith("[hidden]");
+    }
+
     private void bindSignalRow(View view, SignalStore.Row row) {
         SigHolder h = (SigHolder) view.getTag();
-        h.star.setText(row.pinned ? "★" : "☆");
-        h.star.setTextColor(row.pinned ? ACCENT : MUTED);
+        h.star.setText(row.pinned ? "\u2605" : "\u2606");
+        h.star.setTextColor(row.pinned ? ACCENT : INK3);
+        h.star.setContentDescription(row.pinned ? "Unpin" : "Pin to top");
         boolean changed = row.changedSnapshot;
-        view.setBackgroundColor(changed ? alpha(ACCENT, 31) : Color.TRANSPARENT);
-        h.edge.setBackgroundColor(changed ? ACCENT : Color.TRANSPARENT);
-        h.id.setText(Integer.toUnsignedString(row.prop));
-        String type = "", access = "", mode = "", desc = "";
-        if (adaptMode) {
-            h.hex.setText(VhalNames.shortHex(row.prop));
-            desc = "ADAPT " + adaptModule;
-        } else if (apvpMode) {
-            ApvpConfig.Signal sig = apvpConfig != null ? apvpConfig.byId(row.prop) : null;
-            h.hex.setText(VhalNames.shortHex(row.prop));
-            if (sig != null) {
-                type = sig.typeName();
-                access = sig.readOnly ? "R" : "RW";
-                desc = sig.module;
-            }
-        } else {
-            h.hex.setText(VhalNames.hex(row.prop));
-            type = VhalNames.dataTypeName(row.prop);
-            VhalNames.Info info = vhalNames.info(row.prop);
-            if (info != null) {
-                access = VhalNames.accessShort(info.access);
-                mode = VhalNames.modeShort(info.changeMode);
-            }
-        }
-        h.name.setText(row.name.isEmpty() ? "(no standard name)" : row.name);
+        // changed since the snapshot: neutral raised row + "was X" under the value (blue stays for selected/primary)
+        view.setBackground(changed ? rounded(RAISED, RAISED, 10) : null);
+        String[] f = signalFacts(row);
+        h.name.setText(signalTitle(row));
         h.name.setTextColor(row.name.isEmpty() ? MUTED : TEXT);
-        h.desc.setText(desc);
-        h.desc.setVisibility(desc.isEmpty() ? View.GONE : View.VISIBLE);
-        h.type.setText(type);
-        h.type.setBackground(type.isEmpty() ? null : rounded(RAISED, RAISED, 5));
-        h.access.setText(access);
-        h.access.setBackground(access.isEmpty() ? null : rounded(RAISED, RAISED, 5));
-        h.area.setText(String.valueOf(row.area));
-        h.mode.setText(mode);
+        h.sub.setText(signalSub(row, f));
+        for (int i = 0; i < SIG_EXTRA.length; i++) {
+            h.extra[i].setText(f[i]);
+            h.extra[i].setVisibility(sigCols[i] ? View.VISIBLE : View.GONE);
+        }
         h.value.setText(row.display);
+        h.was.setText(changed ? SignalText.was(row.snapshot) : "");
+        h.was.setVisibility(changed ? View.VISIBLE : View.GONE);
         // flash only when the same row's text changed since its last bind; a recycled row (new key) never flashes
         int source = adaptMode ? 2 : apvpMode ? 1 : 0;
         boolean sameRow = h.key == row.key && h.source == source;
@@ -2201,8 +2359,140 @@ public class MainActivity extends Activity {
         long now = System.currentTimeMillis();
         boolean fresh = row.changedAtMs > 0 && now - row.changedAtMs < 5000;
         h.value.setTextColor(row.status != 0 ? MUTED : fresh ? ACCENT : TEXT);
-        boolean noTime = "static".equals(mode) || row.updatedAtMs <= 0 || row.display.startsWith("[string]") || row.display.startsWith("[hidden]");
-        h.updated.setText(noTime ? "—" : fmtTime.format(new Date(row.updatedAtMs)));
+        h.updated.setText(signalNoTime(row, f[5]) ? "\u2014" : fmtTime.format(new Date(row.updatedAtMs)));
+    }
+
+    private void togglePin(long key) {
+        if (key == Long.MIN_VALUE) return;
+        if (!pinnedKeys.remove(key)) pinnedKeys.add(key);
+        savePins();
+        updateSignalPage();
+    }
+
+    /** Row detail (design/ui/v4/signals-dlg-detail.html): value, "was X", every technical field, Close + Pin. */
+    private void showSignalDetail(final SignalStore.Row row) {
+        final Dialog dialog = newDialog();
+        LinearLayout box = column();
+        box.setPadding(dp(24), dp(22), dp(24), dp(20));
+        String[] f = signalFacts(row);
+        String src = adaptMode ? "ADAPT" : apvpMode ? "APVP" : "VHAL";
+        TextView title = label(signalTitle(row), 20, row.name.isEmpty() ? MUTED : TEXT, true);
+        title.setMaxLines(2);
+        box.addView(title);
+        box.addView(label(signalSub(row, f) + " \u00b7 " + src + (row.changedSnapshot ? " \u00b7 changed since the snapshot" : ""),
+                14, MUTED, false), topMargin(6));
+        LinearLayout big = row();
+        big.setGravity(Gravity.CENTER_VERTICAL);
+        TextView value = label(row.display, row.display.length() > 18 ? 22 : 34, row.status != 0 ? MUTED : TEXT, true);
+        value.setMaxLines(3);
+        value.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        big.addView(value, new LinearLayout.LayoutParams(0, -2, 1f));
+        SignalStore st = store();
+        if (row.changedSnapshot) {
+            String was = SignalText.was(row.snapshot) + (row.snapshot != null && st.hasSnapshot()
+                    ? " at the snapshot " + fmtTime.format(new Date(st.snapshotAtMs())) : "");
+            TextView w = label(was, 14, MUTED, false);
+            w.setMaxLines(2);
+            big.addView(w, withMarginLeft(0, -2, 1f, 14));
+        }
+        box.addView(big, topMargin(14));
+        String area = adaptMode || apvpMode ? f[3] : f[3] + " (" + VhalNames.areaTypeName(row.prop).toLowerCase(Locale.ROOT) + ")";
+        String access = f[4].contains("W") ? f[4] + " \u00b7 the app only reads" : f[4];
+        ApvpConfig cfg = apvpConfig;
+        ApvpConfig.Signal sig = apvpMode && cfg != null ? cfg.byId(row.prop) : null;
+        String source = adaptMode ? "ADAPT module " + adaptModule : apvpMode ? "APVP stream" + (sig != null && sig.module != null && !sig.module.isEmpty() ? " \u00b7 " + sig.module : "")
+                : "VHAL stream";
+        String[][] cells = {{"Prop ID", f[0]}, {"Hex", f[1]}, {"Type", f[2]}, {"Area", area}, {"Access", access}, {"Mode", f[5]},
+                {"Updated", signalNoTime(row, f[5]) ? "\u2014" : fmtTime.format(new Date(row.updatedAtMs))}, {"Source", source}};
+        LinearLayout grid = column();
+        grid.setBackground(rounded(INSET, LINE, 12));
+        grid.setPadding(dp(20), dp(10), dp(20), dp(14));
+        for (int i = 0; i < cells.length; i += 2) {
+            LinearLayout r = row();
+            for (int j = i; j < i + 2; j++) {
+                LinearLayout cell = column();
+                cell.addView(label(cells[j][0], 13, MUTED, false));
+                TextView v = label(cells[j][1], 15, TEXT, false);
+                v.setTypeface(Typeface.MONOSPACE);
+                v.setMaxLines(2);
+                cell.addView(v, topMargin(2));
+                r.addView(cell, withMarginLeft(0, -2, 1f, j == i ? 0 : 16));
+            }
+            grid.addView(r, topMargin(i == 0 ? 0 : 12));
+        }
+        box.addView(grid, topMargin(16));
+        LinearLayout buttons = row();
+        buttons.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        TextView close = button("Close", false);
+        close.setOnClickListener(v -> dismissAnimated(dialog));
+        buttons.addView(close);
+        TextView pin = button(row.pinned ? "\u2605 Unpin" : "\u2606 Pin to top", true);
+        pin.setOnClickListener(v -> { dismissAnimated(dialog); togglePin(row.key); });
+        buttons.addView(pin, marginLeft(10));
+        box.addView(buttons, topMargin(18));
+        showDialog(dialog, box, 620);
+    }
+
+    /** Columns picker: adds Prop ID / Hex / Type / Area / Access / Mode back to the table, at most three. */
+    private void showSignalColumns() {
+        final Dialog dialog = newDialog();
+        LinearLayout box = dialogBox("Columns");
+        TextView sub = label("Name, value and updated always show. Add up to " + SIG_EXTRA_MAX
+                + " technical columns; every field is in the row's detail too.", 15, MUTED, false);
+        sub.setLineSpacing(0, 1.2f);
+        box.addView(sub, topMargin(6));
+        final LinearLayout rows = column();
+        box.addView(rows, topMargin(10));
+        final Runnable[] fill = new Runnable[1];
+        fill[0] = () -> {
+            rows.removeAllViews();
+            int picked = 0;
+            for (boolean b : sigCols) if (b) picked++;
+            for (int i = 0; i < SIG_EXTRA.length; i++) {
+                final int k = i;
+                boolean on = sigCols[i];
+                LinearLayout r = row();
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                r.addView(checkBox(on), new LinearLayout.LayoutParams(dp(22), dp(22)));
+                r.addView(label(SIG_EXTRA[i], 15, TEXT, false), withMarginLeft(0, -2, 1f, 14));
+                r.setOnClickListener(v -> { sigCols[k] = !sigCols[k]; saveSignalCols(); applySignalCols(); fill[0].run(); });
+                setUsable(r, on || picked < SIG_EXTRA_MAX);
+                if (i > 0) rows.addView(divider());
+                rows.addView(r, new LinearLayout.LayoutParams(-1, dp(48)));
+            }
+        };
+        fill[0].run();
+        TextView done = button("Done", true);
+        done.setOnClickListener(v -> dismissAnimated(dialog));
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-2, -2);
+        dl.gravity = Gravity.END;
+        dl.topMargin = dp(16);
+        box.addView(done, dl);
+        showDialog(dialog, box, 520);
+    }
+
+    /** Tick box: accent fill with a tick when on (selected), a grey ring when off. */
+    private TextView checkBox(boolean on) {
+        TextView t = label(on ? "\u2713" : "", 14, ON_ACCENT, true);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(rounded(on ? ACCENT : 0, on ? ACCENT : INK3, 5));
+        return t;
+    }
+
+    private void loadSignalCols() {
+        String s = getSharedPreferences(AdbSession.PREFS, MODE_PRIVATE).getString("signal_cols", "");
+        for (int i = 0; i < sigCols.length; i++) sigCols[i] = i < s.length() && s.charAt(i) == '1';
+    }
+
+    private void saveSignalCols() {
+        StringBuilder b = new StringBuilder();
+        for (boolean on : sigCols) b.append(on ? '1' : '0');
+        getSharedPreferences(AdbSession.PREFS, MODE_PRIVATE).edit().putString("signal_cols", b.toString()).apply();
+    }
+
+    private void applySignalCols() {
+        for (int i = 0; i < sigHeadExtra.length; i++) sigHeadExtra[i].setVisibility(sigCols[i] ? View.VISIBLE : View.GONE);
+        if (signalAdapter != null) signalAdapter.notifyDataSetChanged();
     }
 
 
@@ -3469,15 +3759,15 @@ public class MainActivity extends Activity {
     private void setSource(int source) {
         apvpMode = source == 1;
         adaptMode = source == 2;
-        TextView[] segs = {srcVhal, srcApvp, srcAdapt};
-        for (int i = 0; i < segs.length; i++) {
-            segs[i].setBackground(i == source ? rounded(RAISED, RAISED, 7) : null);
-            segs[i].setTextColor(i == source ? TEXT : MUTED);
-        }
+        styleSeg(srcSegs, source);
         adaptModuleButton.setVisibility(adaptMode ? View.VISIBLE : View.GONE);
+        // ADAPT rows have no CSV format: the header button turns into a plain disabled "No CSV"
         exportButton.setText(adaptMode ? "No CSV" : "Export CSV");
-        exportButton.setAlpha(adaptMode ? 0.45f : 1f);
-        signalSay("", MUTED);
+        exportButton.setTextColor(adaptMode ? INK3 : ON_ACCENT);
+        exportButton.setTypeface(adaptMode ? Typeface.DEFAULT : Typeface.DEFAULT_BOLD);
+        exportButton.setBackground(adaptMode ? rounded(PANEL, LINE, 12) : rounded(ACCENT, ACCENT, 12));
+        exportButton.setEnabled(!adaptMode);
+        signalNote = null;
         if (apvpMode) ensureApvp();
         if (adaptMode && currentPage == P_SIGNALS) startAdapt(); else stopAdapt();
         updateSignalPage();
@@ -3532,40 +3822,76 @@ public class MainActivity extends Activity {
         if (src != null) adaptExec.execute(src::close);
     }
 
+    /** ADAPT module chooser (design/ui/v4/signals-dlg-adapt-module.html): 2-column tiles, the current one marked. */
     private void chooseAdaptModule() {
         if (adapt == null) adapt = new AdaptSource(getClassLoader(), getApplicationContext(), new Handler(Looper.getMainLooper()));
         List<String> modules = adapt.listModules();
-        Dialog dialog = newDialog();
-        LinearLayout box = dialogBox("ADAPT module");
-        ListView list = lineList();
-        list.setBackground(rounded(INSET, LINE, 10));
-        list.setAdapter(new BaseAdapter() {
-            @Override public int getCount() { return modules.size(); }
-            @Override public Object getItem(int position) { return modules.get(position); }
-            @Override public long getItemId(int position) { return position; }
-            @Override public View getView(int position, View convertView, ViewGroup parent) {
-                String m = modules.get(position);
-                TextView t = label(m, 16, m.equals(adaptModule) ? ACCENT : TEXT, true);
-                t.setPadding(dp(16), dp(12), dp(16), dp(12));
-                return t;
+        final Dialog dialog = newDialog();
+        LinearLayout box = dialogBox("Choose ADAPT module");
+        box.addView(label("Each module has its own signals. Values are read once, then on change.", 15, MUTED, false), topMargin(6));
+        LinearLayout grid = column();
+        for (int i = 0; i < modules.size(); i += 2) {
+            LinearLayout r = row();
+            for (int j = i; j < i + 2; j++) {
+                if (j < modules.size()) {
+                    final String m = modules.get(j);
+                    View tile = moduleTile(m, m.equals(adaptModule));
+                    tile.setOnClickListener(v -> {
+                        dismissAnimated(dialog);
+                        if (m.equals(adaptModule)) return;
+                        stopAdapt();
+                        adaptModule = m;
+                        adaptResult = null;
+                        adaptSignals.clear();
+                        adaptModuleButton.setText("Module: " + m + " \u25be");
+                        if (adaptMode && currentPage == P_SIGNALS) startAdapt();
+                        updateSignalPage();
+                    });
+                    r.addView(tile, withMarginLeft(0, dp(64), 1f, j == i ? 0 : 12));
+                } else {
+                    r.addView(label("", 12, INK3, false), withMarginLeft(0, dp(64), 1f, 12));
+                }
             }
-        });
-        list.setOnItemClickListener((parent, view, position, id) -> {
-            dismissAnimated(dialog);
-            String m = modules.get(position);
-            if (m.equals(adaptModule)) return;
-            stopAdapt();
-            adaptModule = m;
-            adaptResult = null;
-            adaptSignals.clear();
-            adaptModuleButton.setText("Module: " + m + " ▾");
-            if (adaptMode && currentPage == P_SIGNALS) startAdapt();
-            updateSignalPage();
-        });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(480));
-        lp.topMargin = dp(12);
-        box.addView(list, lp);
-        showDialog(dialog, box, 420);
+            grid.addView(r, topMargin(i == 0 ? 0 : 12));
+        }
+        ScrollView sv = new ScrollView(this);
+        sv.addView(grid);
+        int rowsN = (modules.size() + 1) / 2;
+        // up to 4 rows (8 modules) show without scrolling; more scroll inside 4.5 rows so the dialog fits 668 dp
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, rowsN > 4 ? dp(64 * 4 + 12 * 4 + 32) : -2);
+        sl.topMargin = dp(16);
+        box.addView(sv, sl);
+        TextView note = label("Private names (serial, VIN, GPS, phone) are never read and show as [hidden].", 13, MUTED, false);
+        box.addView(note, topMargin(14));
+        TextView cancel = button("Cancel", false);
+        cancel.setOnClickListener(v -> dismissAnimated(dialog));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2);
+        cl.gravity = Gravity.END;
+        cl.topMargin = dp(16);
+        box.addView(cancel, cl);
+        showDialog(dialog, box, 620);
+    }
+
+    /** One module tile: id + plain label; the current module has the accent edge and "✓ Current". */
+    private View moduleTile(String module, boolean current) {
+        LinearLayout t = column();
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setPadding(dp(16), 0, dp(14), 0);
+        t.setBackground(current ? rounded(alpha(ACCENT, 0x14), ACCENT, 12) : rounded(RAISED, RAISED_LINE, 12));
+        LinearLayout top = row();
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView id = label(module, 15, TEXT, true);
+        id.setSingleLine(true);
+        id.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        top.addView(id, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (current) top.addView(label("\u2713 Current", 13, ACCENT, true), marginLeft(8));
+        t.addView(top);
+        TextView sub = label(SignalText.moduleLabel(module), 13, MUTED, false);
+        sub.setSingleLine(true);
+        sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.addView(sub);
+        t.setClickable(true);
+        return t;
     }
 
     /** Loads the car's APVP table once (world-readable firmware file), then subscribes. */
@@ -3631,53 +3957,84 @@ public class MainActivity extends Activity {
     }
 
     private void updateSignalPage() {
+        if (signalAdapter == null) return;
         SignalStore st = store();
         final ApvpConfig cfg = apvpConfig;
         final Map<Integer, String> an = adaptNames;
-        signalRows = adaptMode
-                ? st.rows(id -> { String n = an.get(id); return n == null ? "" : n; }, signalSearch.getText().toString(), onlyChanged, pinnedKeys)
-                : apvpMode
-                ? st.rows(id -> { ApvpConfig.Signal sg = cfg == null ? null : cfg.byId(id); return sg == null ? "" : sg.name; },
-                        signalSearch.getText().toString(), onlyChanged, pinnedKeys)
-                : st.rows(vhalNames, signalSearch.getText().toString(), onlyChanged, pinnedKeys);
-        signalAdapter.notifyDataSetChanged();
-        boolean snap = st.hasSnapshot();
-        String source;
-        AdaptSource.Result ar = adaptResult;
-        if (adaptMode) source = ar == null ? "ADAPT " + adaptModule + " starting…" : ar.status;
-        else if (!apvpMode) source = "VHAL " + (vhalConnected ? "connected" : "not found");
-        else if (apvpLoading) source = "APVP loading table…";
-        else if (cfg == null) source = "APVP " + "not ready";
-        else source = "APVP " + (apvpConnected ? "connected" : "not found")
-                + " · " + cfg.signals.size() + " in table (location/GNSS hidden)";
-        statCount.setText(String.valueOf(st.size()));
-        statCountLabel.setText(signalRows.size() == st.size() ? "signals" : "signals · " + signalRows.size() + " shown");
-        statPinned.setText(String.valueOf(pinnedKeys.size()));
-        statChanged.setText(snap ? String.valueOf(st.changedSinceSnapshot()) : "—");
-        statChangedLabel.setText(snap ? "changed since snapshot " + fmtTime.format(new Date(st.snapshotAtMs())) : "no snapshot yet");
-        statSource.setText(adaptMode ? "ADAPT" : apvpMode ? "APVP" : "VHAL");
-        statSourceLabel.setText(source.replaceFirst("^(VHAL|APVP|ADAPT):? ", ""));
-        if (apvpMode && apvpError != null && cfg == null) signalSay(apvpError, BAD);
-        if (adaptMode && ar != null) {
-            if (ar.status.equals(AdaptSource.NOT_AVAILABLE) || ar.status.startsWith("ADAPT: platform")) signalSay(ar.status, MUTED);
-            else if (ar.permissionDenied) signalSay(AdaptSource.PERMISSION_DENIED, BAD);
-            else if (!ar.ok) signalSay(ar.status, BAD);
-            else signalSay("", MUTED);
+        String query = signalSearch.getText().toString();
+        java.util.function.IntFunction<String> names = adaptMode ? id -> { String n = an.get(id); return n == null ? "" : n; }
+                : apvpMode ? id -> { ApvpConfig.Signal sg = cfg == null ? null : cfg.byId(id); return sg == null ? "" : sg.name; }
+                : vhalNames::name;
+        signalRows = st.rows(names, query, onlyChanged, pinnedKeys);
+        signalItems.clear();
+        int pinned = 0;
+        for (SignalStore.Row r : signalRows) if (r.pinned) pinned++;
+        String all = onlyChanged ? "CHANGED" : "ALL SIGNALS";
+        if (adaptMode) all += " \u00b7 " + adaptModule.toUpperCase(Locale.ROOT);
+        if (pinned > 0) signalItems.add("PINNED \u00b7 " + pinned);
+        for (int i = 0; i < signalRows.size(); i++) {
+            SignalStore.Row r = signalRows.get(i);
+            if (!r.pinned && (i == 0 || signalRows.get(i - 1).pinned)) signalItems.add(all);
+            signalItems.add(r);
         }
-        snapButton.setText(snap ? "Retake" : "Snapshot");
-        clearSnapButton.setAlpha(snap ? 1f : 0.45f);
-        changedButton.setTextColor(onlyChanged ? ACCENT : TEXT);
-        changedButton.setBackground(rounded(RAISED, onlyChanged ? ACCENT : LINE, 9));
+        signalAdapter.notifyDataSetChanged();
+
+        boolean snap = st.hasSnapshot();
+        AdaptSource.Result ar = adaptResult;
+        String source;
+        if (adaptMode) source = "ADAPT module " + adaptModule + (ar == null ? " \u00b7 starting\u2026" : "");
+        else if (!apvpMode) source = vhalConnected ? "Live from VHAL" : "VHAL not found";
+        else if (apvpLoading) source = "Loading the APVP table\u2026";
+        else if (cfg == null) source = "APVP table not found";
+        else source = (apvpConnected ? "Live from APVP" : "APVP not found") + " (location hidden)";
+        String head = SignalText.headline(source, st.size(), signalRows.size(),
+                snap ? new SimpleDateFormat("HH:mm", Locale.US).format(new Date(st.snapshotAtMs())) : null, !query.trim().isEmpty());
+        SpannableStringBuilder sb = new SpannableStringBuilder(head);
+        if (signalNote != null) span(sb, " \u00b7 " + signalNote, signalNoteColor, false);
+        if (!sb.toString().contentEquals(signalHeadStatus.getText())) signalHeadStatus.setText(sb);
+
+        // rule 9: one sentence + one action in the card
+        String err = null;
+        int errColor = MUTED;
+        Runnable retry = null;
+        if (apvpMode && cfg == null && !apvpLoading && apvpError != null) {
+            err = apvpError;
+            errColor = BAD;
+            retry = () -> { apvpError = null; ensureApvp(); updateSignalPage(); };
+        } else if (adaptMode && ar != null && !ar.ok) {
+            boolean unsupported = ar.status.equals(AdaptSource.NOT_AVAILABLE) || ar.status.startsWith("ADAPT: platform");
+            err = ar.permissionDenied ? AdaptSource.PERMISSION_DENIED : ar.status;
+            errColor = unsupported ? MUTED : BAD;
+            retry = () -> { stopAdapt(); if (currentPage == P_SIGNALS) startAdapt(); updateSignalPage(); };
+        } else if (!adaptMode && !apvpMode && !vhalConnected && st.size() == 0) {
+            err = "No VHAL values: the car's VHAL service (:40004) is not reachable here. It reconnects by itself.";
+        }
+        signalErrorBox.setVisibility(err == null ? View.GONE : View.VISIBLE);
+        if (err != null) {
+            if (!err.contentEquals(signalErrorText.getText())) signalErrorText.setText(err);
+            signalErrorText.setTextColor(errColor);
+        }
+        signalErrorRetry = retry;
+        signalErrorAction.setVisibility(retry == null ? View.GONE : View.VISIBLE);
+
+        int changed = snap ? st.changedSinceSnapshot() : st.rows(names, "", true, null).size();
+        String a = String.format(Locale.US, "All  %,d", st.size()), c = String.format(Locale.US, "Changed  %,d", changed);
+        if (!a.contentEquals(sigFilterSegs[0].getText())) sigFilterSegs[0].setText(a);
+        if (!c.contentEquals(sigFilterSegs[1].getText())) sigFilterSegs[1].setText(c);
+        styleSeg(sigFilterSegs, onlyChanged ? 1 : 0);
+        String sn = snap ? "New snapshot" : "Snapshot";
+        if (!sn.contentEquals(snapButton.getText())) snapButton.setText(sn);
+        clearSnapButton.setVisibility(snap ? View.VISIBLE : View.GONE);
     }
 
     private void exportCsv() {
-        if (adaptMode) return; // ADAPT rows have no CSV format; the button reads "Export: VHAL and APVP only"
+        if (adaptMode) return; // ADAPT rows have no CSV format; the button reads "No CSV"
         final boolean isApvp = apvpMode;
         final SignalStore st = store();
         final ApvpConfig cfg = apvpConfig;
         int count = st.size();
         if (count == 0 || (isApvp && cfg == null)) {
-            signalSay(isApvp ? "No APVP values to export yet" : "No VHAL values to export yet", WARN);
+            signalSay(isApvp ? "no APVP values to export yet" : "no VHAL values to export yet", WARN);
             return;
         }
         confirm("Export CSV?", "Saves every value seen now (" + count + " rows) to a file on this device.\n"
@@ -3695,16 +4052,19 @@ public class MainActivity extends Activity {
                 try (FileOutputStream out = new FileOutputStream(file)) {
                     out.write(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 }
-                signalSay("Saved " + count + " rows: " + file.getAbsolutePath(), OK);
+                addHistory("Signals CSV saved: " + file.getAbsolutePath());
+                signalSay("saved " + count + " rows to " + file.getName(), OK);
             } catch (java.io.IOException e) {
-                signalSay("Save failed: " + e.getMessage(), BAD);
+                signalSay("save failed: " + e.getMessage(), BAD);
             }
         });
     }
 
+    /** Export results ride at the end of the header sentence ("· saved 622 rows to DevTool_VHAL_….csv"). */
     private void signalSay(String value, int color) {
-        signalMessage.setText(value);
-        signalMessage.setTextColor(color);
+        signalNote = value == null || value.isEmpty() ? null : value;
+        signalNoteColor = color;
+        updateSignalPage();
     }
 
     private void loadNames() {

@@ -105,6 +105,56 @@ public final class Logcat {
         return out;
     }
 
+    // ---- Words for the v4 page (design/ui/v4/log.html) ---------------------------------------
+
+    /** Full level names, same order as {@link #LEVELS}. */
+    public static final String[] LEVEL_NAMES = {"Verbose", "Debug", "Info", "Warning", "Error"};
+
+    /**
+     * What the Filter button says: the levels ("All levels", "Debug to Error", "Error only", "Debug, Error",
+     * "No levels"), then the tags ("all tags", the one tag, "3 tags").
+     */
+    public static String filterSummary(Filter f) {
+        int first = -1, last = -1, on = 0;
+        for (int i = 0; i < f.levels.length; i++) if (f.levels[i]) { if (first < 0) first = i; last = i; on++; }
+        String levels;
+        if (on == 0) levels = "No levels";
+        else if (on == f.levels.length) levels = "All levels";
+        else if (on == 1) levels = LEVEL_NAMES[first] + " only";
+        else if (last - first + 1 == on) levels = LEVEL_NAMES[first] + " to " + LEVEL_NAMES[last];
+        else {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < f.levels.length; i++) if (f.levels[i]) { if (b.length() > 0) b.append(", "); b.append(LEVEL_NAMES[i]); }
+            levels = b.toString();
+        }
+        int n = f.tags.size();
+        String tags;
+        if (n == 0) tags = "all tags";
+        else if (n == 1) {
+            String t = f.tags.iterator().next();
+            tags = t.length() <= 18 ? t : "1 tag";
+        } else tags = n + " tags";
+        return levels + " \u00b7 " + tags;
+    }
+
+    /**
+     * Header sentence: "Live · 4,084 lines · recording off", "Live · 1,516 of 4,084 lines" when filtered, "Paused · ...",
+     * "Live from the recording · ..." while the background recording feeds the view.
+     */
+    public static String headline(boolean paused, boolean recOn, int shown, int total) {
+        String state = paused ? "Paused" : recOn ? "Live from the recording" : "Live";
+        String lines = shown == total ? String.format(java.util.Locale.US, "%,d %s", total, total == 1 ? "line" : "lines")
+                : String.format(java.util.Locale.US, "%,d of %,d lines", shown, total);
+        return state + " \u00b7 " + lines + (recOn || shown != total ? "" : " \u00b7 recording off");
+    }
+
+    /** The gutter time of a line: seconds only ("22:23:31" from "22:23:31.946"); "" for lines without a header. */
+    public static String gutterTime(Line l) {
+        if (l == null || l.time.isEmpty()) return "";
+        int dot = l.time.indexOf('.');
+        return dot > 0 ? l.time.substring(0, dot) : l.time;
+    }
+
     // ---- Masking --------------------------------------------------------------------------
 
     private static final Pattern GPS_PAIR = Pattern.compile("-?\\d{1,3}\\.\\d{4,}\\s*,\\s*-?\\d{1,3}\\.\\d{4,}");

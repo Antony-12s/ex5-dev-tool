@@ -126,6 +126,30 @@ public final class SignalLogicTest {
         String vinCsv = SignalCsv.build(vinStore.rows(names, "", false, null), names, false);
         check("string property is exported only as a label", vinCsv.contains("[string]"));
 
+        // ---- SignalText (v4 Signals page)
+        check("label: group prefix dropped", SignalText.label("PERF_VEHICLE_SPEED", null).equals("Vehicle speed"));
+        check("label: env prefix", SignalText.label("ENV_OUTSIDE_TEMPERATURE", null).equals("Outside temperature"));
+        check("label: hvac prefix", SignalText.label("HVAC_FAN_SPEED", null).equals("Fan speed"));
+        check("label: no prefix, sentence case", SignalText.label("GEAR_SELECTION", null).equals("Gear selection"));
+        check("label: acronym kept", SignalText.label("ABS_ACTIVE", null).equals("ABS active"));
+        check("label: acronym first", SignalText.label("EV_BATTERY_LEVEL", null).equals("EV battery level"));
+        check("label: vendor and unknown names give none", SignalText.label("", null).isEmpty()
+                && SignalText.label("UNKNOWN_21400123", null).isEmpty() && SignalText.label(null, null).isEmpty());
+        check("label: ADAPT module prefix", SignalText.label("CARINFO_DOOR_STATE", SignalText.modulePrefix("ICarInfo")).equals("Door state")
+                && SignalText.label("BCM_LIGHT_MODE", SignalText.modulePrefix("IBcm")).equals("Light mode"));
+        check("label: one word keeps itself", SignalText.label("PERF", null).equals("Perf"));
+        check("module prefix", SignalText.modulePrefix("ICarInfo").equals("CARINFO") && SignalText.modulePrefix("Hvac").equals("HVAC"));
+        check("module labels", SignalText.moduleLabel("IBcm").equals("Body: doors, lights") && SignalText.moduleLabel("ITripData").equals("Trip data")
+                && SignalText.moduleLabel("IPowerMode").equals("Power mode"));
+        check("was: snapshot value", SignalText.was("1").equals("was 1") && SignalText.was("OFF").equals("was OFF"));
+        check("was: absent from the snapshot", SignalText.was(null).equals("new since the snapshot"));
+        String longWas = SignalText.was("[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]");
+        check("was: long values cut", longWas.length() == 4 + SignalText.WAS_MAX && longWas.endsWith("\u2026"));
+        check("headline: snapshot", SignalText.headline("Live from VHAL", 622, 622, "22:18", false)
+                .equals("Live from VHAL \u00b7 622 signals \u00b7 snapshot at 22:18"));
+        check("headline: search count", SignalText.headline("Live from APVP", 1200, 41, null, true)
+                .equals("Live from APVP \u00b7 1,200 signals \u00b7 41 matches"));
+
         if (failures > 0) { System.out.println(failures + " failed"); System.exit(1); }
         System.out.println("all passed");
     }
