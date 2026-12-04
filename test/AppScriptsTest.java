@@ -24,6 +24,7 @@ public final class AppScriptsTest {
         String detail = AppDetail.command(dir, pkg, 11, tag);
         String detailTemplate = detail.replace(dir, "{D}").replace(tag, "{T}").replace(pkg, "{P}").replace("/11/", "/{U}/").replace("user 11", "user {U}");
         check("detail report matches the mock template", mock.contains(detailTemplate));
+        System.out.println("INFO du command " + du.getBytes(StandardCharsets.UTF_8).length + " bytes (car files dir)");
         check("every script fits GMW (1000 bytes)", list.length() < 1000 && du.length() < 1000 && detail.length() < 1000);
         check("each report name carries the tag", list.endsWith(AppList.listReport(tag) + ") </dev/null >/dev/null 2>&1 &")
                 && du.contains("$D/" + AppList.duReport(tag)) && detail.contains("$D/" + AppDetail.report(tag)));

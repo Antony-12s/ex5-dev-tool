@@ -55,6 +55,12 @@ public final class AppAdminTest {
         bar = AppAdmin.storageSegments(1000, 500, parts);
         check("parts larger than used are clamped", bar.get(0).bytes == 500 && "Free".equals(bar.get(1).name) && bar.size() == 2);
         check("unknown total gives no segments", AppAdmin.storageSegments(0, 0, parts).isEmpty());
+        parts.clear(); parts.add(new AppAdmin.Seg("Apps", 100)); parts.add(new AppAdmin.Seg("App data", 300));
+        bar = AppAdmin.storageSegments(1000, 400, parts, "System & other");
+        check("remainder takes the caller's label", bar.size() == 4 && "System & other".equals(bar.get(2).name) && bar.get(2).bytes == 200
+                && "Free".equals(bar.get(3).name) && bar.get(3).bytes == 400);
+        bar = AppAdmin.storageSegments(1000, 400, new ArrayList<>(), "Used");
+        check("nothing measured yet: all used space is the remainder", bar.size() == 2 && "Used".equals(bar.get(0).name) && bar.get(0).bytes == 600);
 
         DriveState drive = new DriveState();
         check("unknown before the stream", !drive.parked() && "Gear unknown".equals(drive.describe()));

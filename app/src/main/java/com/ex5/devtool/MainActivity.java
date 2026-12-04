@@ -4250,7 +4250,7 @@ public class MainActivity extends Activity {
     private String appsDetailError;
     private String appsSigner = "";
     private Map<String, Long> appsDu;       // null until apps_du.txt arrives
-    private long[] appsStorage;             // total, free, Dev Tool bytes
+    private long[] appsStorage;             // total, free bytes of /data
     private String appsPendingKey;          // "pkg:user" to select after the next list load
     private boolean appsVisible;
     private int appsGen, appsDetailGen;
@@ -4647,24 +4647,16 @@ public class MainActivity extends Activity {
         paintStorage();
     }
 
-    /** Total and free bytes of the shared storage, and this app's own files size. Call from a worker thread. */
+    /** Total and free bytes of the shared storage (the /data partition on the car). Call from a worker thread. */
     private long[] storageNow() {
         File dir = getExternalFilesDir(null);
         if (dir == null) return null;
         try {
             StatFs fs = new StatFs(dir.getPath());
-            return new long[] {fs.getTotalBytes(), fs.getAvailableBytes(), dirBytes(dir)};
+            return new long[] {fs.getTotalBytes(), fs.getAvailableBytes()};
         } catch (Exception e) {
             return null;
         }
-    }
-
-    private static long dirBytes(File f) {
-        if (f.isFile()) return f.length();
-        File[] kids = f.listFiles();
-        long total = 0;
-        if (kids != null) for (File kid : kids) total += dirBytes(kid);
-        return total;
     }
 
     private void paintStorage() {
@@ -4676,18 +4668,22 @@ public class MainActivity extends Activity {
             appsStorageBar.removeAllViews();
             return;
         }
-        long total = s[0], free = s[1], own = s[2];
+        long total = s[0], free = s[1];
         storageText.setText(AppAdmin.usedPercent(total, free) + "% used");
+        // Measured parts from the root du report (disjoint paths, see AppList.storageBytes). Dev Tool has no slice of
+        // its own: its files are a few hundred KB, invisible in the bar, and they are already inside App data.
         List<AppAdmin.Seg> parts = new ArrayList<>();
         if (appsDu != null) {
-            long[] media = AppList.mediaBytes(appsDu);
-            parts.add(new AppAdmin.Seg("Dev Tool", own));
-            parts.add(new AppAdmin.Seg("App data", Math.max(0, media[0] - own)));
-            parts.add(new AppAdmin.Seg("Media & files", media[1]));
+            long[] b = AppList.storageBytes(appsDu);
+            parts.add(new AppAdmin.Seg("Apps", b[AppList.ST_APPS]));
+            parts.add(new AppAdmin.Seg("App data", b[AppList.ST_APP_DATA]));
+            parts.add(new AppAdmin.Seg("Media & files", b[AppList.ST_MEDIA]));
         }
         appsStorageBar.removeAllViews();
         SpannableStringBuilder legend = new SpannableStringBuilder();
-        for (AppAdmin.Seg g : AppAdmin.storageSegments(total, free, parts)) {
+        // Until du arrives nothing is measured, so the whole used space is the remainder: call it plainly "Used".
+        String rest = appsDu == null ? "Used" : "System & other";
+        for (AppAdmin.Seg g : AppAdmin.storageSegments(total, free, parts, rest)) {
             int color = storageColor(g.name);
             View piece = new View(this);
             piece.setBackgroundColor(color);
@@ -4696,16 +4692,17 @@ public class MainActivity extends Activity {
             legend.append("■ ").append(g.name).append(" ").append(AppList.size(g.bytes)).append("   ");
             legend.setSpan(new ForegroundColorSpan(color), at, at + 1, 0);
         }
-        if (appsDu == null) legend.append("  (app data still measuring)");
+        if (appsDu == null) legend.append("  (sizes still measuring)");
         storageLegend.setText(legend);
     }
 
     private int storageColor(String name) {
         switch (name) {
-            case "Dev Tool": return ACCENT;
+            case "Apps": return ACCENT;
             case "App data": return WARN;
             case "Media & files": return OK;
-            case "Other": return alpha(MUTED, 0x88);
+            case "System & other":
+            case "Used": return alpha(MUTED, 0x88);
             default: return RAISED_LINE;   // Free
         }
     }

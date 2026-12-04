@@ -57,6 +57,11 @@ public final class AppAdmin {
      * the rest is "Free" (never negative). Parts that are 0 are dropped.
      */
     public static java.util.List<Seg> storageSegments(long total, long free, java.util.List<Seg> parts) {
+        return storageSegments(total, free, parts, "Other");
+    }
+
+    /** As above, with the label of the used space no part explains (the remainder) given by the caller. */
+    public static java.util.List<Seg> storageSegments(long total, long free, java.util.List<Seg> parts, String restName) {
         java.util.List<Seg> out = new java.util.ArrayList<>();
         if (total <= 0) return out;
         long used = total - Math.max(0, Math.min(free, total));
@@ -66,7 +71,7 @@ public final class AppAdmin {
             if (take > 0) out.add(new Seg(p.name, take));
             left -= take;
         }
-        if (left > 0) out.add(new Seg("Other", left));
+        if (left > 0) out.add(new Seg(restName, left));
         long freeBytes = total - used;
         if (freeBytes > 0) out.add(new Seg("Free", freeBytes));
         return out;
