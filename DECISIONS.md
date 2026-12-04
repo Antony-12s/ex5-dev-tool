@@ -1,5 +1,10 @@
 # Decisions
 
+- 2026-12-04: License = GPL-3.0 (owner's pick). Anyone who ships a changed copy must publish their changes, which suits a
+  root/ADB tool. Compatible with the bundled tailcat (BSD-3-Clause) and ZXing core (Apache-2.0); their license texts
+  (and ZXing's NOTICE) now ship in the APK under `assets/licenses/`, which BSD-3 requires and the APK lacked before.
+  The About page shows them behind a Licenses button.
+
 - 2026-11-26: Files, Wi-Fi share and APK installer. File access = MANAGE_EXTERNAL_STORAGE granted by
   `appops set` via GMW (or the settings page). Wi-Fi share is an in-app HTTP server (port 8686) that needs a fresh
   8-char token per start, PIN gate, uploads only into Download/DevTool, never deletes/overwrites, stops after 15 min

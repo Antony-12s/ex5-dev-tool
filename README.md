@@ -102,3 +102,13 @@ The tailcat binary (about 65 MB) is not committed. Build it from tailscale/tailc
 
 Screenshots of the car screen can show the VIN, location and Wi-Fi names. The ones in this repository were cropped and checked by hand
 before they were added; keep any new capture out of git until it has been checked the same way.
+
+## License
+
+EX5 Dev Tool is licensed under the GNU General Public License v3.0 (`LICENSE`).
+Bundled third-party code keeps its own license; the texts ship in the APK under `app/assets/licenses/`:
+
+- tailcat v0.8.0 (Tailscale), BSD-3-Clause, used for the Remote tunnel.
+- ZXing core 3.5.3, Apache-2.0 (with its NOTICE), used for QR codes.
+
+Ideas were taken from Geely Custom Profiles and EVCC; no code was copied from them.
