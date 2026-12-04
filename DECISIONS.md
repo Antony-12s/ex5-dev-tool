@@ -4,6 +4,11 @@
   root/ADB tool. Compatible with the bundled tailcat (BSD-3-Clause) and ZXing core (Apache-2.0); their license texts
   (and ZXing's NOTICE) now ship in the APK as `assets/license-*.txt` (asset root: aapt2 on Windows writes a backslash into the zip local header for assets in subfolders, which Android rejects), which BSD-3 requires and the APK lacked before.
   The About page shows them behind a Licenses button.
+- 2026-12-04: More app space = USB adoptable storage, not a repartition. `userdata` is the last partition on sda and
+  can only grow by moving its start into `maps`, which wipes `/data` and risks a bricked head unit. Forcing adoptable
+  storage (`sm set-force-adoptable true`) and formatting a USB drive as private worked on the car, and a moved app
+  (Vivaldi) launched from it. Reboot survival is not yet tested. Findings: `docs/partitions.md`,
+  `docs/adoptable-storage.md`. The Dev Tool Storage feature for this shipped in v0.2.0.
 
 - 2026-11-26: Files, Wi-Fi share and APK installer. File access = MANAGE_EXTERNAL_STORAGE granted by
   `appops set` via GMW (or the settings page). Wi-Fi share is an in-app HTTP server (port 8686) that needs a fresh
