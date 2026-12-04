@@ -53,6 +53,8 @@ public final class UsbStorageTest {
         check("move back is allowed for a normal app", UsbStorage.check(UsbStorage.Action.MOVE_BACK, "com.vivaldi.browser", false, false, true, R) == UsbStorage.Verdict.OK);
         check("set up only on a plain drive", UsbStorage.check(UsbStorage.Action.SET_UP, null, false, false, true, UsbStorage.State.PLAIN_DRIVE) == UsbStorage.Verdict.OK
                 && UsbStorage.check(UsbStorage.Action.SET_UP, null, false, false, true, R) == UsbStorage.Verdict.DENY_NOT_READY);
+        check("move finished only with a result line", !UsbStorage.moveFinished("") && !UsbStorage.moveFinished(null) && !UsbStorage.moveFinished("  \n")
+                && UsbStorage.moveFinished("Success\n") && UsbStorage.moveFinished("Failure [MOVE_FAILED_DOESNT_EXIST]"));
         check("hold for erase and undo only", UsbStorage.needsHold(UsbStorage.Action.SET_UP) && UsbStorage.needsHold(UsbStorage.Action.UNDO) && !UsbStorage.needsHold(UsbStorage.Action.MOVE_TO_USB));
 
         String status = UsbStorage.statusCommand(DIR, "179630993012345");
