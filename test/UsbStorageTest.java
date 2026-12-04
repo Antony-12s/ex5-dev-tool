@@ -31,6 +31,10 @@ public final class UsbStorageTest {
         check("drive sizes in KiB", r.totalKb == 28972800L && r.usedKb == 512940L && r.freeKb == 28459860L);
         check("app on drive found", UUID.equals(r.appsOnDrive.get("com.vivaldi.browser")) && r.appsOnDrive.size() == 1);
         check("unmounted adopted volume", UsbStorage.parse(ready.replace("mounted " + UUID, "unmounted " + UUID)).state() == UsbStorage.State.NOT_MOUNTED);
+        String car = ready.replace("/dev/block/dm-11  28972800  512940  28459860   2% /mnt/expand/" + UUID,
+                "/dev/block/dm-11  28972800 514612  28458188   2% /data_mirror/data_de/" + UUID);
+        check("car df names the drive by its data_mirror bind", UsbStorage.parse(car).totalKb == 28972800L && UsbStorage.parse(car).freeKb == 28458188L);
+        check("df line of another uuid is ignored", UsbStorage.parse(ready.replace("2% /mnt/expand/" + UUID, "2% /mnt/expand/0000aaaa-1111-2222-3333-444455556666")).totalKb == -1);
         check("internal df line is not the drive", UsbStorage.parse("/dev/block/sda24  17156096  8416640   8739456  50% /data\n").totalKb == -1);
         check("garbage gives an empty report", UsbStorage.parse("sm: not found\n").state() == UsbStorage.State.NO_DRIVE && UsbStorage.parse(null).disks.isEmpty());
 

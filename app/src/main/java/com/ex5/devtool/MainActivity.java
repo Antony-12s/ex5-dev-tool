@@ -4845,7 +4845,6 @@ public class MainActivity extends Activity {
         final int gen = ++appsGen;
         final String dir = rootFilesDir();
         final String tag = newReportTag();
-        usbRefresh(null);   // the USB drive status comes with every list refresh, on its own thread
         new Thread(() -> {
             boolean sentList = false, sentDu = false;
             String error = null;
@@ -4860,6 +4859,8 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> { if (gen == appsGen) appsLoadSay("Could not read the app list: " + why, BAD); });
                 return;
             }
+            // The USB status goes after list and du: two GMW sends at the same moment timed out on the car.
+            runOnUiThread(() -> { if (gen == appsGen) usbRefresh(null); });
             final long[] storage = storageNow();
             List<AppList.Entry> list = null;
             for (int i = 0; i < APPS_LIST_WAIT_MS / 200 && list == null && gen == appsGen; i++) {

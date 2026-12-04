@@ -20,7 +20,9 @@ public final class UsbStorage {
     private static final Pattern DISK_ID = Pattern.compile("disk:\\d{1,3},\\d{1,3}");
     private static final Pattern UUID = Pattern.compile("[0-9A-Fa-f][0-9A-Fa-f-]{7,35}");
     private static final Pattern VOLUME = Pattern.compile("^(public|private):(\\d+,\\d+)\\s+(\\S+)\\s+(\\S+)\\s*$");
-    private static final Pattern DF = Pattern.compile("^\\S+\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)\\s+\\d+%\\s+/mnt/expand/(\\S+)\\s*$");
+    // df names the drive by whichever bind of it was mounted last: /mnt/expand/<uuid> on the emulator,
+    // /data_mirror/data_de/<uuid> on the car. Match any path that ends in the volume uuid.
+    private static final Pattern DF = Pattern.compile("^\\S+\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)\\s+\\d+%\\s+/\\S*/([0-9A-Fa-f][0-9A-Fa-f-]{7,35})\\s*$");
     private static final Pattern APK = Pattern.compile("^package:/mnt/expand/([^/]+)/\\S*=([A-Za-z0-9._]+)\\s*$");
 
     /** Apps that must stay on internal storage: the recovery tools if the drive is missing at boot. */
