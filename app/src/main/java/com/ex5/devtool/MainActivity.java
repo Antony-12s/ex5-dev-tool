@@ -4237,7 +4237,8 @@ public class MainActivity extends Activity {
     private ScrollView appsListScroll;
     private View appsSelectedRow;
     private boolean appsScrollToSelected;   // set when Tasks opened this page on one app
-    private TextView appsMsg, appsSortButton, appsSortName, appsSortSize, storageText, storageSub, riskyMsg, riskyGear, riskyRemote;
+    private TextView appsMsg, appsSortButton, appsSortName, appsSortSize, storageText, storageSub, storageToggle, riskyMsg, riskyGear, riskyRemote;
+    private boolean storageOpen;   // legend of the storage card; collapsed by default to keep the app list tall
     private TextView riskyAdbdWireless, riskyAdbdPort, riskyUptime, riskyBootAdb, riskyAdbdButton, riskyRebootButton;
     private final TextView[] appsFilterPills = new TextView[5];
     private final TextView[] appsPermPills = new TextView[3];
@@ -4301,6 +4302,12 @@ public class MainActivity extends Activity {
         storageSub.setPadding(dp(10), 0, 0, dp(3));
         pct.addView(storageText);
         pct.addView(storageSub);
+        storageToggle = label("Details ▾", 12, MUTED, false);
+        storageToggle.setPadding(dp(12), dp(6), dp(12), dp(6));
+        storageToggle.setOnClickListener(v -> { storageOpen = !storageOpen; paintStorage(); });
+        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(-2, -2);
+        toggleParams.leftMargin = dp(12);
+        pct.addView(storageToggle, toggleParams);
         headLeft.addView(pct);
         head.addView(headLeft, new LinearLayout.LayoutParams(0, -2, 1f));
         appsSortButton = button("Biggest first", true);
@@ -4308,7 +4315,7 @@ public class MainActivity extends Activity {
         head.addView(appsSortButton);
         store.addView(head);
         appsStorageRows = column();
-        appsStorageRows.setPadding(0, dp(12), 0, 0);
+        appsStorageRows.setPadding(0, dp(8), 0, 0);
         store.addView(appsStorageRows);
         wt.addView(store);
         wt.addView(divider());
@@ -4695,7 +4702,7 @@ public class MainActivity extends Activity {
             piece.setBackgroundColor(storageColor(g.name));
             bar.addView(piece, new LinearLayout.LayoutParams(0, -1, (float) g.bytes));
         }
-        appsStorageRows.addView(bar, new LinearLayout.LayoutParams(-1, dp(16)));
+        appsStorageRows.addView(bar, new LinearLayout.LayoutParams(-1, dp(12)));
 
         // ticks every 5 GB, each tick label sits on its own stretch of the bar
         double gb = total / (double) GB_BYTES;
@@ -4711,9 +4718,11 @@ public class MainActivity extends Activity {
         }
         appsStorageRows.addView(ticks, new LinearLayout.LayoutParams(-1, -2));
 
+        storageToggle.setText(storageOpen ? "Hide ▴" : "Details ▾");
+        if (!storageOpen) return;
         // legend: first half in the left column, the rest on the right
         LinearLayout legend = row();
-        legend.setPadding(0, dp(12), 0, 0);
+        legend.setPadding(0, dp(8), 0, 0);
         LinearLayout left = column();
         LinearLayout right = column();
         right.setPadding(dp(24), 0, 0, 0);
@@ -4739,12 +4748,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams nmParams = new LinearLayout.LayoutParams(-2, -2);
         nmParams.leftMargin = dp(8);
         line.addView(nm, nmParams);
-        TextView hint = label(storageHint(name), 11, MUTED, false);
-        hint.setSingleLine(true);
-        hint.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(0, -2, 1f);
-        hintParams.leftMargin = dp(10);
-        line.addView(hint, hintParams);
+        line.addView(spacer());
         TextView size = label(AppList.size(bytes), 13, isFree ? MUTED : TEXT, false);
         size.setTypeface(Typeface.MONOSPACE);
         size.setGravity(Gravity.END);
@@ -4752,21 +4756,6 @@ public class MainActivity extends Activity {
         sizeParams.leftMargin = dp(10);
         line.addView(size, sizeParams);
         return line;
-    }
-
-    private static String storageHint(String name) {
-        switch (name) {
-            case AppList.PART_APPS: return "Installed apps";
-            case AppList.PART_APP_DATA: return "Per-app files and settings";
-            case AppList.PART_MEDIA: return "Photos, downloads, USB share";
-            case AppList.PART_LOGS: return "Car system logs";
-            case AppList.PART_TEMP: return "Scripts and leftovers in /data/local";
-            case AppList.PART_OTHER_USERS: return "User 10 (guest)";
-            case AppList.PART_SYSTEM: return "Vendor, system settings, misc";
-            case "Not identified": return "The car does not tell us what this is";
-            case "Used": return "still measuring";
-            default: return "";
-        }
     }
 
     private static final long GB_BYTES = 1024L * 1024 * 1024;
