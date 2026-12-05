@@ -1500,7 +1500,8 @@ public class MainActivity extends Activity {
         if (page != P_REMOTE) { dismissPair(); setCodeText(""); remoteLeave(); }
         else { if (remoteStartAt >= 0) remoteStartWatch.startAt(remoteStartAt); paintRemote(); }   // back: same start clock
         if (page != P_ADB && adbReadShown >= 0) { adbReadShown = -1; adbWatch.stop(); paintAdbLoad(); }   // left: line and timer stop
-        if (page == P_FILES) openFilesPage();
+        if (page == P_FILES) { if (shareStarting) shareStartWatch.startAt(shareStartAt); openFilesPage(); }
+        else filesLeave();
         for (int i = 0; i < navs.length; i++) styleNav(navs[i], i == page);
         if (page == P_SYS) sysOpen(); else sysClose();
         if (page == P_TASKS) tasksOpen(); else tasksClose();
@@ -2752,6 +2753,21 @@ public class MainActivity extends Activity {
         listFrame.addView(fileEmptyText, new FrameLayout.LayoutParams(-1, -1));
         noAccessBox = buildNoAccess();
         listFrame.addView(noAccessBox, new FrameLayout.LayoutParams(-1, -1));
+        // loaders: skeleton rows while a folder (or the APK list) is read the first time, the top line on a refresh
+        fileSkeleton = listSkeleton(6);
+        FrameLayout.LayoutParams fsk = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+        fsk.leftMargin = dp(10);
+        fsk.rightMargin = dp(12);
+        fsk.topMargin = dp(10);
+        listFrame.addView(fileSkeleton, fsk);
+        fileLine = new LoadLine(this, LINE, ACCENT, dp(3));
+        fileLine.setVisibility(View.GONE);
+        listFrame.addView(fileLine, new FrameLayout.LayoutParams(-1, dp(3), Gravity.TOP));   // over the rows' top padding
+        fileSlow = slowNote("Still reading the folder \u00b7 the drive is slow", false, () -> { if (fileDir != null) openDir(fileDir); });
+        fileSlow.setBackgroundColor(PANEL);
+        fileSlow.setPadding(dp(10), dp(6), dp(10), dp(6));
+        fileSlow.setVisibility(View.GONE);
+        listFrame.addView(fileSlow, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1f);
         lp.topMargin = dp(8);
         right.addView(listFrame, lp);
@@ -2809,6 +2825,12 @@ public class MainActivity extends Activity {
         sc.addView(st, withMarginLeft(0, -2, 1f, 14));
         shareStartBtn = tagButton("Start sharing", "PIN", BTN_PLAIN, false);
         shareStartBtn.setOnClickListener(v -> toggleShare());
+        shareDots = LoadSpinner.dots(this);   // in the pressed button while the share server starts
+        shareDots.setDotSize(dp(6), dp(4), dp(5));
+        shareDots.setColors(TEXT, 0);
+        shareDots.setContentDescription("Starting Wi-Fi sharing");
+        shareDots.setVisibility(View.GONE);
+        shareStartBtn.addView(shareDots, 1, marginLeft(10));
         sc.addView(shareStartBtn, marginLeft(10));
         shareQrBtn = button("Show QR", false);
         shareQrBtn.setOnClickListener(v -> showShareQr());
@@ -2933,6 +2955,10 @@ public class MainActivity extends Activity {
     private String fileFolder = "";
     private boolean fileReadable = true;
 
+    /**
+     * Opens (or refreshes) a folder. The listing runs off the UI thread (a USB drive can be slow): a new folder or
+     * filter shows skeleton rows until the rows arrive; a refresh of the folder on screen keeps its rows under the top line.
+     */
     private void openDir(File dir) {
         fileDir = dir;
         File root = fileRoots.get(fileRootId);
@@ -2940,20 +2966,102 @@ public class MainActivity extends Activity {
         try { rel = FileOps.relative(root, dir); } catch (java.io.IOException e) { rel = ""; }
         String rootLabel = rootLabels.get(fileRootId);
         paintCrumb(FilesText.crumb(rootLabel, rel));
+        fileFolder = FilesText.folderName(rootLabel, rel);
+        setUsable(fileUp, root != null && !dir.equals(root));
+        final int gen = ++fileListGen;
         boolean locked = needsAccess(fileRootId) && !hasAllFiles();
-        List<File> all = locked ? new ArrayList<>() : FileOps.list(dir);
+        if (locked) {
+            applyFileList(dir, new ArrayList<>(), true, false);
+            return;
+        }
+        final boolean apk = apkOnlyFilter;
+        boolean hasOld = dir.equals(fileShownDir) && apk == fileShownApkOnly;   // this folder's rows are on screen
+        fileListing = true;
+        fileListRefresh = hasOld;
+        if (currentPage == P_FILES) fileListWatch.start(); else fileListWatch.stop();
+        if (LoadPlan.usePlaceholders(hasOld, true)) {   // rows of another folder or filter must not stay up
+            fileItems = new ArrayList<>();
+            fileAdapter.notifyDataSetChanged();
+            fileEmptyText.setVisibility(View.GONE);
+            noAccessBox.setVisibility(View.GONE);
+            fileList.setVisibility(View.VISIBLE);
+            fileShownDir = null;
+        }
+        paintFilesLoad();
+        paintFilesHead();
+        new Thread(() -> {
+            List<File> all;
+            boolean readable;
+            try {
+                all = FileOps.list(dir);
+                readable = dir.canRead();
+            } catch (RuntimeException e) {
+                all = new ArrayList<>();
+                readable = false;
+            }
+            final List<File> fAll = all;
+            final boolean fReadable = readable;
+            runOnUiThread(() -> {
+                if (gen != fileListGen || isDestroyed()) return;   // another folder, a newer refresh, or the page was left
+                applyFileList(dir, fAll, false, fReadable);
+            });
+        }).start();
+    }
+
+    /** Rows of a finished listing (or the locked state): the loaders stop and the list shows as before. */
+    private void applyFileList(File dir, List<File> all, boolean locked, boolean readable) {
+        fileListing = false;
+        fileListWatch.stop();
         fileItems = apkOnlyFilter ? FileOps.apkOnly(all) : all;
+        fileShownDir = locked ? null : dir;
+        fileShownApkOnly = apkOnlyFilter;
         if (selectedFile != null && !fileItems.contains(selectedFile)) selectFile(null);
         fileAdapter.notifyDataSetChanged();
-        fileFolder = FilesText.folderName(rootLabel, rel);
-        fileReadable = !locked && dir.canRead();
+        fileReadable = !locked && readable;
         noAccessBox.setVisibility(locked ? View.VISIBLE : View.GONE);
         fileList.setVisibility(locked ? View.GONE : View.VISIBLE);
         fileEmptyText.setVisibility(!locked && fileItems.isEmpty() ? View.VISIBLE : View.GONE);
-        fileEmptyText.setText(!dir.canRead() ? "Android does not let this app read " + fileFolder
+        fileEmptyText.setText(!readable ? "Android does not let this app read " + fileFolder
                 : apkOnlyFilter && !all.isEmpty() ? "No APK files here. Pick All to see every file." : "This folder is empty");
-        setUsable(fileUp, root != null && !dir.equals(root));
+        paintFilesLoad();
         paintFilesHead();
+    }
+
+    // Files loaders
+    private LoadSkeleton fileSkeleton;
+    private LoadLine fileLine;
+    private LinearLayout fileSlow;
+    private LoadSpinner shareDots;
+    private int fileListGen;                         // a listing result is used only while its number is the newest
+    private boolean fileListing, fileListRefresh;    // a listing runs; it refreshes the rows already on screen
+    private File fileShownDir;                       // folder whose rows are on screen (null while none are)
+    private boolean fileShownApkOnly;
+    private boolean shareStarting;                   // startShare's thread runs
+    private long shareStartAt;                       // elapsedRealtime of the start (same clock when the page comes back)
+    private final SlowWatch fileListWatch = new SlowWatch(this::paintFilesLoad);
+    private final SlowWatch shareStartWatch = new SlowWatch(this::paintShare);
+
+    /** Skeleton rows (first read of a folder) or the top line (refresh); after 8 s one sentence with Retry. */
+    private void paintFilesLoad() {
+        if (fileSkeleton == null) return;
+        boolean here = currentPage == P_FILES && fileListing;
+        boolean cold = here && LoadPlan.usePlaceholders(fileListRefresh, true);
+        showLoader(fileSkeleton, cold);
+        showLoader(fileLine, here && !cold);
+        boolean slow = here && fileListWatch.slow();
+        if (slow) ((TextView) fileSlow.getChildAt(0)).setText(cold ? "Still reading the folder \u00b7 the drive is slow"
+                : "Refresh is taking long \u00b7 the list may be old");
+        fileSlow.setVisibility(slow ? View.VISIBLE : View.GONE);
+    }
+
+    /** Page left: a running listing is dropped (the page lists again when it opens) and the loaders stop. */
+    private void filesLeave() {
+        if (fileSkeleton == null) return;
+        if (fileListing) { fileListGen++; fileListing = false; }   // rows of a refresh stay: they are this folder's
+        fileListWatch.stop();
+        shareStartWatch.pause();
+        paintFilesLoad();
+        showLoader(shareDots, false);
     }
 
     /** Breadcrumb: the parents muted, the open folder in full white. */
@@ -2988,6 +3096,11 @@ public class MainActivity extends Activity {
             return;
         }
         fileNote = null;
+        if (fileListing && !fileListRefresh) {   // no rows yet: the count would say 0
+            filesHeadStatus.setText("Reading " + fileFolder + "\u2026");
+            filesHeadStatus.setTextColor(MUTED);
+            return;
+        }
         filesHeadStatus.setText(FilesText.status(fileItems.size(), fileFolder, apkOnlyFilter, fileReadable, share != null && share.isRunning()));
         filesHeadStatus.setTextColor(MUTED);
     }
@@ -3911,6 +4024,10 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> { addHistory("Wi-Fi share stopped \u00b7 " + reason); paintShare(); });
             }
         });
+        shareStarting = true;
+        shareStartAt = SystemClock.elapsedRealtime();
+        shareStartWatch.startAt(shareStartAt);   // 8 s: "No answer yet" (a start is never sent again)
+        paintShare();
         new Thread(() -> {
             String error = null;
             int port = 0;
@@ -3920,7 +4037,9 @@ public class MainActivity extends Activity {
             final String err = error;
             final int bound = port;
             runOnUiThread(() -> {
-                if (err != null) { fileSay("Could not start sharing: " + err, BAD); return; }
+                shareStarting = false;
+                shareStartWatch.stop();
+                if (err != null) { paintShare(); fileSay("Could not start sharing: " + err, BAD); return; }
                 share = s;
                 shareEvents.clear();
                 addHistory("Wi-Fi share started \u00b7 port " + bound);
@@ -3956,11 +4075,16 @@ public class MainActivity extends Activity {
             int[] c = FilesText.shareCounts(shareEvents);
             shareLine.setText((host == null ? "No car IP found" : host) + " \u00b7 " + FilesText.shareSummary(c[0], c[1])
                     + " \u00b7 stops after 15 min idle");
+        } else if (shareStarting && shareStartWatch.slow()) {
+            shareLine.setText(LoadPlan.SLOW_SEND);   // never started twice: the button stays off until the answer
         } else {
             shareLine.setText("Phones and PCs on the same Wi-Fi can download files and upload into Received");
         }
+        shareLine.setTextColor(!on && shareStarting && shareStartWatch.slow() ? WARN : MUTED);
         shareStartBtn.setVisibility(on ? View.GONE : View.VISIBLE);
-        setUsable(shareStartBtn, hasAllFiles());
+        if (shareStarting) { shareStartBtn.setEnabled(false); shareStartBtn.setAlpha(1f); }   // dots show it is working
+        else setUsable(shareStartBtn, hasAllFiles());
+        showLoader(shareDots, shareStarting && !on && currentPage == P_FILES);
         shareQrBtn.setVisibility(on ? View.VISIBLE : View.GONE);
         shareStopBtn.setVisibility(on ? View.VISIBLE : View.GONE);
         if (!on && shareQrDialog != null) { Dialog d = shareQrDialog; shareQrDialog = null; dismissAnimated(d); }
@@ -6093,7 +6217,8 @@ public class MainActivity extends Activity {
         List<View> l = new ArrayList<>();
         View[] base = {appsSteps, appsSkeleton, appsLine, appsIntSpin, appsUsbSpin, appsMove == null ? null : appsMove.ring,
                 usbDialogMove == null ? null : usbDialogMove.ring, usbRadar, taskSkeleton, sysTrace, cpuBigChip, gpuBigChip,
-                sigCursor, logCursor, adbLine, adbStateChip, adbAddrChip, remoteDots, remoteRadar};
+                sigCursor, logCursor, adbLine, adbStateChip, adbAddrChip, remoteDots, remoteRadar,
+                fileSkeleton, fileLine, shareDots};
         for (View v : base) if (v != null) l.add(v);
         for (CoreCell c : coreCellViews.values()) l.add(c.chip);
         return l;
