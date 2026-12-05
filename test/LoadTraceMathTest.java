@@ -55,6 +55,25 @@ public final class LoadTraceMathTest {
                 LoadTraceMath.drawnFraction(0.8f) == 1f && LoadTraceMath.lineAlpha(0.8f) == 1f
                         && LoadTraceMath.headAlpha(0.8f) == 1f);
 
+        // strokes follow the drawn size (260 x 110 frame plus a 12-unit margin)
+        check("mock values in viewBox units", LoadTraceMath.LINE_W == 2.5f && LoadTraceMath.GRID_W == 1f
+                && LoadTraceMath.HEAD_R == 5f && LoadTraceMath.RING_W == 4f && LoadTraceMath.GLOW == 14f
+                && LoadTraceMath.MARGIN == 12f);
+        check("fit scale is 1 at the frame plus margin", near(LoadTraceMath.fitScale(284f, 134f), 1f));
+        check("fit scale is the mock's 1.2 at 1.2 x", near(LoadTraceMath.fitScale(284f * 1.2f, 134f * 1.2f), 1.2f));
+        check("fit scale uses the tighter side", near(LoadTraceMath.fitScale(568f, 134f), 1f)
+                && near(LoadTraceMath.fitScale(284f, 402f), 1f));
+        check("fit scale is 0 for an empty view", LoadTraceMath.fitScale(0f, 100f) == 0f
+                && LoadTraceMath.fitScale(100f, -1f) == 0f);
+        float s2 = LoadTraceMath.fitScale(568f, 268f);
+        check("trace line doubles in a twice-as-big view", near(LoadTraceMath.px(LoadTraceMath.LINE_W, s2), 5f));
+        check("grid lines double in a twice-as-big view", near(LoadTraceMath.px(LoadTraceMath.GRID_W, s2), 2f));
+        check("head dot and glow double in a twice-as-big view", near(LoadTraceMath.px(LoadTraceMath.HEAD_R, s2), 10f)
+                && near(LoadTraceMath.px(LoadTraceMath.GLOW, s2), 28f));
+        float car = LoadTraceMath.fitScale(1100f, 300f); // a wide graph area: height decides
+        check("wide area scales by height", near(car, 300f / 134f)
+                && near(LoadTraceMath.px(LoadTraceMath.LINE_W, car) / LoadTraceMath.px(LoadTraceMath.GRID_W, car), 2.5f));
+
         if (failures > 0) {
             System.out.println(failures + " FAILED");
             System.exit(1);

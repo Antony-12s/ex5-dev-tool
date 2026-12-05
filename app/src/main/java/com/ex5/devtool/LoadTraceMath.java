@@ -16,6 +16,24 @@ public final class LoadTraceMath {
     public static final float[] GRID_H = {20f, 55f, 90f};
     public static final float[] GRID_V = {65f, 130f, 195f};
     public static final float GRID_Y0 = 8f, GRID_Y1 = 102f;
+    /** Margin around the 260 x 110 frame (viewBox units) so the head dot and its glow are not cut. */
+    public static final float MARGIN = 12f;
+    /** Mock strokes and head dot in viewBox units: trace line 2.5, grid 1, head radius 5, ring 4, glow 14. */
+    public static final float LINE_W = 2.5f, GRID_W = 1f, HEAD_R = 5f, RING_W = 4f, GLOW = 14f;
+
+    /**
+     * Pixels per viewBox unit for a content box of {@code w} x {@code h} px: the frame plus margin fits uniformly.
+     * The view draws everything (strokes included) at this scale, so widths follow the drawn size. 0 when empty.
+     */
+    public static float fitScale(float w, float h) {
+        if (w <= 0f || h <= 0f) return 0f;
+        return Math.min(w / (VIEW_W + 2 * MARGIN), h / (VIEW_H + 2 * MARGIN));
+    }
+
+    /** A length in viewBox units as px at {@code scale} (from {@link #fitScale}). */
+    public static float px(float units, float scale) {
+        return units * scale;
+    }
 
     private static final float DRAW_END = 0.80f, LINE_FADE_END = 0.92f, HEAD_FADE_END = 0.86f;
 

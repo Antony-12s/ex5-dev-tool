@@ -17,9 +17,8 @@ import android.view.animation.LinearInterpolator;
  * Reduced motion / stopped: the full line with the head dot resting at its right end.
  */
 public class LoadTrace extends View {
-    /** Margin around the 260 x 110 frame (viewBox units) so the head dot and its glow are not cut. */
-    private static final float MARGIN = 12f;
-    private static final float HEAD_R = 5f, RING_W = 4f, GLOW = 14f, LINE_W = 2.5f, GRID_W = 1f;
+    private static final float MARGIN = LoadTraceMath.MARGIN;
+    private static final float HEAD_R = LoadTraceMath.HEAD_R, RING_W = LoadTraceMath.RING_W, GLOW = LoadTraceMath.GLOW;
     /** The mock shows the 260 x 110 graph at scale 1.2 (312 x 132). */
     private static final float DEFAULT_SCALE_DP = 1.2f;
 
@@ -46,9 +45,9 @@ public class LoadTrace extends View {
         super(ctx);
         density = ctx.getResources().getDisplayMetrics().density;
         gridPaint.setStyle(Paint.Style.STROKE);
-        gridPaint.setStrokeWidth(GRID_W);
+        gridPaint.setStrokeWidth(LoadTraceMath.GRID_W); // viewBox units: onDraw scales the canvas to the view
         linePaint.setStyle(Paint.Style.STROKE);
-        linePaint.setStrokeWidth(LINE_W);
+        linePaint.setStrokeWidth(LoadTraceMath.LINE_W);
         linePaint.setStrokeJoin(Paint.Join.ROUND);
         linePaint.setStrokeCap(Paint.Cap.ROUND);
         setColors(accentColor, gridColor);
@@ -121,7 +120,8 @@ public class LoadTrace extends View {
     @Override protected void onDraw(Canvas c) {
         float aw = getWidth() - getPaddingLeft() - getPaddingRight();
         float ah = getHeight() - getPaddingTop() - getPaddingBottom();
-        float s = Math.min(aw / (LoadTraceMath.VIEW_W + 2 * MARGIN), ah / (LoadTraceMath.VIEW_H + 2 * MARGIN));
+        // px per viewBox unit from the drawn size: lines, grid and head dot all scale with the view
+        float s = LoadTraceMath.fitScale(aw, ah);
         if (s <= 0f) return;
         c.save();
         c.translate(getPaddingLeft() + (aw - LoadTraceMath.VIEW_W * s) / 2f,
