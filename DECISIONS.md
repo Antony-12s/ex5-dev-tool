@@ -265,3 +265,30 @@
   - Ko-fi: neutral button with a drawn cup icon (Ko-fi light blue dropped); the dialog keeps the real QR and "Open in
     browser" (system browser; the app sends nothing). Licenses: plain rows, selected = raised + blue edge, fade at the
     bottom of the text, Close not blue. QR codes are real (GitHub link, ko-fi.com/catfishfarm).
+
+## Keep car awake through Parking Comfort (2026-12-05, mock design/ui/v4/adb-keepawake.html)
+
+- Mechanism: while Wireless ADB is on, the app keeps the car on with the car's own Parking Comfort timer (VHAL
+  0x2140705c, area 0, int: 0 off, 2 = 30 min, 4 = 1 h, 6 = 2 h, 8 = 3 h, 10 = 4 h, 12 = 5 h, 17 = always on; measured
+  2026-12-05). No wake locks or a fake activity: the car itself decides, and goes to sleep when the written time ends.
+- Write path: a normal app cannot write this vendor property. The app ships a small main class, PcmTool, and runs it as
+  root through GMW: `CLASSPATH=<app apk>:/system/framework/android.car.jar app_process /system/bin com.ex5.devtool.PcmTool
+  set|restore|get ... > <files>/pcm.txt 2>&1; chmod 666 <files>/pcm.txt` (KeepAwake.command). PcmTool talks to
+  car_service directly (ServiceManager "car_service" -> ICar.getCarService("property") -> ICarProperty get/setProperty,
+  all by reflection) because Car.createCar needs bindService, which app_process cannot do. Every write is guarded:
+  only if the current value is the expected one, and (except putting the original back) only in gear P. Writes use
+  GmwClient.send (never re-sent); a missing result is settled by one read-only `get`.
+  ReadOnlyPolicyTest allow-lists exactly this one setProperty line in PcmTool.java and this one command template.
+- No limit = write 5 h, then top up 10 min before the written time ends. It is not known whether writing the same
+  value again restarts the car's timer, so each top-up writes the other of 5 h / 4 h (12, 10, 12, ...). One
+  AlarmManager one-shot (KeepAwakeReceiver) per top-up, no polling timer. Fixed durations are written once.
+- Never write 17 (always on): if the app dies, the car still sleeps when the last 5 h ends. PcmTool refuses 17 and every
+  value outside {0,2,4,6,8,10,12} for `set`. The only exception: `restore` may put back exactly the saved original,
+  which can be the car's own 17.
+- Owner answers: the switch remembers its state across ADB on/off; battery threshold 25 % (signal 0x2160730e, the one
+  Custom Profiles uses; unknown never blocks). Ends and puts the original back when ADB turns off (switch, auto-off,
+  found off), the switch is turned off, the car leaves P, or the battery is known below 25 %. Turning on needs P
+  (tag "On: P", no PIN); turning off never needs P. The original is saved before the first write, so after a crash or
+  reboot with ADB off the app (paint) or the boot check puts it back.
+- Not verified on the car yet: the full app flow (only the root write itself was proven from a shell), and whether a
+  same-value write restarts the timer.

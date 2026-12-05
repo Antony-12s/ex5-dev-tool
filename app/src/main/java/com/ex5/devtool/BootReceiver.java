@@ -10,6 +10,7 @@ public class BootReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
         Context app = context.getApplicationContext();
+        KeepAwakeRunner.onBoot(app);   // keep awake was running: one check in a minute (ADB off -> Parking Comfort back)
         long deadline = AdbSession.deadline(app);
         switch (Watchdog.bootAction(WatchdogReceiver.enabled(app), WatchdogReceiver.wanted(app), deadline, System.currentTimeMillis())) {
             case RESUME:

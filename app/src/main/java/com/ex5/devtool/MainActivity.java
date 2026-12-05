@@ -137,6 +137,7 @@ public class MainActivity extends Activity {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             updateCountdown();
+            keepAwakeTick();
             // every 5 s re-read ADB state: a watchdog revive or a drop elsewhere must show up without a tap
             if (++tickCount % 5 == 0 && !busy) refresh(false);   // background re-read: no loader
             if (tickCount % 10 == 0 && gmwUp) new Thread(() -> MonitorRunner.sample(MainActivity.this)).start();
@@ -179,6 +180,7 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(BG);
         setContentView(buildScreen());
         WatchdogReceiver.ensureArmed(this);
+        KeepAwakeRunner.ensureArmed(this);
         refresh();
     }
 
@@ -475,12 +477,13 @@ public class MainActivity extends Activity {
         tl.addView(statCountdown);
         timer.addView(tl, new LinearLayout.LayoutParams(0, -2, 1f));
         timer.addView(timerSeg(), marginLeft(12));
-        c.addView(timer, topMargin(16));
+        c.addView(timer, topMargin(10));   // 16 -> 10 dp with the keep-awake block: the card still fits 668 dp
         countdownBar = new BarView(this);
         countdownBar.fill = OK;
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, dp(8));
-        bl.topMargin = dp(12);
+        bl.topMargin = dp(10);
         c.addView(countdownBar, bl);
+        c.addView(keepAwakeBlock(), topMargin(10));
         c.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
 
         LinearLayout conn = row();
@@ -531,8 +534,201 @@ public class MainActivity extends Activity {
         adbNote.setGravity(Gravity.CENTER_VERTICAL);
         adbNote.setMinHeight(dp(48));
         adbNote.setPadding(dp(16), dp(8), dp(16), dp(8));
-        c.addView(adbNote, topMargin(12));
+        c.addView(adbNote, topMargin(8));
         return c;
+    }
+
+    // ---- Keep car awake (design/ui/v4/adb-keepawake.html): switch, 7 durations, one status line ----------------
+
+    private SwitchView keepSwitch;
+    private TextView keepStatus;
+    private TextView[] keepSegs;
+
+    /** Block inside the Wireless ADB card: title + status, tag "On: P", switch; the duration choice under it. */
+    private View keepAwakeBlock() {
+        LinearLayout b = column();
+        b.setBackground(rounded(BG, LINE, 12));
+        b.setPadding(dp(16), dp(6), dp(8), dp(6));
+        LinearLayout head = row();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setMinimumHeight(dp(48));
+        LinearLayout text = column();
+        TextView name = label("Keep car awake", 16, TEXT, true);
+        name.setSingleLine(true);
+        text.addView(name);
+        keepStatus = label("Off", 13, MUTED, false);
+        keepStatus.setSingleLine(true);
+        keepStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        text.addView(keepStatus);
+        head.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
+        head.addView(needTag("On: P"), marginLeft(8));
+        keepSwitch = new SwitchView(this);
+        keepSwitch.setContentDescription("Keep car awake");
+        keepSwitch.setOnClickListener(v -> onKeepAwakeClick());
+        head.addView(switchTarget(keepSwitch), withMarginLeft(dp(64), dp(48), 0f, 6));
+        b.addView(head);
+        LinearLayout seg = row();
+        seg.setBackground(rounded(INSET, LINE, 10));
+        seg.setPadding(dp(3), 0, dp(3), 0);
+        KeepAwake.Duration[] all = KeepAwake.Duration.values();
+        keepSegs = new TextView[all.length];
+        for (int i = 0; i < all.length; i++) {
+            final KeepAwake.Duration d = all[i];
+            TextView t = label(d.label, 14, MUTED, false);
+            t.setGravity(Gravity.CENTER);
+            t.setSingleLine(true);
+            t.setOnClickListener(v -> onKeepDuration(d));
+            keepSegs[i] = t;
+            seg.addView(t, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        }
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, dp(48));
+        sl.topMargin = dp(2);
+        sl.rightMargin = dp(8);
+        b.addView(seg, sl);
+        updateKeepAwake();
+        return b;
+    }
+
+    /** Switch, durations and the status line from the saved state (cheap: prefs only, runs every tick). */
+    private void updateKeepAwake() {
+        if (keepSwitch == null) return;
+        boolean enabled = KeepAwakeRunner.enabled(this), active = KeepAwakeRunner.active(this);
+        boolean working = KeepAwakeRunner.working();
+        keepSwitch.setChecked(enabled);
+        keepSwitch.setEnabled(!working);
+        KeepAwake.Duration d = KeepAwakeRunner.duration(this);
+        for (int i = 0; i < keepSegs.length; i++) {
+            boolean on = KeepAwake.Duration.values()[i] == d;
+            Object tag = keepSegs[i].getTag();
+            if (tag instanceof Boolean && (Boolean) tag == on) continue;
+            keepSegs[i].setTag(on);
+            keepSegs[i].setBackground(on ? new android.graphics.drawable.InsetDrawable(rounded(RAISED, RAISED_LINE, 9), 0, dp(4), 0, dp(4)) : null);
+            keepSegs[i].setTextColor(on ? TEXT : MUTED);
+        }
+        long at = d.topsUp() ? KeepAwakeRunner.nextTopUp(this)
+                : KeepAwake.endsAt(KeepAwakeRunner.writtenAt(this), KeepAwakeRunner.lastWritten(this));
+        String hhmm = at > 0 ? new SimpleDateFormat("HH:mm", Locale.US).format(new Date(at)) : "\u2014";
+        String text = working ? "Talking to the car\u2026"
+                : KeepAwake.status(enabled, active, adbListening, d, hhmm, KeepAwakeRunner.stopped(this));
+        if (!text.contentEquals(keepStatus.getText())) keepStatus.setText(text);
+        keepStatus.setTextColor(active && !working ? OK : MUTED);
+    }
+
+    /** Turning on needs gear P (no PIN) and shows the explainer once; turning off never needs P. */
+    private void onKeepAwakeClick() {
+        if (KeepAwakeRunner.working()) return;
+        if (KeepAwakeRunner.enabled(this)) {
+            KeepAwakeRunner.setEnabled(this, false);
+            addHistory("Keep car awake turned off");
+            runKeepAwake(() -> KeepAwakeRunner.stop(this, KeepAwake.Stop.SWITCH_OFF));
+            return;
+        }
+        if (!drive.parked()) { say("Keep car awake needs gear P to turn on", MUTED); return; }
+        if (KeepAwakeRunner.introSeen(this)) turnOnKeepAwake();
+        else keepAwakeDialog();
+    }
+
+    private void turnOnKeepAwake() {
+        if (!drive.parked()) { say("Keep car awake needs gear P to turn on", MUTED); return; }
+        KeepAwakeRunner.setIntroSeen(this);
+        KeepAwakeRunner.setEnabled(this, true);
+        addHistory("Keep car awake turned on \u00b7 " + KeepAwakeRunner.duration(this).label);
+        if (adbListening) startKeepAwake();
+        else updateKeepAwake();   // starts with the next ADB on
+    }
+
+    private void startKeepAwake() {
+        final Float battery = drive.batteryPercent();
+        runKeepAwake(() -> KeepAwakeRunner.start(this, battery));
+    }
+
+    /** A new duration is saved at once; while running it is written now, which needs gear P like turning on. */
+    private void onKeepDuration(KeepAwake.Duration d) {
+        if (KeepAwakeRunner.working() || d == KeepAwakeRunner.duration(this)) return;
+        if (KeepAwakeRunner.active(this) && !drive.parked()) { say("Changing the time needs gear P", MUTED); return; }
+        runKeepAwake(() -> KeepAwakeRunner.changeDuration(this, d));
+    }
+
+    /** One car step on the keep-awake worker; the card and Recent activity repaint before and after. */
+    private void runKeepAwake(Runnable work) {
+        KeepAwakeRunner.async(work, () -> runOnUiThread(() -> { renderHistory(); updateKeepAwake(); updateCountdown(); }));
+        updateKeepAwake();
+    }
+
+    /** Every tick: leaving P or a known low battery ends a running keep-awake (Parking Comfort goes back). */
+    private void keepAwakeTick() {
+        if (!KeepAwakeRunner.stopDue(this)) return;
+        KeepAwake.Stop why = drive.leftPark() ? KeepAwake.Stop.LEFT_P
+                : KeepAwake.batteryLow(drive.batteryPercent()) ? KeepAwake.Stop.LOW_BATTERY : KeepAwake.Stop.NONE;
+        if (why != KeepAwake.Stop.NONE) runKeepAwake(() -> KeepAwakeRunner.stop(this, why));
+    }
+
+    /** adb-dlg-keepawake: the rules once, before the first turn-on. "back to 2 h" is read from the car when it opens. */
+    private void keepAwakeDialog() {
+        Dialog dialog = newDialog();
+        LinearLayout box = dialogBox("Keep the car awake?");
+        TextView intro = label("While Wireless ADB is on, the car stays on with its own Parking Comfort. "
+                + "The app tops the time up before it runs out.", 15, MUTED, false);
+        intro.setLineSpacing(0, 1.25f);
+        box.addView(intro, topMargin(10));
+        final TextView backTo = label("", 15, MUTED, false);
+        String[][] rules = {
+                {"\u25ae", "Uses the battery while parked. Stops by itself below 25 %."},
+                {"\u25f7", "Ends when ADB turns off. Parking Comfort then goes back to what it is now."},
+                {"P", "Needs gear P. Leaving P stops it."}};
+        for (String[] r : rules) {
+            LinearLayout line = row();
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            TextView icon = label(r[0], 14, MUTED, true);
+            icon.setGravity(Gravity.CENTER);
+            line.addView(icon, new LinearLayout.LayoutParams(dp(22), -2));
+            TextView t = r[1].startsWith("Ends") ? backTo : label("", 15, MUTED, false);
+            t.setText(r[1]);
+            line.addView(t, withMarginLeft(0, -2, 1f, 10));
+            box.addView(line, topMargin(12));
+        }
+        LinearLayout tagLine = row();
+        tagLine.setGravity(Gravity.CENTER_VERTICAL);
+        tagLine.addView(needTag("On: P"));
+        tagLine.addView(label("Turning it off never needs P.", 13, MUTED, false), marginLeft(10));
+        box.addView(tagLine, topMargin(14));
+        final TextView more = label("Parking Comfort timer: VHAL 0x2140705c, area 0\n"
+                + "No limit writes 5 h (12), then 4 h (10) and 5 h in turn, 10 min before the end\n"
+                + "Never writes 17 (always on) \u00b7 root helper: app_process via GMW", 12, INK3, false);
+        more.setTypeface(Typeface.MONOSPACE);
+        more.setVisibility(View.GONE);
+        final TextView fold = ghostButton("\u25b8 Details");
+        fold.setGravity(Gravity.CENTER_VERTICAL);
+        fold.setPadding(0, 0, dp(12), 0);
+        fold.setOnClickListener(v -> {
+            boolean open = more.getVisibility() != View.VISIBLE;
+            more.setVisibility(open ? View.VISIBLE : View.GONE);
+            fold.setText(open ? "\u25be Details" : "\u25b8 Details");
+        });
+        box.addView(fold, new LinearLayout.LayoutParams(-2, dp(48)));
+        box.addView(more);
+        LinearLayout buttons = row();
+        buttons.setGravity(Gravity.END);
+        TextView cancel = button("Cancel", false);
+        cancel.setOnClickListener(v -> dismissAnimated(dialog));
+        TextView yes = button("Keep awake", true);
+        yes.setOnClickListener(v -> { dismissAnimated(dialog); turnOnKeepAwake(); });
+        buttons.addView(cancel);
+        buttons.addView(yes, marginLeft(10));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+        bp.topMargin = dp(16);
+        box.addView(buttons, bp);
+        showDialog(dialog, box, 600);
+        if (!gmwUp || KeepAwakeRunner.working()) return;
+        // one read-only look at the current value, so the rule names it ("goes back to 2 h")
+        KeepAwakeRunner.async(() -> {
+            Integer now = KeepAwakeRunner.readValue(this);
+            if (now == null) return;
+            runOnUiThread(() -> {
+                if (dialog.isShowing()) backTo.setText("Ends when ADB turns off. Parking Comfort then goes back to "
+                        + KeepAwake.valueLabel(now) + ".");
+            });
+        }, () -> runOnUiThread(this::updateKeepAwake));
     }
 
     private View buildSettings() {
@@ -1577,7 +1773,8 @@ public class MainActivity extends Activity {
             statCountdown.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, (clock ? 30 : 22) * density);
             statCountdown.setTextColor(clock ? TEXT : MUTED);
         }
-        String head = AdbText.status(adbListening, gmwUp, counting, left);
+        String head = AdbText.status(adbListening, gmwUp, counting, left, KeepAwakeRunner.active(this));
+        updateKeepAwake();
         if (!head.contentEquals(adbHeadStatus.getText())) adbHeadStatus.setText(head);
         setStateDot(dotGmw, gmwUp);
         String g = gmwUp ? "Root helper ready" : "Root helper missing";
@@ -8881,6 +9078,9 @@ public class MainActivity extends Activity {
         adbSwitch.setEnabled(gmwUp && !busy);
         // closed elsewhere: forget the timer, unless the watchdog is keeping this session alive (its drop-and-revive must keep the timer)
         if (!adbOn && AdbSession.deadline(this) > 0 && !WatchdogReceiver.wanted(this)) AdbSession.stop(this);
+        // ADB found off (closed elsewhere, or the app died while keeping awake): put Parking Comfort back
+        if (KeepAwake.needsRecovery(KeepAwakeRunner.active(this), adbOn) && !busy && !WatchdogReceiver.wanted(this)
+                && KeepAwakeRunner.stopDue(this)) runKeepAwake(() -> KeepAwakeRunner.stop(this, KeepAwake.Stop.ADB_OFF));
         updatePersistRow();
         updateWatchdogRow();
         updateVerifierRow();
@@ -9101,6 +9301,9 @@ public class MainActivity extends Activity {
                             + (wantOn && minutes > 0 ? " · auto-off in " + AutoOff.label(minutes) : ""));
                     if (wantOn) AdbSession.start(MainActivity.this); else AdbSession.stop(MainActivity.this);
                     if (wantOn) WatchdogReceiver.onSessionStart(MainActivity.this); else WatchdogReceiver.onSessionStop(MainActivity.this);
+                    // keep awake starts with ADB (switch on, gear P) and always ends with it
+                    if (wantOn && KeepAwakeRunner.enabled(MainActivity.this)) startKeepAwake();
+                    if (!wantOn) runKeepAwake(() -> KeepAwakeRunner.stop(MainActivity.this, KeepAwake.Stop.ADB_OFF));
                 } else if (sent) {
                     say("Command sent: turn " + action + ", but no effect seen yet. Try Refresh", WARN);
                     addHistory(action + " · sent but unverified");
