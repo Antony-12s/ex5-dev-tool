@@ -82,7 +82,6 @@ public class MainActivity extends Activity {
     private static final int ACCENT = Color.parseColor("#5aa2ff");
     private static final int RAISED_LINE = Color.parseColor("#3a3a34");
     private static final int ON_ACCENT = Color.parseColor("#131312");   // same dark text as the blue mock
-    private static final int KOFI = Color.parseColor("#6fcdf5");   // Ko-fi button text; border is KOFI at ~0.53
     /** Rail pages, top to bottom. */
     private static final int P_ADB = 0, P_SYS = 1, P_TASKS = 2, P_SIGNALS = 3, P_FILES = 4, P_LOG = 5, P_REMOTE = 6, P_APPS = 7, P_RISKY = 8, P_ABOUT = 9;
     private static final int INSET = Color.parseColor("#0d0d0c");
@@ -317,7 +316,7 @@ public class MainActivity extends Activity {
         riskyMain.setVisibility(View.GONE);
         riskyPage = riskyMain;
         buildRiskyPage(riskyMain);
-        LinearLayout aboutMain = row();
+        LinearLayout aboutMain = column();
         pages.addView(aboutMain, new FrameLayout.LayoutParams(-1, -1));
         aboutMain.setVisibility(View.GONE);
         aboutPage = aboutMain;
@@ -1573,15 +1572,29 @@ public class MainActivity extends Activity {
 
     /** {@code sink} shows the wrong-PIN and lockout messages on the page that asked for the PIN. */
     private void requirePin(Runnable then, java.util.function.Consumer<String> sink) {
+        requirePinFor(then, sink, "Enter PIN to continue", null, null, null);
+    }
+
+    /**
+     * Same gate as {@link #requirePin(Runnable, java.util.function.Consumer)}; when the caller names its action the
+     * keypad says it (risky-dlg-pin: "Enter PIN to reboot", a red "Reboot now", the step strip at its last step).
+     * okText null = the plain keypad. First-time PIN creation and no-PIN mode are unchanged.
+     */
+    private void requirePinFor(Runnable then, java.util.function.Consumer<String> sink, String title, String okText,
+                               String[] steps, String[] done) {
         switch (pinStore.gate()) {
             case CREATE_PIN: createPin(then); return;
             case WARN_ONLY: confirm("No PIN in use · continue?", noPinWarning(), then); return;
             default:
                 if (lockedMessage(sink)) return;
-                promptPin("Enter PIN to continue", "", pin -> {
+                PinCallback check = pin -> {
                     if (pinStore.verify(pin)) then.run();
                     else if (!lockedMessage(sink)) sink.accept("Wrong PIN");
-                });
+                };
+                if (okText == null) promptPin(title, "", check);
+                else promptPin(title, "Last step. " + PinStore.MAX_FAILURES + " wrong tries lock the PIN for "
+                        + PinStore.LOCKOUT_MS / 1000 + " s.", okText, true,
+                        steps == null ? null : stepStrip(steps, done, steps.length - 1), check);
         }
     }
 
@@ -5590,8 +5603,13 @@ public class MainActivity extends Activity {
     private boolean appsFixedOpen, appsInfoOpen;   // Overview folds: Fixed at install, Details
     private Dialog storageDlg;              // Internal storage breakdown (header button)
     private LinearLayout storageDlgBody;
-    private TextView riskyMsg, riskyGear, riskyRemote;
-    private TextView riskyAdbdWireless, riskyAdbdPort, riskyUptime, riskyBootAdb, riskyAdbdButton, riskyRebootButton;
+    private TextView riskyHead, riskyRebootLine, riskyAdbdMsg, riskyRebootMsg, riskyDetailsToggle;
+    private TextView riskyAdbdWireless, riskyAdbdPort, riskyUptime;
+    private LinearLayout riskyAdbdButton, riskyRebootButton, riskyDetails;
+    private android.graphics.drawable.ClipDrawable riskyFill;
+    private ValueAnimator riskyFillAnim;
+    private Boolean riskyStayOn;          // persist.adb.tcp.port set; null until read
+    private int riskyMsgRow;              // which row the result line goes under: 0 adbd, 1 reboot
     private static final String[] APPS_FILTER_NAMES = {"All apps", "User 0", "User 11", "System apps", "Disabled"};
     private final List<AppList.Entry> appsAll = new ArrayList<>();
     private AppList.Filter appsFilter = AppList.Filter.ALL;
@@ -5639,7 +5657,8 @@ public class MainActivity extends Activity {
     private final Runnable riskyHold = () -> {
         riskyHoldFired = true;
         riskyHolding = false;
-        riskyRebootButton.setText("Hold 3 s to reboot");
+        riskyFillRun(false);
+        riskyLabel(riskyRebootButton).setText("Hold to reboot");
         confirmReboot();
     };
 
@@ -5792,50 +5811,40 @@ public class MainActivity extends Activity {
     }
 
     private void buildRiskyPage(LinearLayout main) {
-        main.setPadding(dp(18), dp(16), dp(18), dp(16));
-        LinearLayout wt = column();
-        wt.setBackground(rounded(PANEL, LINE, 16));
-        main.addView(wt, new LinearLayout.LayoutParams(-1, -1));
+        main.setPadding(dp(24), dp(16), dp(24), dp(16));
+        riskyHead = label("", 15, MUTED, false);
+        main.addView(pageHeader("Risky actions", riskyHead));
 
-        LinearLayout tb = row();
-        tb.setGravity(Gravity.CENTER_VERTICAL);
-        tb.setPadding(dp(18), dp(12), dp(18), dp(12));
-        tb.addView(label("Risky actions", 18, TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
-        riskyGear = pill("…");
-        tb.addView(riskyGear, marginLeft(6));
-        riskyRemote = pill("…");
-        tb.addView(riskyRemote, marginLeft(6));
-        wt.addView(tb);
-        wt.addView(divider());
+        // main card (design/ui/v4/risky.html): two action rows, the Details fold and one line naming the other pages
+        LinearLayout card = column();
+        card.setBackground(rounded(PANEL, LINE, 16));
+        card.setPadding(dp(22), dp(4), dp(22), dp(4));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, 0, 1f);
+        cl.topMargin = dp(12);
+        main.addView(card, cl);
 
-        LinearLayout cards = row();
-        cards.setPadding(dp(18), dp(18), dp(18), dp(8));
-
-        LinearLayout adbd = riskyCard("adbd", "Restart adbd");
-        riskyAdbdWireless = kvValue(adbd, "Wireless adb");
-        riskyAdbdPort = kvValue(adbd, "Stay-on port");
-        adbd.addView(riskyHint("Drops every adb connection: wireless adb, a Remote PC and any Custom Profiles job mid-way. "
-                + "adbd is back in a few seconds."));
-        riskyAdbdButton = button("Restart adbd", false);
-        riskyAdbdButton.setTextColor(BAD);
-        riskyAdbdButton.setBackground(rounded(RAISED, alpha(BAD, 0x88), 12));
+        riskyAdbdMsg = label("", 13, MUTED, false);
+        riskyAdbdButton = tagButton("Restart", "P \u00b7 PIN", BTN_DANGER, false);
+        riskyAdbdButton.setGravity(Gravity.CENTER);
         riskyAdbdButton.setOnClickListener(v -> restartAdbd());
-        adbd.addView(spacer());
-        adbd.addView(riskyAdbdButton, new LinearLayout.LayoutParams(-1, -2));
-        LinearLayout.LayoutParams adbdParams = new LinearLayout.LayoutParams(0, -1, 1f);
-        adbdParams.rightMargin = dp(8);
-        cards.addView(adbd, adbdParams);
+        card.addView(riskyRow(IC_RESTART, "Restart adbd",
+                label("Every adb link drops for a few seconds, then wireless ADB comes back by itself.", 14, MUTED, false),
+                riskyAdbdMsg, riskyAdbdButton), new LinearLayout.LayoutParams(-1, 0, 1f));
+        card.addView(divider(), new LinearLayout.LayoutParams(-1, 1));
 
-        LinearLayout reboot = riskyCard("Head unit", "Reboot head unit");
-        riskyUptime = kvValue(reboot, "Uptime");
-        riskyBootAdb = kvValue(reboot, "Wireless adb");
-        reboot.addView(riskyHint("Screen, maps and music stop for about 60-90 s. Hold the button for 3 s, then confirm and enter the PIN."));
-        riskyRebootButton = button("Hold 3 s to reboot", false);
-        riskyRebootButton.setTextColor(BAD);
-        riskyRebootButton.setBackground(rounded(RAISED, alpha(BAD, 0x88), 12));
+        riskyRebootLine = label(RiskyText.rebootLine(null), 14, MUTED, false);
+        riskyRebootMsg = label("", 13, MUTED, false);
+        riskyRebootButton = tagButton("Hold to reboot", "3 s \u00b7 P \u00b7 PIN", BTN_DANGER, false);
+        riskyRebootButton.setGravity(Gravity.CENTER);
+        // the button fills left to right while held (risky.md proposal); the fill is only a cue, the timer decides
+        riskyFill = new android.graphics.drawable.ClipDrawable(rounded(alpha(BAD, 0x40), alpha(BAD, 0x40), 12),
+                Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL);
+        riskyRebootButton.setBackground(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {
+                rounded(RAISED, alpha(BAD, 0x77), 12), riskyFill}));
         riskyRebootButton.setOnTouchListener((v, ev) -> {
             switch (ev.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN:
+                    riskyMsgRow = 1;
                     riskyHoldStarted = drive.parked();
                     if (!riskyHoldStarted) {
                         riskySay("Reboot needs gear P (now: " + drive.describe() + ")", BAD);
@@ -5843,14 +5852,16 @@ public class MainActivity extends Activity {
                     }
                     riskyHoldFired = false;
                     riskyHolding = true;
-                    riskyRebootButton.setText("Keep holding…");
+                    riskyLabel(riskyRebootButton).setText("Keep holding\u2026");
+                    riskyFillRun(true);
                     ticker.postDelayed(riskyHold, REBOOT_HOLD_MS);
                     return true;
                 case android.view.MotionEvent.ACTION_UP:
                 case android.view.MotionEvent.ACTION_CANCEL:
                     ticker.removeCallbacks(riskyHold);
                     riskyHolding = false;
-                    riskyRebootButton.setText(drive.parked() ? "Hold 3 s to reboot" : "Needs gear P");
+                    riskyFillRun(false);
+                    riskyLabel(riskyRebootButton).setText(drive.parked() ? "Hold to reboot" : "Needs gear P");
                     if (riskyHoldStarted && !riskyHoldFired && ev.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
                         riskySay("Hold for 3 s to reboot", MUTED);
                     }
@@ -5859,48 +5870,96 @@ public class MainActivity extends Activity {
                     return false;
             }
         });
-        reboot.addView(spacer());
-        reboot.addView(riskyRebootButton, new LinearLayout.LayoutParams(-1, -2));
-        LinearLayout.LayoutParams rebootParams = new LinearLayout.LayoutParams(0, -1, 1f);
-        rebootParams.leftMargin = dp(8);
-        cards.addView(reboot, rebootParams);
-        wt.addView(cards, new LinearLayout.LayoutParams(-1, -2));   // both cards as tall as the taller one
+        card.addView(riskyRow(IC_POWER, "Reboot head unit", riskyRebootLine, riskyRebootMsg, riskyRebootButton),
+                new LinearLayout.LayoutParams(-1, 0, 1f));
+        card.addView(divider(), new LinearLayout.LayoutParams(-1, 1));
 
-        LinearLayout recent = riskyCard("Recent risky actions", null);
+        LinearLayout foot = row();
+        foot.setGravity(Gravity.CENTER_VERTICAL);
+        riskyDetailsToggle = foldToggle("Details", false, this::toggleRiskyDetails);
+        foot.addView(riskyDetailsToggle, new LinearLayout.LayoutParams(-2, dp(48)));
+        SpannableStringBuilder where = new SpannableStringBuilder();
+        span(where, "Install APK, Clean uninstall and Install verification keep their guards on ", MUTED, false);
+        span(where, "Files", TEXT, false);
+        span(where, ", ", MUTED, false);
+        span(where, "Apps", TEXT, false);
+        span(where, " and ", MUTED, false);
+        span(where, "ADB", TEXT, false);
+        span(where, ".", MUTED, false);
+        TextView whereText = label("", 13, MUTED, false);
+        whereText.setText(where);
+        foot.addView(whereText, withMarginLeft(0, -2, 1f, 12));
+        card.addView(foot);
+        riskyDetails = column();
+        riskyDetails.setPadding(dp(18), 0, 0, dp(10));
+        riskyDetails.setVisibility(View.GONE);
+        riskyAdbdWireless = riskyKv(riskyDetails, "Wireless ADB");
+        riskyAdbdPort = riskyKv(riskyDetails, "Stay-on port");
+        riskyUptime = riskyKv(riskyDetails, "Uptime");
+        card.addView(riskyDetails);
+
+        // Recent: the last 4 risky actions, one row each with its outcome
+        LinearLayout recent = column();
+        recent.setBackground(rounded(PANEL, LINE, 16));
+        recent.setPadding(dp(22), dp(14), dp(22), dp(6));
+        recent.addView(cap("RECENT"));
         riskyRecent = column();
-        recent.addView(riskyRecent);
-        LinearLayout.LayoutParams recentParams = new LinearLayout.LayoutParams(-1, 0, 1f);
-        recentParams.setMargins(dp(18), 0, dp(18), dp(12));
-        wt.addView(recent, recentParams);
-
-        wt.addView(divider());
-        riskyMsg = label("", 13, MUTED, false);
-        riskyMsg.setPadding(dp(18), dp(8), dp(18), dp(10));
-        wt.addView(riskyMsg);
+        recent.addView(riskyRecent, topMargin(2));
+        main.addView(recent, topMargin(16));
     }
 
-    private LinearLayout riskyCard(String caption, String title) {
-        LinearLayout c = column();
-        c.setBackground(rounded(INSET, LINE, 16));
-        c.setPadding(dp(20), dp(16), dp(20), dp(16));
-        c.addView(cap(caption.toUpperCase(Locale.ROOT)));
-        if (title != null) {
-            TextView t = label(title, 22, TEXT, true);
-            t.setPadding(0, dp(4), 0, dp(12));
-            c.addView(t);
-        }
-        return c;
+    /** One action row: red icon tile, title, one sentence, a result line (hidden while empty), the danger button. */
+    private LinearLayout riskyRow(int icon, String title, TextView sentence, TextView msg, LinearLayout button) {
+        LinearLayout r = row();
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setMinimumHeight(dp(76));
+        FrameLayout tile = iconTile(new IconView(this, icon, BAD), 56);
+        tile.setBackground(rounded(alpha(BAD, 0x26), alpha(BAD, 0x26), 14));
+        r.addView(tile);
+        LinearLayout text = column();
+        text.addView(label(title, 20, TEXT, true));
+        sentence.setLineSpacing(0, 1.15f);
+        text.addView(sentence, topMargin(4));
+        msg.setVisibility(View.GONE);
+        msg.setMaxLines(2);
+        msg.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        text.addView(msg, topMargin(4));
+        r.addView(text, withMarginLeft(0, -2, 1f, 18));
+        r.addView(button, withMarginLeft(dp(250), dp(56), 0f, 16));
+        return r;
     }
 
-    private TextView kvValue(LinearLayout parent, String key) {
+    /** Details line: key and a monospace value (ports and uptime). */
+    private TextView riskyKv(LinearLayout parent, String key) {
         LinearLayout line = row();
-        line.setPadding(0, dp(6), 0, dp(6));
-        line.addView(label(key, 13, MUTED, false), new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView value = label("…", 13, TEXT, false);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.addView(label(key, 13, MUTED, false), new LinearLayout.LayoutParams(dp(150), -2));
+        TextView value = label("\u2026", 13, TEXT, false);
         value.setTypeface(Typeface.MONOSPACE);
         line.addView(value);
-        parent.addView(line);
+        parent.addView(line, new LinearLayout.LayoutParams(-1, dp(28)));
         return value;
+    }
+
+    private static TextView riskyLabel(LinearLayout tagButton) { return (TextView) tagButton.getChildAt(0); }
+
+    private void toggleRiskyDetails() {
+        boolean open = riskyDetails.getVisibility() != View.VISIBLE;
+        riskyDetails.setVisibility(open ? View.VISIBLE : View.GONE);
+        riskyDetailsToggle.setText((open ? "\u25be " : "\u25b8 ") + "Details");
+    }
+
+    /** Hold fill of the reboot button: 0 to full over the 3 s hold, back to empty on release. */
+    private void riskyFillRun(boolean start) {
+        if (riskyFillAnim != null) { riskyFillAnim.cancel(); riskyFillAnim = null; }
+        riskyFill.setLevel(0);
+        if (!start) return;
+        ValueAnimator a = ValueAnimator.ofInt(0, 10000);
+        a.setDuration(REBOOT_HOLD_MS);
+        a.setInterpolator(new android.view.animation.LinearInterpolator());
+        a.addUpdateListener(x -> riskyFill.setLevel((Integer) x.getAnimatedValue()));
+        riskyFillAnim = a;
+        a.start();
     }
 
     /** Sets the list order (Manage and the A-Z | Size pills) and scrolls back to the first row. */
@@ -5910,24 +5969,15 @@ public class MainActivity extends Activity {
         appsListScroll.scrollTo(0, 0);   // the biggest (or first by name) app is at the top
     }
 
-    private TextView riskyHint(String text) {
-        TextView t = label(text, 13, MUTED, false);
-        t.setLineSpacing(0, 1.3f);
-        t.setPadding(0, dp(10), 0, dp(10));
-        return t;
-    }
-
-    private TextView pill(String value) {
-        TextView t = label(value, 13, MUTED, false);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(12), dp(6), dp(12), dp(6));
-        t.setMinHeight(dp(40));
-        return t;
-    }
-
+    /** Result line under the row that was pressed last (0 = Restart adbd, 1 = Reboot); the other row's line clears. */
     private void riskySay(String value, int color) {
-        riskyMsg.setText(value);
-        riskyMsg.setTextColor(color);
+        TextView t = riskyMsgRow == 1 ? riskyRebootMsg : riskyAdbdMsg;
+        TextView other = riskyMsgRow == 1 ? riskyAdbdMsg : riskyRebootMsg;
+        other.setText("");
+        other.setVisibility(View.GONE);
+        t.setText(value);
+        t.setTextColor(color);
+        t.setVisibility(value == null || value.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     private void appsSay(String value, int color) {
@@ -7381,58 +7431,79 @@ public class MainActivity extends Activity {
             String persist = getProp("persist.adb.tcp.port");
             if (persist == null) persist = "";
             final String stay = persist;
-            long minutes = SystemClock.elapsedRealtime() / 60000;
-            final long up = minutes;
+            final long up = SystemClock.elapsedRealtime() / 60000;
             runOnUiThread(() -> {
                 if (currentPage != P_RISKY) return;
-                riskyAdbdWireless.setText(port ? "on · port " + WirelessAdb.PORT : "off");
+                riskyAdbdWireless.setText(port ? "On \u00b7 port " + WirelessAdb.PORT : "Off");
                 riskyAdbdWireless.setTextColor(port ? OK : MUTED);
-                riskyAdbdPort.setText(stay.isEmpty() ? "not set" : stay);
-                riskyUptime.setText(up / 60 + " h " + (up % 60) + " min");
-                riskyBootAdb.setText(WirelessAdb.isEnabledFromPortProp(stay) ? "returns after boot" : "stays off after boot");
+                riskyAdbdPort.setText(stay.isEmpty() ? "Not set" : stay);
+                riskyUptime.setText(RiskyText.uptime(up));
+                riskyStayOn = WirelessAdb.isEnabledFromPortProp(stay);
+                riskyRebootLine.setText(RiskyText.rebootLine(riskyStayOn));
             });
         }).start();
     }
 
+    /** Header sentence, button labels and the Recent rows; runs every second from the cached gear (no car request). */
     private void paintRisky() {
-        if (riskyGear == null) return;
+        if (riskyHead == null) return;
         boolean parked = drive.parked();
-        riskyGear.setText(drive.describe());
-        riskyGear.setTextColor(parked ? OK : WARN);
-        boolean remoteOn = remoteHost != null;
-        riskyRemote.setText(remoteOn ? "Remote on" : "Remote off");
-        riskyRemote.setTextColor(remoteOn ? ACCENT : MUTED);
-        riskyAdbdButton.setText(parked ? "Restart adbd" : "Needs gear P");
-        if (!riskyHolding) riskyRebootButton.setText(parked ? "Hold 3 s to reboot" : "Needs gear P");
-        String recent = recentRisky();
-        if (!recent.equals(riskyRecentShown)) {
-            riskyRecentShown = recent;
-            riskyRecent.removeAllViews();
-            if (recent.isEmpty()) riskyRecent.addView(label("Nothing yet this install.", 13, MUTED, false));
-            for (String line : recent.split("\n")) {
-                if (!line.isEmpty()) riskyRecent.addView(label(line, 13, TEXT, false));
-            }
+        String head = "\u25cf  " + RiskyText.status(parked, drive.describe(), remoteHost != null);
+        if (!head.contentEquals(riskyHead.getText())) {
+            SpannableStringBuilder b = new SpannableStringBuilder(head);
+            b.setSpan(new ForegroundColorSpan(parked ? OK : WARN), 0, 1, 0);
+            riskyHead.setText(b);
+        }
+        riskyLabel(riskyAdbdButton).setText(parked ? "Restart" : "Needs gear P");
+        riskyAdbdButton.setAlpha(parked ? 1f : 0.5f);   // still tappable: the tap says why it is locked
+        if (!riskyHolding) riskyLabel(riskyRebootButton).setText(parked ? "Hold to reboot" : "Needs gear P");
+        riskyRebootButton.setAlpha(parked ? 1f : 0.5f);
+        List<RiskyText.Row> rows = RiskyText.recent(History.read(this), 4);
+        String key = rows.toString();
+        if (key.equals(riskyRecentShown)) return;
+        riskyRecentShown = key;
+        riskyRecent.removeAllViews();
+        if (rows.isEmpty()) {
+            TextView none = label("Nothing yet on this install", 15, MUTED, false);
+            none.setGravity(Gravity.CENTER_VERTICAL);
+            riskyRecent.addView(none, new LinearLayout.LayoutParams(-1, dp(44)));
+            return;
+        }
+        for (int i = 0; i < rows.size(); i++) {
+            RiskyText.Row r = rows.get(i);
+            if (i > 0) riskyRecent.addView(divider(), new LinearLayout.LayoutParams(-1, 1));
+            LinearLayout line = row();
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.addView(label(r.time, 13, INK3, false), new LinearLayout.LayoutParams(dp(110), -2));
+            line.addView(label(r.action, 15, TEXT, false), new LinearLayout.LayoutParams(0, -2, 1f));
+            int c = r.tone == RiskyText.TONE_OK ? OK : r.tone == RiskyText.TONE_BAD ? BAD : MUTED;
+            View dot = new View(this);
+            dot.setBackground(rounded(c, c, 4));
+            line.addView(dot, new LinearLayout.LayoutParams(dp(8), dp(8)));
+            TextView out = label(r.outcome, 13, c, false);
+            out.setSingleLine(true);
+            out.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            line.addView(out, marginLeft(8));
+            riskyRecent.addView(line, new LinearLayout.LayoutParams(-1, dp(44)));
         }
     }
 
-    /** Last four risky actions from the History log, newest first, without the marker text. */
-    private String recentRisky() {
-        StringBuilder out = new StringBuilder();
-        int n = 0;
-        for (String line : History.read(this).split("\n")) {
-            if (!line.contains("⚑ risky") || n >= 4) continue;
-            out.append(line.replace("⚑ risky: ", "").replace("⚑ risky ", "")).append("\n");
-            n++;
-        }
-        return out.toString().trim();
-    }
+    private static final String[] ADBD_STEPS = {"Gear P", "Confirm", "PIN"}, ADBD_DONE = {"Gear P", "Confirmed", "PIN"};
+    private static final String[] REBOOT_STEPS = {"Gear P", "Hold 3 s", "Confirm", "PIN"},
+            REBOOT_DONE = {"Gear P", "Held 3 s", "Confirmed", "PIN"};
+    private static final String RISKY_WHY = "Risky actions run only while the car is in P and always ask for your PIN.";
 
     private void restartAdbd() {
+        riskyMsgRow = 0;
         if (checkRisky(AppAdmin.Action.RESTART_ADBD) != AppAdmin.Verdict.OK) return;
-        String body = "Every adb connection drops: wireless adb and Custom Profiles jobs"
-                + (remoteHost != null ? ", and the Remote PC session (the PC will disconnect)" : "")
-                + ". adbd is back in a few seconds.";
-        confirm("Restart adbd?", body, () -> requirePin(this::sendRestartAdbd, msg -> riskySay(msg, BAD)));
+        riskySay("", MUTED);
+        List<String> bullets = new ArrayList<>();
+        bullets.add("Every adb link drops for a few seconds: wireless ADB and any Custom Profiles job mid-way");
+        if (remoteHost != null) bullets.add("The Remote PC session ends: the PC disconnects");
+        bullets.add("adbd comes back by itself in a few seconds");
+        riskyConfirm("Restart adbd?", ADBD_STEPS, ADBD_DONE, 1, bullets.toArray(new String[0]), RISKY_WHY,
+                () -> requirePinFor(this::sendRestartAdbd, msg -> riskySay(msg, BAD), "Enter PIN to restart adbd", "Restart now",
+                        ADBD_STEPS, ADBD_DONE));
     }
 
     private AppAdmin.Verdict checkRisky(AppAdmin.Action a) {
@@ -7483,10 +7554,78 @@ public class MainActivity extends Activity {
     }
 
     private void confirmReboot() {
+        riskyMsgRow = 1;
         if (checkRisky(AppAdmin.Action.REBOOT) != AppAdmin.Verdict.OK) return;
-        String body = "• Screen goes dark for about 60-90 s\n• Every adb client drops (Custom Profiles, PC)\n"
-                + "• A Remote session ends\n• Wireless adb comes back after boot only when stay-on is set";
-        confirm("Reboot head unit?", body, () -> requirePin(this::sendReboot, msg -> riskySay(msg, BAD)));
+        riskySay("", MUTED);
+        String[] bullets = {"Screen, maps and music stop for about 60-90 s",
+                "Every adb client drops: Custom Profiles jobs and any PC",
+                remoteHost != null ? "The Remote session ends: the PC disconnects" : "A Remote session would end (none is running now)",
+                RiskyText.rebootAdbBullet(riskyStayOn)};
+        riskyConfirm("Reboot head unit?", REBOOT_STEPS, REBOOT_DONE, 2, bullets,
+                RISKY_WHY + " A reboot also needs a 3 s hold, so a brush of the screen cannot start it.",
+                () -> requirePinFor(this::sendReboot, msg -> riskySay(msg, BAD), "Enter PIN to reboot", "Reboot now",
+                        REBOOT_STEPS, REBOOT_DONE));
+    }
+
+    /**
+     * v4 risky confirm (risky-dlg-reboot): the step strip, the question, plain bullets with live state, the rules
+     * explained once ("Why the extra steps?"), then Cancel + a red Continue. The PIN and the gear re-check run after it.
+     */
+    private void riskyConfirm(String title, String[] steps, String[] done, int current, String[] bullets, String why,
+                              Runnable onYes) {
+        final Dialog dialog = newDialog();
+        LinearLayout box = column();
+        box.setPadding(dp(24), dp(22), dp(24), dp(22));
+        box.addView(stepStrip(steps, done, current));
+        box.addView(label(title, 20, TEXT, true), topMargin(18));
+        for (String b : bullets) {
+            LinearLayout line = row();
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            View dot = new View(this);
+            dot.setBackground(rounded(MUTED, MUTED, 4));
+            line.addView(dot, new LinearLayout.LayoutParams(dp(7), dp(7)));
+            TextView t = label(b, 15, TEXT, false);
+            line.addView(t, withMarginLeft(0, -2, 1f, 13));
+            box.addView(line, topMargin(10));
+        }
+        String pinNote = pinStore.gate() == PinStore.Gate.WARN_ONLY ? " No PIN is set now: a warning shows instead."
+                : pinStore.gate() == PinStore.Gate.CREATE_PIN ? " You set one on the next step." : "";
+        box.addView(noteBox("Why the extra steps?", why + pinNote), topMargin(18));
+        LinearLayout buttons = row();
+        buttons.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        TextView cancel = button("Cancel", false);
+        cancel.setOnClickListener(v -> dismissAnimated(dialog));
+        buttons.addView(cancel);
+        String tag = pinStore.gate() == PinStore.Gate.WARN_ONLY ? null
+                : pinStore.gate() == PinStore.Gate.CREATE_PIN ? "New PIN next" : "PIN next";
+        LinearLayout yes = tagButton("Continue", tag, BTN_HARD, false);
+        buttons.addView(yes, marginLeft(10));
+        wireYes(dialog, yes, "Continue", false, onYes);
+        box.addView(buttons, topMargin(20));
+        dialog.getWindow().setBackgroundDrawable(rounded(PANEL, alpha(BAD, 0x88), 18));
+        dialog.setContentView(box, new ViewGroup.LayoutParams(dp(600), -2));
+        showAnimated(dialog);
+    }
+
+    /** "✓ Gear P — ✓ Held 3 s — 3 Confirm — 4 PIN": done steps green with a tick, the current one blue-edged. */
+    private LinearLayout stepStrip(String[] steps, String[] done, int current) {
+        LinearLayout s = row();
+        s.setGravity(Gravity.CENTER_VERTICAL);
+        for (int i = 0; i < steps.length; i++) {
+            if (i > 0) {
+                View line = new View(this);
+                line.setBackgroundColor(RAISED_LINE);
+                s.addView(line, withMarginLeft(0, dp(1), 1f, 8));
+                ((LinearLayout.LayoutParams) line.getLayoutParams()).rightMargin = dp(8);
+            }
+            boolean isDone = i < current, now = i == current;
+            TextView c = label(isDone ? "\u2713 " + done[i] : (i + 1) + " " + steps[i], 13, isDone ? OK : now ? TEXT : INK3, false);
+            c.setSingleLine(true);
+            c.setPadding(dp(12), dp(5), dp(12), dp(6));
+            c.setBackground(rounded(now ? alpha(ACCENT, 0x26) : RAISED, isDone ? alpha(OK, 0x66) : now ? ACCENT : RAISED_LINE, 16));
+            s.addView(c);
+        }
+        return s;
     }
 
     private void sendReboot() {
@@ -7784,11 +7923,17 @@ public class MainActivity extends Activity {
 
     /** PIN entry with the app's own keypad (no system keyboard). Digits show as dots; OK needs 4-8 digits. */
     private void promptPin(String title, String hint, PinCallback callback) {
+        promptPin(title, hint, "OK", false, null, callback);
+    }
+
+    /** danger = the OK button is red and named for the action ("Reboot now"); top = a step strip over the title. */
+    private void promptPin(String title, String hint, String okText, boolean danger, View top, PinCallback callback) {
         Dialog dialog = newDialog();
         LinearLayout box = column();
-        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setGravity(top == null ? Gravity.CENTER_HORIZONTAL : Gravity.START);
         box.setPadding(dp(24), dp(20), dp(24), dp(20));
-        box.addView(label(title, 19, TEXT, true));
+        if (top != null) box.addView(top, new LinearLayout.LayoutParams(-1, -2));
+        box.addView(label(title, 19, TEXT, true), top == null ? new LinearLayout.LayoutParams(-2, -2) : wrapTop(16));
         if (!hint.isEmpty()) {
             TextView h = label(hint, 13, MUTED, false);
             h.setPadding(0, dp(4), 0, 0);
@@ -7803,7 +7948,13 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams dp0 = new LinearLayout.LayoutParams(-1, dp(64));
         dp0.topMargin = dp(14);
         box.addView(dots, dp0);
-        TextView ok = button("OK", true);
+        TextView ok = button(okText, !danger);
+        if (danger) {
+            ok.setTextColor(BAD);
+            ok.setTypeface(Typeface.DEFAULT_BOLD);
+            ok.setBackground(rounded(alpha(BAD, 0x26), BAD, 12));
+        }
+        final int keyH = top == null ? 64 : 60;   // the strip costs height: keep the dialog inside the car's 668 dp
         Runnable redraw = () -> {
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < digits.length(); i++) sb.append('\u25cf');
@@ -7829,7 +7980,7 @@ public class MainActivity extends Activity {
                     else if (digits.length() < PinStore.MAX_DIGITS) digits.append(key);
                     redraw.run();
                 });
-                LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(0, dp(64), 1f);
+                LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(0, dp(keyH), 1f);
                 if (c > 0) kp.leftMargin = dp(10);
                 keyRow.addView(k, kp);
             }
@@ -8011,106 +8162,147 @@ public class MainActivity extends Activity {
     private static final String ABOUT_GITHUB = "https://github.com/Antony-12s/ex5-dev-tool";
     private static final String ABOUT_KOFI = "https://ko-fi.com/catfishfarm";
     private View aboutPage;
-    private TextView aboutVersion, aboutBuilt, aboutDebug, aboutMsg;
+    private TextView aboutVersion, aboutBuilt, aboutSigner, aboutDebug, aboutMsg, aboutShow, aboutCarLine;
     private TextView aboutProduct, aboutModel, aboutHardware, aboutAndroid, aboutSlot, aboutUser, aboutGmw, aboutSelinux, aboutAdb;
+    private LinearLayout aboutCar, aboutCarRows, aboutDbg;
+    private ScrollView aboutDebugScroll;
+    private boolean aboutDebugOpen;
     private String aboutDebugText;
     private int aboutGen;
+    private static final String ABOUT_DEBUG_LINE = "Masked text to paste into a bug report";
 
+    /** design/ui/v4/about.html: identity column on the page background, This car card, folded Debug info card. */
     private void buildAboutPage(LinearLayout main) {
-        main.setPadding(dp(18), dp(16), dp(18), dp(16));
-        // left: identity column
+        main.setPadding(dp(24), dp(16), dp(24), dp(16));
+        main.addView(pageHeader("About", label("Read-only: nothing on this page changes the car", 15, MUTED, false)));
+        LinearLayout body = row();
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, 0, 1f);
+        bl.topMargin = dp(12);
+        main.addView(body, bl);
+
+        // left: identity, no box
         LinearLayout id = column();
-        id.setGravity(Gravity.CENTER);
-        id.setBackground(rounded(PANEL, LINE, 16));
-        id.setPadding(dp(18), dp(16), dp(18), dp(16));
+        id.setGravity(Gravity.CENTER_HORIZONTAL);
+        id.setPadding(dp(4), 0, dp(4), 0);
+        id.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.mipmap.ic_launcher);
-        id.addView(logo, new LinearLayout.LayoutParams(dp(96), dp(96)));
-        TextView name = label("EX5 Dev Tool", 26, TEXT, true);
-        id.addView(name, aboutGap(12));
-        aboutVersion = label("…", 14, MUTED, false);
-        aboutVersion.setTypeface(Typeface.MONOSPACE);
-        id.addView(aboutVersion, aboutGap(10));
-        aboutBuilt = label("", 11, MUTED, false);
-        id.addView(aboutBuilt, aboutGap(8));
+        id.addView(logo, new LinearLayout.LayoutParams(dp(88), dp(88)));
+        id.addView(label("EX5 Dev Tool", 26, TEXT, true), aboutGap(12));
+        aboutVersion = label("\u2026", 17, TEXT, false);
+        id.addView(aboutVersion, aboutGap(6));
+        aboutBuilt = label("", 13, MUTED, false);
+        aboutBuilt.setGravity(Gravity.CENTER_HORIZONTAL);
+        id.addView(aboutBuilt, aboutGap(6));
+        aboutSigner = label("", 13, MUTED, false);
+        id.addView(aboutSigner, aboutGap(4));
         try {
             ImageView qr = qrImage(qrBitmap(ABOUT_GITHUB, 330));
-            qr.setPadding(dp(8), dp(8), dp(8), dp(8));
+            qr.setBackground(rounded(Color.WHITE, Color.WHITE, 12));
+            qr.setPadding(dp(6), dp(6), dp(6), dp(6));
             qr.setContentDescription("QR for " + ABOUT_GITHUB);
-            LinearLayout.LayoutParams qp = new LinearLayout.LayoutParams(dp(138), dp(138));
-            qp.topMargin = dp(12);
+            LinearLayout.LayoutParams qp = new LinearLayout.LayoutParams(dp(124), dp(124));
+            qp.topMargin = dp(16);
             id.addView(qr, qp);
         } catch (WriterException e) {
-            id.addView(label("QR failed", 12, BAD, false), aboutGap(12));
+            id.addView(label("QR failed", 13, BAD, false), aboutGap(16));
         }
-        TextView url = label("github.com/Antony-12s/ex5-dev-tool", 12, MUTED, false);
-        url.setTypeface(Typeface.MONOSPACE);
-        id.addView(url, aboutGap(6));
-        TextView kofi = button("\u2615 Support on Ko-fi", false);
-        kofi.setTextColor(KOFI);
-        kofi.setBackground(rounded(RAISED, alpha(KOFI, 0x88), 12));
+        id.addView(label("github.com/Antony-12s/ex5-dev-tool", 13, MUTED, false), aboutGap(6));
+        LinearLayout kofi = row();
+        kofi.setGravity(Gravity.CENTER);
+        kofi.setBackground(rounded(RAISED, RAISED_LINE, 12));
+        kofi.addView(new IconView(this, IC_CUP, TEXT), new LinearLayout.LayoutParams(dp(18), dp(18)));
+        kofi.addView(label("Support on Ko-fi", 15, TEXT, false), marginLeft(10));
+        kofi.setClickable(true);
         kofi.setOnClickListener(v -> showKofi());
-        LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(-1, -2);
-        kp.topMargin = dp(12);
+        LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(-1, dp(48));
+        kp.topMargin = dp(16);
         id.addView(kofi, kp);
-        TextView kofiUrl = label("ko-fi.com/catfishfarm", 12, MUTED, false);
-        kofiUrl.setTypeface(Typeface.MONOSPACE);
-        id.addView(kofiUrl, aboutGap(6));
         TextView lic = button("Licenses", false);
         lic.setOnClickListener(v -> showLicenses());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(12);
-        id.addView(lic, lp);
-        main.addView(id, new LinearLayout.LayoutParams(dp(330), -1));
+        id.addView(lic, topMargin(12));
+        id.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+        body.addView(id, new LinearLayout.LayoutParams(dp(314), -1));
 
-        // right: car facts over the debug report
+        // right: This car over Debug info
         LinearLayout right = column();
-        main.addView(right, withMarginLeft(0, -1, 1f, 14));
-        LinearLayout car = card("This car \u00b7 read-only");
-        aboutProduct = aboutRow(car, "Product");
-        aboutModel = aboutRow(car, "Model");
-        aboutHardware = aboutRow(car, "Hardware");   // moved here from the System page (v4)
-        aboutAndroid = aboutRow(car, "Android");
-        aboutSlot = aboutRow(car, "Active slot");
-        aboutUser = aboutRow(car, "This app runs as");
-        aboutGmw = aboutRow(car, "Root (GMW)");
-        aboutSelinux = aboutRow(car, "SELinux");
-        aboutAdb = aboutRow(car, "Wireless ADB");
-        TextView never = label("Never shown here: VIN, GPS, Wi-Fi names, IP addresses.", 11, MUTED, false);
-        never.setPadding(0, dp(10), 0, 0);
-        car.addView(never);
-        right.addView(car, new LinearLayout.LayoutParams(-1, -2));
+        body.addView(right, withMarginLeft(0, -1, 1f, 24));
+        aboutCar = column();
+        aboutCar.setBackground(rounded(PANEL, LINE, 16));
+        aboutCar.setPadding(dp(22), dp(14), dp(22), dp(12));
+        // folded form while the debug text is open: one tappable line that hides it again
+        aboutCarLine = label("", 15, TEXT, false);
+        aboutCarLine.setGravity(Gravity.CENTER_VERTICAL);
+        aboutCarLine.setMinHeight(dp(48));
+        aboutCarLine.setSingleLine(true);
+        aboutCarLine.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        aboutCarLine.setVisibility(View.GONE);
+        aboutCarLine.setOnClickListener(v -> setAboutDebugOpen(false));
+        aboutCar.addView(aboutCarLine);
+        aboutCarRows = column();
+        aboutCarRows.addView(cap("THIS CAR"));
+        aboutModel = aboutRow(aboutCarRows, "Model");
+        aboutAndroid = aboutRow(aboutCarRows, "Android");
+        aboutProduct = aboutRow(aboutCarRows, "Product");
+        aboutHardware = aboutRow(aboutCarRows, "Hardware");   // moved here from the System page (v4)
+        aboutSlot = aboutRow(aboutCarRows, "Active slot");
+        aboutUser = aboutRow(aboutCarRows, "This app runs as");
+        aboutGmw = aboutRow(aboutCarRows, "Root helper (GMW)");
+        aboutSelinux = aboutRow(aboutCarRows, "SELinux");
+        aboutAdb = aboutRow(aboutCarRows, "Wireless ADB");
+        TextView never = label("Never shown here: VIN, GPS, Wi-Fi names, IP addresses.", 12, INK3, false);
+        aboutCarRows.addView(never, topMargin(6));
+        aboutCar.addView(aboutCarRows, new LinearLayout.LayoutParams(-1, 0, 1f));
+        right.addView(aboutCar, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        LinearLayout dbg = column();
-        dbg.setBackground(rounded(PANEL, LINE, 16));
-        dbg.setPadding(dp(20), dp(14), dp(20), dp(14));
+        aboutDbg = column();
+        aboutDbg.setBackground(rounded(PANEL, LINE, 16));
+        aboutDbg.setPadding(dp(22), dp(12), dp(14), dp(12));
         LinearLayout head = row();
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(cap("DEBUG INFO"), new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView save = smallButton("Save as .txt", false);
+        LinearLayout ht = column();
+        ht.addView(label("Debug info", 16, TEXT, true));
+        aboutMsg = label(ABOUT_DEBUG_LINE, 13, MUTED, false);
+        aboutMsg.setMaxLines(2);
+        aboutMsg.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        ht.addView(aboutMsg, topMargin(2));
+        head.addView(ht, new LinearLayout.LayoutParams(0, -2, 1f));
+        aboutShow = foldToggle("Show", false, () -> setAboutDebugOpen(!aboutDebugOpen));
+        head.addView(aboutShow, new LinearLayout.LayoutParams(-2, dp(48)));
+        TextView save = button("Save .txt", false);
         save.setOnClickListener(v -> saveAboutDebug());
-        head.addView(save);
-        TextView copy = smallButton("Copy", true);
+        head.addView(save, marginLeft(8));
+        TextView copy = button("Copy", true);   // the page's one blue button
         copy.setOnClickListener(v -> copyAboutDebug());
-        head.addView(copy, marginLeft(8));
-        dbg.addView(head);
-        ScrollView sc = new ScrollView(this);
-        sc.setBackground(rounded(INSET, LINE, 10));
-        sc.setPadding(dp(12), dp(10), dp(12), dp(10));
-        aboutDebug = label("Reading…", 12, MUTED, false);
+        head.addView(copy, marginLeft(10));
+        aboutDbg.addView(head);
+        aboutDebugScroll = new ScrollView(this);
+        aboutDebugScroll.setBackground(rounded(INSET, LINE, 10));
+        aboutDebugScroll.setPadding(dp(12), dp(10), dp(12), dp(10));
+        aboutDebug = label("Reading\u2026", 12, MUTED, false);
         aboutDebug.setTypeface(Typeface.MONOSPACE);
         aboutDebug.setLineSpacing(0, 1.3f);
         aboutDebug.setTextIsSelectable(true);
-        sc.addView(aboutDebug, new FrameLayout.LayoutParams(-1, -2));
+        aboutDebugScroll.addView(aboutDebug, new FrameLayout.LayoutParams(-1, -2));
+        aboutDebugScroll.setVisibility(View.GONE);
         LinearLayout.LayoutParams scp = new LinearLayout.LayoutParams(-1, 0, 1f);
         scp.topMargin = dp(10);
-        dbg.addView(sc, scp);
-        aboutMsg = label("Masked by pattern; check before you send it to anyone.", 11, MUTED, false);
-        aboutMsg.setPadding(0, dp(8), 0, 0);
-        dbg.addView(aboutMsg);
-        LinearLayout.LayoutParams dp2 = new LinearLayout.LayoutParams(-1, 0, 1f);
-        dp2.topMargin = dp(14);
-        right.addView(dbg, dp2);
+        aboutDbg.addView(aboutDebugScroll, scp);
+        right.addView(aboutDbg, topMargin(16));
+    }
+
+    /** Show opens the masked text in place: the debug card fills the column and This car folds to one line. */
+    private void setAboutDebugOpen(boolean open) {
+        aboutDebugOpen = open;
+        aboutShow.setText((open ? "\u25be " : "\u25b8 ") + (open ? "Hide" : "Show"));
+        aboutDebugScroll.setVisibility(open ? View.VISIBLE : View.GONE);
+        aboutCarRows.setVisibility(open ? View.GONE : View.VISIBLE);
+        aboutCarLine.setVisibility(open ? View.VISIBLE : View.GONE);
+        aboutCar.setPadding(dp(22), dp(open ? 4 : 14), dp(22), dp(open ? 4 : 12));
+        aboutCar.setLayoutParams(new LinearLayout.LayoutParams(-1, open ? -2 : 0, open ? 0f : 1f));
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-1, open ? 0 : -2, open ? 1f : 0f);
+        dl.topMargin = dp(16);
+        aboutDbg.setLayoutParams(dl);
     }
 
     private LinearLayout.LayoutParams aboutGap(int topDp) {
@@ -8119,15 +8311,17 @@ public class MainActivity extends Activity {
         return lp;
     }
 
-    /** One key/value line of the car card: key 150 dp MUTED, value monospace. */
+    /** One fact of the car card: key 170 dp muted, value in plain words; the rows share the card's height. */
     private TextView aboutRow(LinearLayout card, String key) {
         LinearLayout r = row();
-        r.setPadding(0, dp(4), 0, dp(4));
-        r.addView(label(key, 14, MUTED, false), new LinearLayout.LayoutParams(dp(150), -2));
-        TextView v = label("\u2026", 14, TEXT, false);
-        v.setTypeface(Typeface.MONOSPACE);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setMinimumHeight(dp(34));
+        r.addView(label(key, 15, MUTED, false), new LinearLayout.LayoutParams(dp(170), -2));
+        TextView v = label("\u2026", 15, TEXT, false);
+        v.setSingleLine(true);
+        v.setEllipsize(android.text.TextUtils.TruncateAt.END);
         r.addView(v, new LinearLayout.LayoutParams(0, -2, 1f));
-        card.addView(r);
+        card.addView(r, new LinearLayout.LayoutParams(-1, 0, 1f));
         return v;
     }
 
@@ -8189,8 +8383,13 @@ public class MainActivity extends Activity {
         final String built = AboutInfo.buildValue(info, "built");
         final String versionName = vName;
         final long versionCode = vCode;
-        aboutVersion.setText(versionName + " \u00b7 code " + versionCode + " \u00b7 " + commit);
-        aboutBuilt.setText("Built " + built + " \u00b7 " + signerKind());
+        SpannableStringBuilder vb = new SpannableStringBuilder();
+        span(vb, "Version " + versionName + " ", TEXT, false);
+        span(vb, "(code " + versionCode + ")", MUTED, false);
+        aboutVersion.setText(vb);
+        aboutBuilt.setText("Commit " + commit + " \u00b7 built " + built);
+        String kind = signerKind();
+        aboutSigner.setText(Character.toUpperCase(kind.charAt(0)) + kind.substring(1) + " \u00b7 GPL-3.0");
         final String user = "user " + (android.os.Process.myUid() / 100000);   // UserHandle.PER_USER_RANGE
         final long[] storage = appsStorage;
         final String history = History.read(this);
@@ -8215,16 +8414,18 @@ public class MainActivity extends Activity {
                     storage == null ? null : AboutInfo.storagePercent(storage[0], storage[1]), history);
             runOnUiThread(() -> {
                 if (gen != aboutGen || isDestroyed()) return;
+                // words for people; the raw values (slot suffix, ports, persist prop) stay in the debug text
                 aboutProduct.setText(fProduct);
                 aboutModel.setText(Build.MODEL);
                 aboutHardware.setText(Build.HARDWARE + (SysFormat.isEx5(Build.PRODUCT) ? " \u00b7 e245" : ""));
                 aboutAndroid.setText(android);
-                aboutSlot.setText(fSlot);
-                aboutUser.setText(user);
-                aboutGmw.setText(gmw ? "\u25cf ready \u00b7 localhost:" + GmwClient.PORT : "not found");
+                aboutSlot.setText(AboutInfo.slotWords(slot));
+                aboutUser.setText("U" + user.substring(1));   // "user 11" -> "User 11"
+                aboutGmw.setText(gmw ? "\u25cf  Ready" : "Not found");
                 aboutGmw.setTextColor(gmw ? OK : MUTED);
-                aboutSelinux.setText(fSelinux);
-                aboutAdb.setText(adbText);
+                aboutSelinux.setText(AboutInfo.word(selinux));
+                aboutAdb.setText(AboutInfo.adbWords(adb, WirelessAdb.PORT, WirelessAdb.isEnabledFromPortProp(persist)));
+                aboutCarLine.setText("This car \u00b7 " + Build.MODEL + " \u00b7 Android " + Build.VERSION.RELEASE + "  \u25b8");
                 aboutDebugText = text;
                 aboutDebug.setText(text);
                 aboutDebug.setTextColor(TEXT);
@@ -8232,9 +8433,14 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    /** Copy / Save result in the debug card's line; the plain line comes back after 8 s. */
+    private final Runnable aboutMsgReset = () -> { if (aboutMsg != null) aboutSay(ABOUT_DEBUG_LINE, MUTED); };
+
     private void aboutSay(String text, int color) {
         aboutMsg.setText(text);
         aboutMsg.setTextColor(color);
+        ticker.removeCallbacks(aboutMsgReset);
+        if (!ABOUT_DEBUG_LINE.equals(text)) ticker.postDelayed(aboutMsgReset, 8000);
     }
 
     private void copyAboutDebug() {
@@ -8253,29 +8459,31 @@ public class MainActivity extends Activity {
         try {
             if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException("mkdirs");
             Files.write(f.toPath(), aboutDebugText.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            aboutSay("Saved: " + f.getAbsolutePath(), OK);
+            aboutSay("Saved: export/" + f.getName() + ". Check it before you send it to anyone.", OK);
+            addHistory("About debug info saved: " + f.getAbsolutePath());
         } catch (java.io.IOException e) {
             aboutSay("Save failed: " + e.getClass().getSimpleName(), BAD);
         }
     }
 
-    /** QR of the Ko-fi page and a button that hands the link to the browser; the app itself sends nothing. */
+    /** about-dlg-kofi: QR of the Ko-fi page, the link as the big line; Open in browser hands it to the system browser. */
     private void showKofi() {
         final Bitmap bitmap;
         try { bitmap = qrBitmap(ABOUT_KOFI, 720); } catch (WriterException e) { aboutSay("QR failed", BAD); return; }
         Dialog dialog = newDialog();
-        LinearLayout box = dialogBox("Support on Ko-fi");
+        LinearLayout box = column();
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(320), dp(320));
-        ip.topMargin = dp(14);
-        box.addView(qrImage(bitmap), ip);
-        TextView url = label("ko-fi.com/catfishfarm", 16, MUTED, false);
-        url.setTypeface(Typeface.MONOSPACE);
-        url.setPadding(0, dp(12), 0, dp(4));
-        box.addView(url);
-        TextView note = label("Scan with your phone, or open it in the car's browser.", 12, MUTED, false);
-        note.setPadding(0, 0, 0, dp(14));
-        box.addView(note);
+        box.setPadding(dp(24), dp(22), dp(24), dp(22));
+        box.addView(label("Support on Ko-fi", 20, TEXT, true));
+        TextView note = label("Scan with your phone. The app itself sends nothing.", 13, MUTED, false);
+        box.addView(note, aboutGap(6));
+        ImageView image = qrImage(bitmap);
+        image.setBackground(rounded(Color.WHITE, Color.WHITE, 14));
+        image.setPadding(dp(10), dp(10), dp(10), dp(10));
+        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(280), dp(280));
+        ip.topMargin = dp(16);
+        box.addView(image, ip);
+        box.addView(label("ko-fi.com/catfishfarm", 20, TEXT, true), aboutGap(14));
         LinearLayout buttons = row();
         TextView close = button("Close", false);
         close.setOnClickListener(v -> dismissAnimated(dialog));
@@ -8286,54 +8494,58 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(ABOUT_KOFI)));
                 dismissAnimated(dialog);
             } catch (android.content.ActivityNotFoundException e) {
-                note.setText("No browser");
+                note.setText("No browser on this head unit: scan the QR instead");
                 note.setTextColor(WARN);
             }
         });
         buttons.addView(open, withMarginLeft(0, -2, 1f, 10));
-        box.addView(buttons, new LinearLayout.LayoutParams(-1, -2));
-        showDialog(dialog, box, 460);
+        box.addView(buttons, topMargin(18));
+        showDialog(dialog, box, 470);
     }
 
-    /** Licenses dialog (design/ui/about/about-C-licenses.html): parts on the left, the text from assets on the right. */
+    /** about-dlg-licenses: the parts as plain rows (selected = raised + blue edge), the text from assets on the right. */
     private void showLicenses() {
-        final String[] titles = {"tailcat v0.8.0", "ZXing core 3.5.3", "EX5 Dev Tool", "Thanks"};
+        final String[] titles = {"tailcat 0.8.0", "ZXing core 3.5.3", "EX5 Dev Tool", "Thanks"};
         final String[] subs = {"BSD-3-Clause \u00b7 Remote tunnel", "Apache-2.0 \u00b7 QR codes", "GPL-3.0 \u00b7 this app",
-                "Ideas, no code copied"};
+                "Custom Profiles, EVCC \u00b7 ideas only"};
         final String[][] files = {{"license-tailcat-BSD-3-Clause.txt"},
                 {"license-zxing-Apache-2.0.txt", "license-zxing-NOTICE.txt"}, {"license-ex5-dev-tool-GPL-3.0.txt"}, {}};
         Dialog dialog = newDialog();
-        LinearLayout box = dialogBox("Licenses");
-        box.addView(label("Open-source parts inside this app", 12, MUTED, false));
+        LinearLayout box = column();
+        box.setPadding(dp(24), dp(22), dp(24), dp(18));
+        box.addView(label("Licenses", 20, TEXT, true));
+        box.addView(label("Open-source parts inside this app. Tap one to read its license.", 13, MUTED, false), topMargin(6));
         LinearLayout cols = row();
         LinearLayout list = column();
-        cols.addView(list, new LinearLayout.LayoutParams(dp(280), -2));
+        cols.addView(list, new LinearLayout.LayoutParams(dp(270), -2));
         ScrollView sc = new ScrollView(this);
         sc.setBackground(rounded(INSET, LINE, 10));
-        sc.setPadding(dp(12), dp(10), dp(12), dp(10));
+        sc.setPadding(dp(16), dp(12), dp(16), dp(12));
+        sc.setVerticalFadingEdgeEnabled(true);   // the fade at the bottom says there is more
+        sc.setFadingEdgeLength(dp(40));
         TextView body = label("", 12, TEXT, false);
         body.setTypeface(Typeface.MONOSPACE);
         body.setLineSpacing(0, 1.3f);
         body.setTextIsSelectable(true);
         sc.addView(body, new FrameLayout.LayoutParams(-1, -2));
-        cols.addView(sc, withMarginLeft(0, dp(330), 1f, 14));
+        cols.addView(sc, withMarginLeft(0, dp(370), 1f, 20));
         final LinearLayout[] items = new LinearLayout[titles.length];
+        final TextView[] names = new TextView[titles.length];
         for (int i = 0; i < titles.length; i++) {
             final int k = i;
             LinearLayout it = column();
-            it.setPadding(dp(14), dp(10), dp(14), dp(10));
-            it.addView(label(titles[i], 14, TEXT, false));
-            TextView sub = label(subs[i], 12, MUTED, false);
-            sub.setTypeface(Typeface.MONOSPACE);
-            it.addView(sub);
+            it.setGravity(Gravity.CENTER_VERTICAL);
+            it.setMinimumHeight(dp(64));
+            it.setPadding(dp(14), dp(8), dp(14), dp(8));
+            names[i] = label(titles[i], 15, TEXT, false);
+            it.addView(names[i]);
+            it.addView(label(subs[i], 13, MUTED, false), topMargin(2));
             items[i] = it;
             LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(-1, -2);
             if (i > 0) ip.topMargin = dp(6);
             list.addView(it, ip);
             it.setOnClickListener(v -> {
-                for (int j = 0; j < items.length; j++) {
-                    items[j].setBackground(j == k ? rounded(RAISED, alpha(ACCENT, 0x66), 10) : rounded(RAISED, LINE, 10));
-                }
+                for (int j = 0; j < items.length; j++) items[j].setBackground(j == k ? selBg(10) : null);
                 StringBuilder t = new StringBuilder();
                 if (files[k].length == 0) t.append("Ideas from Geely Custom Profiles and EVCC; no code was copied.");
                 for (String f : files[k]) {
@@ -8346,16 +8558,15 @@ public class MainActivity extends Activity {
             });
         }
         items[0].performClick();
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
-        cp.topMargin = dp(14);
-        box.addView(cols, cp);
-        TextView hint = label("The full texts ship inside the APK (assets) and are read from there.", 11, MUTED, false);
-        hint.setPadding(0, dp(10), 0, dp(10));
-        box.addView(hint);
-        TextView close = button("Close", true);
+        box.addView(cols, topMargin(16));
+        LinearLayout foot = row();
+        foot.setGravity(Gravity.CENTER_VERTICAL);
+        foot.addView(label("Texts ship inside the APK and are read from there.", 13, MUTED, false), new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView close = button("Close", false);   // nothing to confirm, so not blue
         close.setOnClickListener(v -> dismissAnimated(dialog));
-        box.addView(close, new LinearLayout.LayoutParams(-1, -2));
-        showDialog(dialog, box, 860);
+        foot.addView(close);
+        box.addView(foot, topMargin(14));
+        showDialog(dialog, box, 900);
     }
 
     // ---- view helpers ------------------------------------------------------------------
@@ -8663,7 +8874,7 @@ public class MainActivity extends Activity {
     }
 
     private static final int IC_FILE = 0, IC_FOLDER = 1, IC_APK = 2, IC_DRIVE = 3, IC_USB = 4, IC_INBOX = 5, IC_LOG = 6,
-            IC_WIFI = 7, IC_LOCK = 8;
+            IC_WIFI = 7, IC_LOCK = 8, IC_RESTART = 9, IC_POWER = 10, IC_CUP = 11;
 
     /** Small line icons drawn in code (the mocks' outline set), so no image assets are needed. */
     final class IconView extends View {
@@ -8752,6 +8963,26 @@ public class MainActivity extends Activity {
                     c.drawArc(r, 180, 180, false, paint);
                     c.drawLine(6.5f * u, 7.5f * u, 6.5f * u, 9 * u, paint);
                     c.drawLine(13.5f * u, 7.5f * u, 13.5f * u, 9 * u, paint);
+                    break;
+                case IC_RESTART:   // circular arrow
+                    r.set(4 * u, 4 * u, 16 * u, 16 * u);
+                    c.drawArc(r, -60, 300, false, paint);
+                    path.moveTo(7.05f * u, 7.3f * u); path.lineTo(8.2f * u, 4.1f * u); path.lineTo(4.85f * u, 3.5f * u);   // head at the arc end
+                    c.drawPath(path, paint);
+                    break;
+                case IC_POWER:
+                    r.set(4 * u, 4.5f * u, 16 * u, 16.5f * u);
+                    c.drawArc(r, -50, 280, false, paint);
+                    c.drawLine(10 * u, 2.5f * u, 10 * u, 9.5f * u, paint);
+                    break;
+                case IC_CUP:   // cup with a handle and steam
+                    path.moveTo(4 * u, 8 * u); path.lineTo(14 * u, 8 * u); path.lineTo(14 * u, 13 * u);
+                    path.quadTo(14 * u, 17 * u, 9 * u, 17 * u); path.quadTo(4 * u, 17 * u, 4 * u, 13 * u); path.close();
+                    c.drawPath(path, paint);
+                    r.set(12.5f * u, 9 * u, 17.5f * u, 13.5f * u);
+                    c.drawArc(r, -90, 180, false, paint);
+                    c.drawLine(7 * u, 3 * u, 7 * u, 5.5f * u, paint);
+                    c.drawLine(10.5f * u, 3 * u, 10.5f * u, 5.5f * u, paint);
                     break;
                 default:   // file with a folded corner
                     path.moveTo(5 * u, 2 * u); path.lineTo(12 * u, 2 * u); path.lineTo(16 * u, 6 * u); path.lineTo(16 * u, 18 * u);

@@ -54,6 +54,30 @@ final class AboutInfo {
         return String.format(Locale.US, "%d%%", Math.round((total - free) * 100.0 / total));
     }
 
+    /** Active slot in words: "_a" → "A", "b" → "B"; null or empty → "Not available". */
+    static String slotWords(String suffix) {
+        if (suffix == null) return "Not available";
+        String s = suffix.trim();
+        if (s.startsWith("_")) s = s.substring(1);
+        return s.isEmpty() ? "Not available" : s.toUpperCase(Locale.ROOT);
+    }
+
+    /** First letter upper case ("permissive" → "Permissive"); null or empty → "Not available". */
+    static String word(String value) {
+        if (value == null || value.trim().isEmpty()) return "Not available";
+        String s = value.trim();
+        return Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+
+    /**
+     * Wireless ADB in words: "On · port 5566 · stays on after reboot", "On · port 5566 · off after reboot",
+     * "Off · turns on after reboot", "Off". stayOn = persist.adb.tcp.port is a port above 0.
+     */
+    static String adbWords(boolean on, int port, boolean stayOn) {
+        if (on) return "On \u00b7 port " + port + (stayOn ? " \u00b7 stays on after reboot" : " \u00b7 off after reboot");
+        return stayOn ? "Off \u00b7 turns on after reboot" : "Off";
+    }
+
     /** Value of {@code key=} in assets/build_info.txt; "unknown" when the file or key is missing or empty. */
     static String buildValue(String fileText, String key) {
         if (fileText != null) {

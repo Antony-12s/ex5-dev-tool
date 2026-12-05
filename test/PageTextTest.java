@@ -85,6 +85,44 @@ public final class PageTextTest {
         while (RemoteLimit.canStep(m, 1)) { m = RemoteLimit.step(m, 1); n++; }
         check("up walks all seven steps", n == RemoteLimit.MINUTES.length - 1 && m == 0);
 
+        // Risky actions
+        eq("risky parked", RiskyText.status(true, "Gear P \u00b7 0 km/h", false),
+                "Parked in P, both actions are unlocked \u00b7 no Remote PC connected");
+        eq("risky not parked, remote", RiskyText.status(false, "Gear D \u00b7 12 km/h", true),
+                "Not in P (Gear D \u00b7 12 km/h) \u00b7 actions are locked until you park \u00b7 Remote on \u00b7 restarting adbd drops the PC");
+        String hist = "21:58:10 \u00b7 \u2691 risky: restart adbd \u00b7 back after 4 s\r\n"
+                + "21:58:05 \u00b7 \u2691 risky: restart adbd sent\n"
+                + "21:50:00 \u00b7 on \u00b7 via GMW \u00b7 5566\n"
+                + "18:40:00 \u00b7 \u2691 risky: reboot sent\n"
+                + "18:31:20 \u00b7 \u2691 risky: restart adbd \u00b7 not back in 12 s\n"
+                + "18:31:07 \u00b7 \u2691 risky: restart adbd sent\n"
+                + "09:12:01 \u00b7 \u2691 risky: reboot not sent (GMW refused)\n"
+                + "09:12:00 \u00b7 \u2691 risky: reboot sent\n"
+                + "08:00:00 \u00b7 \u2691 risky: restart adbd \u00b7 sent, adb was off\n";
+        eq("risky recent merges sent + result", RiskyText.recent(hist, 4).toString(),
+                "[21:58|Restart adbd|Back after 4 s|0, 18:40|Reboot head unit|Sent|1, "
+                + "18:31|Restart adbd|Not back within 12 s|2, 09:12|Reboot head unit|Not sent \u00b7 GMW refused|2]");
+        eq("risky recent 5th row", RiskyText.recent(hist, 5).get(4).toString(), "08:00|Restart adbd|Sent \u00b7 wireless ADB was off|1");
+        eq("risky recent empty", RiskyText.recent("", 4).size(), 0);
+        eq("risky recent ignores monitor lines", RiskyText.recent("10:00:00 \u00b7 \u2691 adbd restarted by itself", 4).size(), 0);
+        eq("risky adbd not sent", RiskyText.recent("10:00:00 \u00b7 \u2691 risky: restart adbd \u00b7 not sent (GMW IOException)", 4).get(0).outcome,
+                "Not sent \u00b7 GMW IOException");
+        eq("reboot line stay-on", RiskyText.rebootLine(true), "Screen, maps and music stop for about 60-90 s. Wireless ADB returns after boot.");
+        eq("reboot line off", RiskyText.rebootLine(false), "Screen, maps and music stop for about 60-90 s. Wireless ADB stays off after boot.");
+        eq("reboot line unknown", RiskyText.rebootLine(null), "Screen, maps and music stop for about 60-90 s.");
+        eq("reboot bullet", RiskyText.rebootAdbBullet(true), "Wireless ADB comes back after boot, because stay-on is set");
+        eq("uptime", RiskyText.uptime(192), "3 h 12 min");
+
+        // About
+        eq("slot _a", AboutInfo.slotWords("_a"), "A");
+        eq("slot null", AboutInfo.slotWords(null), "Not available");
+        eq("selinux word", AboutInfo.word("permissive"), "Permissive");
+        eq("word empty", AboutInfo.word(" "), "Not available");
+        eq("adb on stays", AboutInfo.adbWords(true, 5566, true), "On \u00b7 port 5566 \u00b7 stays on after reboot");
+        eq("adb on not persist", AboutInfo.adbWords(true, 5566, false), "On \u00b7 port 5566 \u00b7 off after reboot");
+        eq("adb off persist", AboutInfo.adbWords(false, 5566, true), "Off \u00b7 turns on after reboot");
+        eq("adb off", AboutInfo.adbWords(false, 5566, false), "Off");
+
         if (failures > 0) {
             System.out.println(failures + " FAILED");
             System.exit(1);

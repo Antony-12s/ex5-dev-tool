@@ -240,3 +240,28 @@
     The level selector and the stepper are dimmed with a lock line while Remote is on (both only apply at the next Start).
   - Remote: the ring is square inside the height left in the card (250 dp at most) and the code text scales with it, so
     Details, the +30 min line and the connected stats fit the car's 668 dp window together.
+- Risky actions and About as built (owner answers to design/ui/v4/risky.md and about.md, plus choices made while coding):
+  - Risky: two action rows (Restart, tag P · PIN; Hold to reboot, tag 3 s · P · PIN); the gates are today's code
+    unchanged (AppAdmin.check for P before the confirm and again before sending, the PIN between, the 3 s hold on the
+    reboot button that only starts in P). Not parked: both buttons read "Needs gear P" at half opacity but stay
+    tappable, so a tap says why. The reboot button fills left to right during the hold (cue only, the timer decides).
+  - Risky confirm = one dialog for both actions (riskyConfirm): step strip (Gear P → [Hold 3 s →] Confirm → PIN),
+    bullets with live state (Remote session, stay-on), "Why the extra steps?" note, red Continue tagged "PIN next"
+    ("New PIN next" before the first PIN, no tag in no-PIN mode). The Remote bullet of Restart adbd shows only while
+    Remote is on.
+  - PIN keypad names the action only for the two risky callers (requirePinFor: "Enter PIN to restart adbd" /
+    "Enter PIN to reboot", red "Restart now" / "Reboot now", strip at its last step, keys 60 dp so it fits 668 dp).
+    requirePin keeps "Enter PIN to continue" for every other caller; first-PIN creation and no-PIN mode unchanged.
+  - Risky Recent: RiskyText.recent merges a result line with its older "sent" line (no History format change); rows show
+    HH:mm only because History stamps have no date (mock: "Today" / "Yesterday"). A reboot shows "Sent": the app ends
+    with the car, so "screen went dark" cannot be observed. Result text also shows under the row that was pressed.
+  - Risky: ports and uptime under Details; the Files / Apps / ADB pointer is plain text (not links); the verifier switch
+    stays on the ADB page.
+  - About: identity column on the page background, This car card (9 facts: Model, Android, Product, Hardware, Active slot,
+    This app runs as, Root helper, SELinux, Wireless ADB) in words via AboutInfo.slotWords / word / adbWords; raw values
+    stay in the debug text. Product code stays visible. Debug info folded; Show opens it in place and This car folds to one
+    tappable line. Copy is the one blue button; Copy/Save results ride the card line for 8 s; Save shows the file name and
+    puts the full path in the ADB history.
+  - Ko-fi: neutral button with a drawn cup icon (Ko-fi light blue dropped); the dialog keeps the real QR and "Open in
+    browser" (system browser; the app sends nothing). Licenses: plain rows, selected = raised + blue edge, fade at the
+    bottom of the text, Close not blue. QR codes are real (GitHub link, ko-fi.com/catfishfarm).
