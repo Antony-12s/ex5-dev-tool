@@ -18,6 +18,13 @@ public final class AdbText {
         return "Wireless ADB is on · turns off in " + (leftMs / 60_000) + " min";
     }
 
+    /** Same sentence with " · car kept awake" after "is on" while Keep car awake runs (adb-keepawake mock). */
+    public static String status(boolean adbOn, boolean gmwUp, boolean hasDeadline, long leftMs, boolean keptAwake) {
+        String s = status(adbOn, gmwUp, hasDeadline, leftMs);
+        if (!adbOn || !keptAwake) return s;
+        return s.replaceFirst("^Wireless ADB is on", "Wireless ADB is on \u00b7 car kept awake");
+    }
+
     /**
      * The newest {@code max} history lines ("HH:mm:ss · text", newest first) as {time "HH:mm", text}.
      * A line without the stamp keeps its whole text and an empty time.
