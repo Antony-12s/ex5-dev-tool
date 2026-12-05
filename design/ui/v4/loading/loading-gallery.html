@@ -61,13 +61,21 @@ h1{font-size:24px;font-weight:600}
 @keyframes head{0%{offset-distance:0%;opacity:1}80%{offset-distance:100%;opacity:1}86%{offset-distance:100%;opacity:0}100%{offset-distance:0%;opacity:0}}
 .gh{position:absolute;left:18px;top:14px;display:flex;gap:10px;align-items:center;font-size:13px;color:var(--muted)}.gh .ph{width:54px;height:16px}
 /* 7 radar: a scope that sweeps while it waits for a drive */
-.scope{position:relative;width:132px;height:132px;transform-origin:top center;transition:transform .25s;border-radius:50%;border:1px solid var(--line2);background:radial-gradient(circle,rgba(127,224,160,.07),transparent 70%)}
+.scope{--tint:#7fe0a0;animation:tint 9.6s linear infinite;position:relative;width:132px;height:132px;transform-origin:top center;transition:transform .25s;border-radius:50%;border:1px solid var(--line2);background:radial-gradient(circle,color-mix(in srgb,var(--tint) 8%,transparent),transparent 70%)}
 .scope .rg{position:absolute;border-radius:50%;border:1px solid var(--line)}.scope .r1{inset:22px}.scope .r2{inset:44px}
 .scope .cx,.scope .cy{position:absolute;background:var(--line)}.scope .cx{left:0;right:0;top:50%;height:1px}.scope .cy{top:0;bottom:0;left:50%;width:1px}
-.scope .sweep{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,rgba(127,224,160,0) 0deg,rgba(127,224,160,0) 240deg,rgba(127,224,160,.38) 359deg,rgba(127,224,160,0) 360deg);animation:spin 2.4s linear infinite}
-.scope .sweep::after{content:"";position:absolute;left:50%;top:0;width:2px;height:50%;margin-left:-1px;background:var(--usb);border-radius:1px}
-.scope .pulse{position:absolute;inset:0;border-radius:50%;border:2px solid var(--usb);animation:ping 2.4s ease-out infinite}
-.scope .plug{position:absolute;left:50%;top:50%;width:42px;height:42px;margin:-21px 0 0 -21px;border-radius:12px;background:var(--raised);border:1px solid var(--usb);display:flex;align-items:center;justify-content:center}
+.scope .sweep{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,transparent 0deg,transparent 240deg,color-mix(in srgb,var(--tint) 38%,transparent) 359deg,transparent 360deg);animation:spin 2.4s linear infinite}
+.scope .sweep::after{content:"";position:absolute;left:50%;top:0;width:2px;height:50%;margin-left:-1px;background:var(--tint);border-radius:1px}
+.scope .pulse{position:absolute;inset:0;border-radius:50%;border:2px solid var(--tint);animation:ping 2.4s ease-out infinite}
+.scope .plug{position:absolute;left:50%;top:50%;width:42px;height:42px;margin:-21px 0 0 -21px;border-radius:12px;background:var(--raised);border:1px solid var(--tint);display:flex;align-items:center;justify-content:center}
+.scope .plug svg{position:absolute;left:50%;top:50%;margin:-13px 0 0 -13px;opacity:0;animation:swap 9.6s ease-in-out infinite}
+.scope .plug svg:nth-child(2){animation-delay:2.4s}.scope .plug svg:nth-child(3){animation-delay:4.8s}.scope .plug svg:nth-child(4){animation-delay:7.2s}
+.lblbox{display:grid;text-align:center}.lbl{grid-area:1/1;opacity:0;animation:swaplbl 9.6s ease-in-out infinite}
+.lbl:nth-child(2){animation-delay:2.4s}.lbl:nth-child(3){animation-delay:4.8s}.lbl:nth-child(4){animation-delay:7.2s}
+@keyframes swap{0%{opacity:0;transform:scale(.55) rotate(-14deg)}4%,21%{opacity:1;transform:none}25%,100%{opacity:0;transform:scale(.55) rotate(14deg)}}
+@keyframes swaplbl{0%{opacity:0;transform:translateY(8px)}4%,21%{opacity:1;transform:none}25%,100%{opacity:0;transform:translateY(-8px)}}
+@property --tint{syntax:'<color>';inherits:true;initial-value:#7fe0a0}
+@keyframes tint{0%,19%{--tint:#7fe0a0}27%,94%{--tint:#5aa2ff}100%{--tint:#7fe0a0}}
 /* 8 steps */
 .steps{width:80%;display:flex;flex-direction:column;gap:12px}
 .st{display:flex;gap:12px;align-items:center;color:var(--ink3);transition:color .25s}.st .m{width:22px;height:22px;border-radius:50%;border:2px solid var(--line2);flex:none;display:flex;align-items:center;justify-content:center;font-size:13px;transition:all .25s}
@@ -88,8 +96,8 @@ h1{font-size:24px;font-weight:600}
 .rm *,.rm *::before,.rm *::after{animation:none!important;transition:none!important}
 .rm .sk::after{display:none}.rm .ring{border-top-color:var(--accent);border-right-color:var(--accent)}
 .rm .topline i{width:38%;left:31%}.rm .dots i{opacity:1}
-.rm .trace .ln{stroke-dashoffset:0;opacity:1}.rm .trace .head{offset-distance:100%;opacity:1}.rm .scope .sweep{transform:rotate(300deg)}.rm .scope .pulse{display:none}.rm .cd .fg{stroke-dashoffset:150}.rm .caret{opacity:1}.rm .live i{opacity:1}
-@media (prefers-reduced-motion:reduce){body:not(.force-motion) *,body:not(.force-motion) *::before,body:not(.force-motion) *::after{animation:none!important;transition:none!important}}
+.rm .trace .ln{stroke-dashoffset:0;opacity:1}.rm .trace .head{offset-distance:100%;opacity:1}.rm .scope .sweep{transform:rotate(300deg)}.rm .scope{animation:none}.rm .scope .pulse{display:none}.rm .scope .plug svg:first-child,.rm .lbl:first-child{opacity:1}.rm .cd .fg{stroke-dashoffset:150}.rm .caret{opacity:1}.rm .live i{opacity:1}
+@media (prefers-reduced-motion:reduce){body:not(.force-motion) .scope .plug svg:first-child,body:not(.force-motion) .lbl:first-child{opacity:1}body:not(.force-motion) *,body:not(.force-motion) *::before,body:not(.force-motion) *::after{animation:none!important;transition:none!important}}
 @media (max-width:760px){.grid{grid-template-columns:1fr}}
 </style></head><body>
 <h1>Loading styles for Dev Tool v4</h1>
@@ -133,11 +141,11 @@ h1{font-size:24px;font-weight:600}
 <div class="fast-only"><div class="msg">Waiting for the first CPU sample</div></div></div>
 <div class="slow-only"><div class="msg">Root stats not ready · retrying every second</div></div></div></div>
 
-<div class="card" data-k="7"><h2><b>7</b>Radar</h2><p class="use">Use for: waiting for something to appear (USB drive, a PC to pair).</p>
+<div class="card" data-k="7"><h2><b>7</b>Radar</h2><p class="use">Use for: waiting for something to appear. The icon changes with what it waits for: USB drive, PC to pair, Wi-Fi, phone.</p>
 <div class="stage"><div class="center"><div class="scope"><i class="rg r1"></i><i class="rg r2"></i><i class="cx"></i><i class="cy"></i><i class="pulse"></i><i class="sweep"></i>
-<div class="plug"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#7fe0a0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="9" width="11" height="9" rx="2"/><path d="M9.5 9V5M14.5 9V5M12 18v3"/></svg></div></div>
-<div class="fast-only"><div class="msg">Looking for a USB drive</div><div class="sub">Plug it into the car's USB port</div></div></div>
-<div class="slow-only" style="bottom:12px"><div class="msg">No drive found</div><div class="sub">Check the cable, then tap Retry</div><div style="margin-top:8px"><span class="btn" style="height:36px">Retry</span></div></div></div></div>
+<div class="plug"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#7fe0a0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="10" width="10" height="11.5" rx="2"/><path d="M9.5 10V3.5h5V10M11 6.5h.01M13 6.5h.01"/></svg><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#5aa2ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/></svg><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#5aa2ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 9.2a13 13 0 0 1 18.4 0"/><path d="M6 12.6a8.4 8.4 0 0 1 12 0"/><path d="M9.2 16a3.8 3.8 0 0 1 5.6 0"/><circle cx="12" cy="19.2" r=".9" fill="#5aa2ff"/></svg><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#5aa2ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.4"/><path d="M11 18.5h2"/></svg></div></div>
+<div class="fast-only lblbox"><div class="lbl"><div class="msg">Looking for a USB drive</div><div class="sub">Plug it into the car's USB port</div></div><div class="lbl"><div class="msg">Waiting for a PC to pair</div><div class="sub">Open the pairing tool on the PC</div></div><div class="lbl"><div class="msg">Looking for the Wi-Fi network</div><div class="sub">Check that the car's Wi-Fi is on</div></div><div class="lbl"><div class="msg">Waiting for a phone</div><div class="sub">Open the sharing link on the phone</div></div></div></div>
+<div class="slow-only" style="bottom:12px"><div class="msg">Nothing found yet</div><div class="sub">Check the connection, then tap Retry</div><div style="margin-top:8px"><span class="btn" style="height:36px">Retry</span></div></div></div></div>
 
 <div class="card" data-k="8"><h2><b>8</b>Steps</h2><p class="use">Use for: a cold start with several reads (Apps page opening).</p>
 <div class="stage"><div class="steps" id="steps">
