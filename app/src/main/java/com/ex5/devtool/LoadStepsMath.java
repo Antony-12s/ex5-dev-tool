@@ -75,7 +75,7 @@ public final class LoadStepsMath {
     }
 
     /**
-     * Accessibility sentence, e.g. "Loading, step 3 of 4: Measuring app sizes. 2 done." or "Loaded, 4 of 4 done."
+     * Accessibility sentence, e.g. "Loading, step 3 of 4: Measure app sizes. 2 done." or "Loaded, 4 of 4 done."
      */
     public static String describe(String[] labels, int[] states) {
         int n = Math.min(labels.length, states.length);

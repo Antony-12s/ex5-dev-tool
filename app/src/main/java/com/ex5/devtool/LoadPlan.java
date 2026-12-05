@@ -5,8 +5,8 @@ package com.ex5.devtool;
  * of the load, and the sentence a loader shows before and after the 8 s rule ({@link LoadTiming}).
  */
 public final class LoadPlan {
-    /** Apps page cold open, in the order the load reaches them. */
-    public static final String[] APPS_STEPS = {"Root helper ready", "Reading the app list", "Measuring app sizes", "Reading the USB drive"};
+    /** Apps page cold open, in the order the load reaches them; checklist wording that reads right pending, active and done. */
+    public static final String[] APPS_STEPS = {"Connect to root helper", "Read the app list", "Measure app sizes", "Read the USB drive"};
     public static final int STEP_HELPER = 0, STEP_LIST = 1, STEP_SIZES = 2, STEP_USB = 3;
 
     /** After 8 s on a state-changing send: never offer to send it again. */

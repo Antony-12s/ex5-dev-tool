@@ -69,6 +69,19 @@ public final class SysFormat {
         return "Up " + up + " · starting…";
     }
 
+    /** System page 8 s note while the first root stats are still on their way. */
+    public static final String SYS_SLOW = "Root stats are slow \u00b7 still trying";
+
+    /**
+     * The note over the CPU graph (it carries one Retry): after a failed root-stats read ({@code error} non-null) why,
+     * and that the page sends the stats script again by itself; else {@link #SYS_SLOW} once the first read is past 8 s
+     * ({@code slow}); null when no note shows.
+     */
+    public static String systemNote(boolean slow, String error) {
+        if (error != null) return "Could not read system stats (" + error + ") \u00b7 trying again";
+        return slow ? SYS_SLOW : null;
+    }
+
     /** True when the device code (e.g. ro.product.device) carries the stand-alone token e245 (EX5, not the EM-i). */
     public static boolean isEx5(String deviceCode) {
         return deviceCode != null && deviceCode.toLowerCase(Locale.ROOT).matches(".*(?<![a-z0-9])e245(?![a-z0-9]).*");

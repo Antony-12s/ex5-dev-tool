@@ -14,7 +14,7 @@ public final class LoadPlanTest {
 
     public static void main(String[] args) {
         check("four apps steps", LoadPlan.APPS_STEPS.length == 4);
-        check("first step is the root helper", LoadPlan.APPS_STEPS[LoadPlan.STEP_HELPER].equals("Root helper ready"));
+        check("first step is the root helper", LoadPlan.APPS_STEPS[LoadPlan.STEP_HELPER].equals("Connect to root helper"));
         check("start: helper active, rest pending",
                 Arrays.equals(LoadPlan.appsSteps(false, false, false, false, false), new int[] {A, P, P, P}));
         check("helper not ready hides later progress",

@@ -42,9 +42,9 @@ public final class LoadStepsMathTest {
         check("spin 180 at half", LoadStepsMath.spinDegrees(0.5f) == 180f);
         check("spin wraps above 1", Math.abs(LoadStepsMath.spinDegrees(1.25f) - 90f) < 1e-3f);
 
-        String[] labels = {"Root helper ready", "Reading the app list", "Measuring app sizes", "Reading the USB drive"};
+        String[] labels = {"Connect to root helper", "Read the app list", "Measure app sizes", "Read the USB drive"};
         check("describe the mock frame",
-                LoadStepsMath.describe(labels, new int[] {D, D, A, P}).equals("Loading, step 3 of 4: Measuring app sizes. 2 of 4 done."));
+                LoadStepsMath.describe(labels, new int[] {D, D, A, P}).equals("Loading, step 3 of 4: Measure app sizes. 2 of 4 done."));
         check("describe all done", LoadStepsMath.describe(labels, new int[] {D, D, D, D}).equals("Loaded, 4 of 4 done."));
         check("describe with nothing active", LoadStepsMath.describe(labels, new int[] {P, P, P, P}).equals("Loading. 0 of 4 done."));
         check("describe empty list", LoadStepsMath.describe(new String[0], new int[0]).equals("Loading"));

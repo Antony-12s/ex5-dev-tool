@@ -4849,7 +4849,7 @@ public class MainActivity extends Activity {
         sysTrace.setContentDescription("Waiting for the first processor sample");
         sysTrace.setVisibility(View.GONE);
         area.addView(sysTrace, new FrameLayout.LayoutParams(-1, -1));
-        sysSlow = slowNote("Root stats are slow \u00b7 still trying", false, this::sysRetry);
+        sysSlow = slowNote(SysFormat.SYS_SLOW, false, this::sysRetry);
         sysSlow.setBackgroundColor(PANEL);
         sysSlow.setVisibility(View.GONE);
         area.addView(sysSlow, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
@@ -5009,7 +5009,13 @@ public class MainActivity extends Activity {
         boolean wait = cpuRing != null && !sysGotFirst && err == null;
         showLoader(sysTrace, wait && !cpuDetailsOn);
         if (!cpuDetailsOn) cpuGraph.setVisibility(wait ? View.INVISIBLE : View.VISIBLE);
-        sysSlow.setVisibility(wait && sysWatch.slow() ? View.VISIBLE : View.GONE);
+        // the 8 s note while the first read runs, and the same note with Retry once a read failed (header: "retrying")
+        String note = cpuRing == null ? null : SysFormat.systemNote(wait && sysWatch.slow(), err);
+        if (note != null) {
+            TextView noteText = (TextView) sysSlow.getChildAt(0);
+            if (!note.contentEquals(noteText.getText())) noteText.setText(note);
+        }
+        sysSlow.setVisibility(note != null ? View.VISIBLE : View.GONE);
         cpuBig.setVisibility(wait ? View.GONE : View.VISIBLE);
         showLoader(cpuBigChip, wait);
         gpuBig.setVisibility(wait ? View.GONE : View.VISIBLE);
@@ -6316,7 +6322,7 @@ public class MainActivity extends Activity {
     private String usbMoveText = "";
     private LoadRadar usbRadar;
     private final SlowWatch appsListWatch = new SlowWatch(() -> { if (appsAll.isEmpty()) paintApps(); else paintAppsLoad(); });
-    private final SlowWatch appsDetailWatch = new SlowWatch(this::paintAppsDetail);
+    private final SlowWatch appsDetailWatch = new SlowWatch(this::paintAppsDetail, APPS_DETAIL_WAIT_MS);   // not before its 10 s wait
     private final SlowWatch usbStatusWatch = new SlowWatch(() -> { paintAppsDetail(); usbPaintDialog(); });
     private final SlowWatch usbMoveWatch = new SlowWatch(this::paintMoveRows, USB_MOVE_WAIT_MS);
 
@@ -6863,7 +6869,7 @@ public class MainActivity extends Activity {
         final String tag = newReportTag();
         appsLoading = appsVisible;   // a reload while the page is hidden is thrown away on arrival: no loader for it
         appsLoadHelper = appsLoadUsbStarted = appsLoadUsbDone = false;
-        if (appsVisible) appsListWatch.start(); else appsListWatch.stop();
+        appsListWatch.stop();   // armed when the wait for the list report starts (after the two GMW sends)
         paintApps();
         paintStorage();
         new Thread(() -> {
@@ -6881,9 +6887,11 @@ public class MainActivity extends Activity {
                 return;
             }
             // The USB status goes after list and du: two GMW sends at the same moment timed out on the car.
+            final long waitFrom = SystemClock.elapsedRealtime();   // the 8 s list wait starts here, so does the slow note
             runOnUiThread(() -> {
                 if (gen != appsGen) return;
                 appsLoadHelper = true;   // GMW took both root reads
+                if (appsVisible) appsListWatch.startAt(waitFrom);
                 usbRefresh(null);
                 paintAppsSteps();
             });
@@ -6968,11 +6976,13 @@ public class MainActivity extends Activity {
         usbPaintRow();
         appsIntMini.removeAllViews();
         List<AppAdmin.Seg> segs = storageSegs();
-        boolean intWait = segs == null && appsLoading;   // /data is measured by the running list load
+        // /data is measured by the running list load: ring while it runs, a dash once it ended without a value
+        int intSlot = LoadPlan.valueSlot(segs != null, appsLoading);
+        boolean intWait = intSlot == LoadPlan.SHOW_CHIP;
         appsIntPct.setVisibility(intWait ? View.GONE : View.VISIBLE);
         showLoader(appsIntSpin, intWait);
         if (segs == null) {
-            appsIntPct.setText("\u2026");
+            appsIntPct.setText(intWait ? "\u2026" : "\u2014");
         } else {
             appsIntPct.setText(AppAdmin.usedPercent(appsStorage[0], appsStorage[1]) + "%");
             for (AppAdmin.Seg g : segs) {
@@ -7222,7 +7232,7 @@ public class MainActivity extends Activity {
             paintApps();
             return;
         }
-        appsDetailWatch.start();
+        appsDetailWatch.stop();   // armed when the wait for the detail report starts (after the GMW send)
         new Thread(() -> {
             String signer = signerFor(e.pkg);
             boolean sent = false;
@@ -7231,6 +7241,10 @@ public class MainActivity extends Activity {
                 sent = GmwClient.send(cmd);
             } catch (Exception ex) {
                 error = ex.getClass().getSimpleName();
+            }
+            if (sent) {
+                final long waitFrom = SystemClock.elapsedRealtime();
+                runOnUiThread(() -> { if (gen == appsDetailGen) appsDetailWatch.startAt(waitFrom); });
             }
             AppDetail.Info found = null;
             for (int i = 0; sent && i < APPS_DETAIL_WAIT_MS / 200 && found == null && gen == appsDetailGen; i++) {
@@ -7629,8 +7643,11 @@ public class MainActivity extends Activity {
         appsUsbMini.removeAllViews();
         boolean bar = false;
         String text;
+        // the USB read runs, or the running list load still starts it (after GMW took list and sizes; not while a job runs)
+        boolean usbPending = usbReading || (appsLoading && !appsLoadUsbStarted && !usbBusy);
+        int usbSlot = LoadPlan.valueSlot(r != null, usbPending);
         if (r == null) {
-            text = "\u2026";
+            text = usbSlot == LoadPlan.SHOW_CHIP ? "\u2026" : "\u2014";
         } else if (st == UsbStorage.State.READY && r.totalKb > 0) {
             long total = r.totalKb;
             long used = Math.max(0, Math.min(r.usedKb, total));
@@ -7653,7 +7670,7 @@ public class MainActivity extends Activity {
         appsUsbVal.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, (bar ? 17 : 14) * density);
         appsUsbVal.setTypeface(bar ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
         appsUsbMini.setVisibility(bar ? View.VISIBLE : View.GONE);
-        boolean usbWait = r == null && usbReading;   // first read still running: spinner instead of the number
+        boolean usbWait = usbSlot == LoadPlan.SHOW_CHIP;   // first read still running: spinner instead of the number
         appsUsbVal.setVisibility(usbWait ? View.GONE : View.VISIBLE);
         showLoader(appsUsbSpin, usbWait);
     }

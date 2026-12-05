@@ -151,6 +151,10 @@ public final class LiveLogicTest {
         check("system status live", SysFormat.systemStatus(up, true, null, false, 0).equals("Up 1 h 48 min · all readings live, updated every second"));
         check("system status starting", SysFormat.systemStatus(up, false, null, false, 0).equals("Up 1 h 48 min · starting…"));
         check("system status error", SysFormat.systemStatus(up, false, "GMW refused", false, 0).startsWith("Up 1 h 48 min · could not read"));
+        check("system note: none while fine", SysFormat.systemNote(false, null) == null);
+        check("system note: slow first read", SysFormat.SYS_SLOW.equals(SysFormat.systemNote(true, null)));
+        check("system note: failed read says why and that it tries again", SysFormat.systemNote(false, "GMW refused").equals("Could not read system stats (GMW refused) \u00b7 trying again"));
+        check("system note: failure wins over slow", SysFormat.systemNote(true, "GMW not reachable").startsWith("Could not read system stats"));
         check("system status low storage leads", SysFormat.systemStatus(up, true, null, true, (long) (1.2 * (1L << 30))).equals("Storage almost full · 1.2 GB free · up 1 h 48 min"));
 
         // AdbText (ADB page v4)
