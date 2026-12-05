@@ -1508,7 +1508,7 @@ public class MainActivity extends Activity {
         if (page == P_LOG) logOpen(); else logClose();
         if (page == P_APPS) appsOpen(); else appsClose();
         if (page == P_RISKY) riskyOpen(); else riskyLeave();
-        if (page == P_ABOUT) aboutOpen();
+        if (page == P_ABOUT) aboutOpen(); else aboutLeave();
         if (page == P_SIGNALS) updateSignalPage(); else paintSignalCursor();   // left: the cursor and its timer stop
         if (page == P_SIGNALS && adaptMode) startAdapt(); else stopAdapt();
     }
@@ -6220,6 +6220,7 @@ public class MainActivity extends Activity {
                 sigCursor, logCursor, adbLine, adbStateChip, adbAddrChip, remoteDots, remoteRadar,
                 fileSkeleton, fileLine, shareDots, riskyAdbdDots, riskyRebootDots};
         for (View v : base) if (v != null) l.add(v);
+        l.addAll(aboutChips.values());
         for (CoreCell c : coreCellViews.values()) l.add(c.chip);
         return l;
     }
@@ -9215,6 +9216,9 @@ public class MainActivity extends Activity {
         aboutGmw = aboutRow(aboutCarRows, "Root helper (GMW)");
         aboutSelinux = aboutRow(aboutCarRows, "SELinux");
         aboutAdb = aboutRow(aboutCarRows, "Wireless ADB");
+        aboutSlow = slowNote("Still reading the car \u00b7 it is slow", false, this::aboutOpen);
+        aboutSlow.setVisibility(View.GONE);
+        aboutCarRows.addView(aboutSlow, topMargin(4));
         TextView never = label("Never shown here: VIN, GPS, Wi-Fi names, IP addresses.", 12, INK3, false);
         aboutCarRows.addView(never, topMargin(6));
         aboutCar.addView(aboutCarRows, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -9286,6 +9290,10 @@ public class MainActivity extends Activity {
         v.setSingleLine(true);
         v.setEllipsize(android.text.TextUtils.TruncateAt.END);
         r.addView(v, new LinearLayout.LayoutParams(0, -2, 1f));
+        LoadSkeleton chip = valueChip(150, 16);   // in place of the value until the read is back
+        chip.setVisibility(View.GONE);
+        r.addView(chip, new LinearLayout.LayoutParams(dp(150), dp(16)));
+        aboutChips.put(v, chip);
         card.addView(r, new LinearLayout.LayoutParams(-1, 0, 1f));
         return v;
     }
@@ -9333,9 +9341,54 @@ public class MainActivity extends Activity {
         return "release key";
     }
 
+    // About loaders: a chip in place of each car fact until the read is back; a failed read shows a dash
+    private final Map<TextView, LoadSkeleton> aboutChips = new java.util.LinkedHashMap<>();
+    private LinearLayout aboutSlow;
+    private boolean aboutReading, aboutHaveCar;   // a read runs; the car facts of a read are on screen
+    private final SlowWatch aboutWatch = new SlowWatch(this::paintAboutLoad);
+
+    private void paintAboutLoad() {
+        if (aboutSlow == null) return;
+        int slot = LoadPlan.valueSlot(aboutHaveCar, aboutReading);
+        for (Map.Entry<TextView, LoadSkeleton> e : aboutChips.entrySet()) {
+            TextView v = e.getKey();
+            if (slot == LoadPlan.SHOW_DASH) { v.setText("\u2014"); v.setTextColor(MUTED); }
+            v.setVisibility(slot == LoadPlan.SHOW_CHIP ? View.GONE : View.VISIBLE);
+            showLoader(e.getValue(), slot == LoadPlan.SHOW_CHIP);
+        }
+        boolean slow = aboutReading && aboutWatch.slow();
+        if (slow) ((TextView) aboutSlow.getChildAt(0)).setText(aboutHaveCar ? "Still reading the car \u00b7 values may be old"
+                : "Still reading the car \u00b7 it is slow");
+        aboutSlow.setVisibility(slow ? View.VISIBLE : View.GONE);
+    }
+
+    /** Page left: the read's answer is dropped (the page reads again when it opens); chips and the timer stop. */
+    private void aboutLeave() {
+        if (!aboutReading) return;
+        aboutGen++;
+        aboutReading = false;
+        aboutWatch.stop();
+        aboutSlow.setVisibility(View.GONE);
+        for (Map.Entry<TextView, LoadSkeleton> e : aboutChips.entrySet()) {
+            e.getKey().setVisibility(View.VISIBLE);   // "…" until the next visit reads again
+            showLoader(e.getValue(), false);
+        }
+    }
+
+    /** The read failed: values never read show a dash (values of an earlier read stay). */
+    private void aboutReadFailed() {
+        aboutReading = false;
+        aboutWatch.stop();
+        paintAboutLoad();
+        if (aboutDebugText == null) { aboutDebug.setText("\u2014"); aboutDebug.setTextColor(MUTED); }
+    }
+
     /** Reads every value once when the page opens (no timer); the socket checks run off the UI thread. */
     private void aboutOpen() {
         final int gen = ++aboutGen;
+        aboutReading = true;
+        aboutWatch.start();
+        paintAboutLoad();
         String vName = "?";
         long vCode = 0;
         try {
@@ -9358,7 +9411,7 @@ public class MainActivity extends Activity {
         final String user = "user " + (android.os.Process.myUid() / 100000);   // UserHandle.PER_USER_RANGE
         final long[] storage = appsStorage;
         final String history = History.read(this);
-        new Thread(() -> {
+        new Thread(() -> { try {
             String product = Build.PRODUCT;
             if (product == null || product.isEmpty() || "unknown".equals(product)) product = sysProp("ro.build.product");
             if (product == null) product = "not available";
@@ -9379,6 +9432,11 @@ public class MainActivity extends Activity {
                     storage == null ? null : AboutInfo.storagePercent(storage[0], storage[1]), history);
             runOnUiThread(() -> {
                 if (gen != aboutGen || isDestroyed()) return;
+                aboutReading = false;
+                aboutHaveCar = true;
+                aboutWatch.stop();
+                for (TextView v : aboutChips.keySet()) v.setTextColor(TEXT);   // a dash of a failed read was muted
+                paintAboutLoad();
                 // words for people; the raw values (slot suffix, ports, persist prop) stay in the debug text
                 aboutProduct.setText(fProduct);
                 aboutModel.setText(Build.MODEL);
@@ -9395,7 +9453,9 @@ public class MainActivity extends Activity {
                 aboutDebug.setText(text);
                 aboutDebug.setTextColor(TEXT);
             });
-        }).start();
+        } catch (RuntimeException | LinkageError e) {
+            runOnUiThread(() -> { if (gen == aboutGen && !isDestroyed()) aboutReadFailed(); });
+        } }).start();
     }
 
     /** Copy / Save result in the debug card's line; the plain line comes back after 8 s. */

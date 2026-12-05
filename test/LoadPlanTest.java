@@ -79,6 +79,11 @@ public final class LoadPlanTest {
         check("old data while loading keeps the data", !LoadPlan.usePlaceholders(true, true));
         check("no placeholders when not loading", !LoadPlan.usePlaceholders(false, false));
 
+        check("value slot: read value shows", LoadPlan.valueSlot(true, false) == LoadPlan.SHOW_VALUE);
+        check("value slot: old value stays during a re-read", LoadPlan.valueSlot(true, true) == LoadPlan.SHOW_VALUE);
+        check("value slot: chip while the first read runs", LoadPlan.valueSlot(false, true) == LoadPlan.SHOW_CHIP);
+        check("value slot: dash after a failed read", LoadPlan.valueSlot(false, false) == LoadPlan.SHOW_DASH);
+
         if (failures > 0) {
             System.out.println(failures + " FAILED");
             System.exit(1);

@@ -91,6 +91,18 @@ public final class LoadPlan {
         return shown.size();
     }
 
+    /** What a value slot shows: the value, a placeholder chip while its read runs, or a dash when the read failed. */
+    public static final int SHOW_VALUE = 0, SHOW_CHIP = 1, SHOW_DASH = 2;
+
+    /**
+     * A value slot (About's car facts): a value that was read stays (also during a re-read); without one, a chip while
+     * the read runs and a dash once it has ended without the value.
+     */
+    public static int valueSlot(boolean hasValue, boolean reading) {
+        if (hasValue) return SHOW_VALUE;
+        return reading ? SHOW_CHIP : SHOW_DASH;
+    }
+
     /** Old data stays on screen during a refresh (top line); only an empty card gets placeholders. */
     public static boolean usePlaceholders(boolean hasOldData, boolean loading) {
         return loading && !hasOldData;
