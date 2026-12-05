@@ -1507,7 +1507,7 @@ public class MainActivity extends Activity {
         if (page == P_TASKS) tasksOpen(); else tasksClose();
         if (page == P_LOG) logOpen(); else logClose();
         if (page == P_APPS) appsOpen(); else appsClose();
-        if (page == P_RISKY) riskyOpen();
+        if (page == P_RISKY) riskyOpen(); else riskyLeave();
         if (page == P_ABOUT) aboutOpen();
         if (page == P_SIGNALS) updateSignalPage(); else paintSignalCursor();   // left: the cursor and its timer stop
         if (page == P_SIGNALS && adaptMode) startAdapt(); else stopAdapt();
@@ -6218,7 +6218,7 @@ public class MainActivity extends Activity {
         View[] base = {appsSteps, appsSkeleton, appsLine, appsIntSpin, appsUsbSpin, appsMove == null ? null : appsMove.ring,
                 usbDialogMove == null ? null : usbDialogMove.ring, usbRadar, taskSkeleton, sysTrace, cpuBigChip, gpuBigChip,
                 sigCursor, logCursor, adbLine, adbStateChip, adbAddrChip, remoteDots, remoteRadar,
-                fileSkeleton, fileLine, shareDots};
+                fileSkeleton, fileLine, shareDots, riskyAdbdDots, riskyRebootDots};
         for (View v : base) if (v != null) l.add(v);
         for (CoreCell c : coreCellViews.values()) l.add(c.chip);
         return l;
@@ -6506,6 +6506,7 @@ public class MainActivity extends Activity {
         riskyAdbdButton = tagButton("Restart", "P \u00b7 PIN", BTN_DANGER, false);
         riskyAdbdButton.setGravity(Gravity.CENTER);
         riskyAdbdButton.setOnClickListener(v -> restartAdbd());
+        riskyAdbdDots = riskyDots(riskyAdbdButton, "Restarting adbd");
         card.addView(riskyRow(IC_RESTART, "Restart adbd",
                 label("Every adb link drops for a few seconds, then wireless ADB comes back by itself.", 14, MUTED, false),
                 riskyAdbdMsg, riskyAdbdButton), new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -6549,6 +6550,7 @@ public class MainActivity extends Activity {
                     return false;
             }
         });
+        riskyRebootDots = riskyDots(riskyRebootButton, "Sending the reboot");
         card.addView(riskyRow(IC_POWER, "Reboot head unit", riskyRebootLine, riskyRebootMsg, riskyRebootButton),
                 new LinearLayout.LayoutParams(-1, 0, 1f));
         card.addView(divider(), new LinearLayout.LayoutParams(-1, 1));
@@ -6621,6 +6623,63 @@ public class MainActivity extends Activity {
     }
 
     private static TextView riskyLabel(LinearLayout tagButton) { return (TextView) tagButton.getChildAt(0); }
+
+    // Risky loaders: dots in the pressed button from the send until its result; it changed the car, so after 8 s the
+    // result line says it is checking and nothing offers to send it again (LoadTiming.mayRetry(true) is false)
+    private LoadSpinner riskyAdbdDots, riskyRebootDots;
+    private int riskySendRow = -1;           // row whose command is out (0 = Restart adbd, 1 = Reboot); -1 = none
+    private long riskySendAt;
+    private final SlowWatch riskySendWatch = new SlowWatch(this::paintRiskySend);
+
+    /** Dots after the label of a risky button (in the danger red of its text). */
+    private LoadSpinner riskyDots(LinearLayout button, String description) {
+        LoadSpinner d = LoadSpinner.dots(this);
+        d.setDotSize(dp(6), dp(4), dp(5));
+        d.setColors(BAD, 0);
+        d.setContentDescription(description);
+        d.setVisibility(View.GONE);
+        button.addView(d, 1, marginLeft(10));
+        return d;
+    }
+
+    /** A risky command went out: dots in its button, the button off (it is never sent twice), the 8 s timer. */
+    private void riskySendStarted(int row) {
+        riskySendRow = row;
+        riskySendAt = SystemClock.elapsedRealtime();
+        riskySendWatch.startAt(riskySendAt);
+        paintRiskySend();
+    }
+
+    /** The command's result is in (or the process carries on without one): dots stop, the button works again. */
+    private void riskySendDone() {
+        riskySendRow = -1;
+        riskySendWatch.stop();
+        paintRiskySend();
+    }
+
+    private void paintRiskySend() {
+        if (riskyAdbdDots == null) return;
+        boolean here = currentPage == P_RISKY;
+        LinearLayout[] buttons = {riskyAdbdButton, riskyRebootButton};
+        LoadSpinner[] dots = {riskyAdbdDots, riskyRebootDots};
+        for (int i = 0; i < 2; i++) {
+            boolean on = riskySendRow == i;
+            buttons[i].setEnabled(!on);
+            showLoader(dots[i], on && here);
+        }
+        if (riskySendRow >= 0 && riskySendWatch.slow()) {
+            riskyMsgRow = riskySendRow;
+            riskySay(LoadPlan.sentence(riskySendWatch.elapsed(), true, "", null), WARN);   // SLOW_SEND
+        }
+    }
+
+    /** Page left: the dots stop, the send goes on; the same clock carries on when the page comes back. */
+    private void riskyLeave() {
+        if (riskyAdbdDots == null) return;
+        riskySendWatch.pause();
+        showLoader(riskyAdbdDots, false);
+        showLoader(riskyRebootDots, false);
+    }
 
     private void toggleRiskyDetails() {
         boolean open = riskyDetails.getVisibility() != View.VISIBLE;
@@ -8288,6 +8347,8 @@ public class MainActivity extends Activity {
 
     private void riskyOpen() {
         paintRisky();
+        if (riskySendRow >= 0) riskySendWatch.startAt(riskySendAt);
+        paintRiskySend();
         new Thread(() -> {
             boolean port = GmwClient.isListening(GmwClient.HOST, WirelessAdb.PORT, 600);
             String persist = getProp("persist.adb.tcp.port");
@@ -8378,6 +8439,7 @@ public class MainActivity extends Activity {
         if (checkRisky(AppAdmin.Action.RESTART_ADBD) != AppAdmin.Verdict.OK) return;
         History.add(this, "⚑ risky: restart adbd sent");
         riskySay("Restarting adbd…", MUTED);
+        riskySendStarted(0);
         new Thread(() -> {
             boolean wasOn = GmwClient.isListening(GmwClient.HOST, WirelessAdb.PORT, 600);
             long t0 = SystemClock.elapsedRealtime();
@@ -8397,6 +8459,8 @@ public class MainActivity extends Activity {
             final long secs = (SystemClock.elapsedRealtime() - t0) / 1000;
             final String why = error == null ? "GMW refused" : "GMW " + error;
             runOnUiThread(() -> {
+                riskySendDone();
+                riskyMsgRow = 0;   // the result goes under its own row
                 if (!fSent) {
                     riskySay("Could not send the restart: " + why, BAD);
                     History.add(this, "⚑ risky: restart adbd · not sent (" + why + ")");
@@ -8495,6 +8559,7 @@ public class MainActivity extends Activity {
         // written before the command: the car restarts and this process ends with it
         History.add(this, "⚑ risky: reboot sent");
         riskySay("Reboot sent. The screen goes dark for about a minute.", WARN);
+        riskySendStarted(1);
         new Thread(() -> {
             boolean sent = false;
             String error = null;
@@ -8506,9 +8571,13 @@ public class MainActivity extends Activity {
             if (!sent) {
                 final String why = error == null ? "GMW refused" : "GMW " + error;
                 runOnUiThread(() -> {
+                    riskySendDone();
+                    riskyMsgRow = 1;
                     riskySay("Reboot not sent: " + why, BAD);
                     History.add(this, "⚑ risky: reboot not sent (" + why + ")");
                 });
+            } else {
+                runOnUiThread(this::riskySendDone);   // GMW took it: the sent line stays until the car goes dark
             }
         }).start();
     }
