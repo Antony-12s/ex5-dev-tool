@@ -216,3 +216,27 @@
     on the car's 668 dp window. Every button and dialog row on the page is 48 dp.
   - Log: recording strip = one slim card (switch, title, one-line hint, size on the right; the thin bar only while on);
     its confirm is unchanged. Save dialog = radio tiles per the mock; masking and the raw warning unchanged.
+- Files and Remote as built (owner answers to design/ui/v4/files.md and remote.md, plus choices made while coding):
+  - Files: Wi-Fi sharing keeps today's fixed reach (download car storage + USB, upload only into Received, saved logs
+    never shared); no read/write level. The card shows address, download/upload counts and Show QR / Stop sharing; the
+    event lines stay in the ADB history. Start opens the QR dialog right away, as the old card showed the QR.
+  - Files: the app name on the selected-file bar and the install confirm comes from the archive
+    (getPackageArchiveInfo + loadLabel with sourceDir set to the file, off the UI thread for the bar); the package name
+    when the APK has no label. The install confirm keeps the package name and the full SHA-256 signer (two lines of
+    16 bytes) always open, plus a signer check line.
+  - Files: "Copy to Logs" stays: Logs is the app's saved-logs folder, a real writable target. Copy targets are one row of
+    buttons (USB in the USB green).
+  - Files: without all-files access, Car storage and USB show one empty state (Grant access, blue; Open Android settings
+    as a ghost link kept as the fallback); Received and Logs still browse. Start sharing is dimmed. The appops confirm
+    is the v4 ADB confirm with the command under Details.
+  - Files: a different signer turns the install confirm red with a 3 s hold "Uninstall and install" (then the PIN), the
+    old clean-uninstall chain unchanged. Results (Copied, Deleted, errors) ride the header sentence for 5 s (8 s for
+    errors), then the state sentence returns.
+  - Files icons are drawn in code (IconView: file, folder, APK, drive, USB, inbox, log, Wi-Fi, lock): no image assets.
+  - Remote: while waiting for a PC, a plain "Turn off" (no PIN, one red confirm: no PC to drop) sits next to
+    "Pair a new PC"; connected = red "Stop Remote" with its confirm. Car ADB off shows "Open ADB page" + Turn off.
+  - Remote: the waiting ring and dot are neutral white, not amber; Car ID and the connection steps are behind Details.
+  - Remote: the session limit is a -/+ stepper over the slider's seven steps (RemoteLimit.step / canStep), saved at once.
+    The level selector and the stepper are dimmed with a lock line while Remote is on (both only apply at the next Start).
+  - Remote: the ring is square inside the height left in the card (250 dp at most) and the code text scales with it, so
+    Details, the +30 min line and the connected stats fit the car's 668 dp window together.

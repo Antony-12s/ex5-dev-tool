@@ -148,6 +148,7 @@ public class MainActivity extends Activity {
             if (currentPage == P_RISKY) paintRisky();
             if (currentPage == P_APPS) paintAppsHead();   // gear words in the header follow the cached VHAL state
             checkShareIdle();
+            if (currentPage == P_FILES && fileNote != null) paintFilesHead();   // a result note runs out
             if (currentPage == P_REMOTE || remoteHost != null) paintRemote();
             ticker.postDelayed(this, 1000);
         }
@@ -290,7 +291,7 @@ public class MainActivity extends Activity {
         signalMain.setVisibility(View.GONE);
         signalPage = signalMain;
         buildSignalPage(signalMain);
-        LinearLayout filesMain = row();
+        LinearLayout filesMain = column();
         pages.addView(filesMain, new FrameLayout.LayoutParams(-1, -1));
         filesMain.setVisibility(View.GONE);
         filesPage = filesMain;
@@ -1395,7 +1396,7 @@ public class MainActivity extends Activity {
             in.setTranslationY(dp(10));
             in.animate().alpha(1f).translationY(0f).setDuration(180).setInterpolator(EASE).start();
         }
-        if (page != P_REMOTE) { dismissPair(); setCodeText(""); remoteIdText.setText(""); } else paintRemote();
+        if (page != P_REMOTE) { dismissPair(); setCodeText(""); } else paintRemote();
         if (page == P_FILES) openFilesPage();
         for (int i = 0; i < navs.length; i++) styleNav(navs[i], i == page);
         if (page == P_SYS) sysOpen(); else sysClose();
@@ -1860,18 +1861,6 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             return null;
         }
-    }
-
-    /** Install of an update signed with another key: offer the clean uninstall first, in one chain. */
-    private void offerCleanInstall(File apk, android.content.pm.PackageInfo info, String body, String installedFull, String apkFull) {
-        final String pkg = info.packageName;
-        AppAdmin.Verdict v = cleanVerdict(pkg);
-        if (v != AppAdmin.Verdict.OK) { apkSay(refusalText(v), BAD); return; }
-        String text = body + "\n\n⚠ Different signer. Installed: " + installedFull.substring(0, 17) + "…  This file: "
-                + apkFull.substring(0, 17) + "…\nAndroid refuses an update signed with another key. Clean uninstall first: "
-                + "removes the app from users 0 and 11 with all its data, then installs this file.";
-        confirmHold("Clean uninstall, then install?", text,
-                () -> requirePin(() -> cleanThenInstall(apk, info), msg -> apkSay(msg, BAD)));
     }
 
     /** Clean uninstall, confirm it from the list, then install. Stops when the package is still listed. */
@@ -2505,9 +2494,7 @@ public class MainActivity extends Activity {
     private File fileDir;
     private List<File> fileItems = new ArrayList<>();
     private BaseAdapter fileAdapter;
-    private LinearLayout rootChips, accessCard;
-    private TextView filePath, fileMessage, shareStatus, shareUrl, shareButton, shareLog;
-    private ImageView shareQr;
+    private final Map<String, String> rootHints = new java.util.LinkedHashMap<>();
     private volatile WebShare share;
     private static final long SHARE_IDLE_MS = 15 * 60_000;
 
@@ -2521,8 +2508,10 @@ public class MainActivity extends Activity {
     private void computeRoots() {
         fileRoots.clear();
         rootLabels.clear();
+        rootHints.clear();
         fileRoots.put("internal", Environment.getExternalStorageDirectory());
         rootLabels.put("internal", "Car storage");
+        rootHints.put("internal", "Internal");
         try {
             StorageManager sm = getSystemService(StorageManager.class);
             int n = 1;
@@ -2531,84 +2520,72 @@ public class MainActivity extends Activity {
                 if (!v.isRemovable() || dir == null || !Environment.MEDIA_MOUNTED.equals(v.getState())) continue;
                 String id = "usb" + n++;
                 fileRoots.put(id, dir);
-                rootLabels.put(id, "USB · " + v.getDescription(this));
+                rootLabels.put(id, n == 2 ? "USB drive" : "USB drive " + (n - 1));
+                rootHints.put(id, v.getDescription(this));
             }
         } catch (Exception ignored) { }
         fileRoots.put("inbox", inboxDir());
         rootLabels.put("inbox", "Received");
+        rootHints.put("inbox", "Wi-Fi uploads");
         File saved = savedLogsDir();
         saved.mkdirs();
         fileRoots.put("logs", saved);
         rootLabels.put("logs", "Logs");
+        rootHints.put("logs", "Saved logs");
     }
 
-    private void buildFilesPage(LinearLayout main) {
-        main.setPadding(dp(24), dp(22), dp(24), dp(22));
-        LinearLayout left = column();
-        main.addView(left, new LinearLayout.LayoutParams(0, -1, 1.25f));
-        accessCard = column();
-        accessCard.setBackground(rounded(PANEL, ACCENT, 14));
-        accessCard.setPadding(dp(18), dp(14), dp(18), dp(14));
-        accessCard.addView(label("The app cannot access all files yet", 15, TEXT, true));
-        accessCard.addView(label("Needed to browse/copy car and USB files and to share them over Wi-Fi", 12, MUTED, false));
-        LinearLayout ab = row();
-        ab.setPadding(0, dp(10), 0, 0);
-        TextView viaGmw = button("Grant via GMW", true);
-        viaGmw.setOnClickListener(v -> grantAllFiles());
-        ab.addView(viaGmw);
-        TextView viaSettings = button("Open settings", false);
-        viaSettings.setOnClickListener(v -> {
-            try {
-                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                        android.net.Uri.parse("package:" + getPackageName())));
-            } catch (Exception e) { fileSay("This car has no such settings page, use GMW", WARN); }
-        });
-        ab.addView(viaSettings, marginLeft(10));
-        accessCard.addView(ab);
-        LinearLayout.LayoutParams acp = new LinearLayout.LayoutParams(-1, -2);
-        acp.bottomMargin = dp(12);
-        left.addView(accessCard, acp);
+    // ---- Files page (design/ui/v4/files.html): header sentence, one browser card (Places, toolbar, list, selected-file
+    // bar), one compact Wi-Fi sharing card. Dialogs: files-dlg-actions, -delete, -install, -share-start, -share-qr.
 
-        {
-            android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
-            rootChips = row();
-            hs.addView(rootChips);
-            left.addView(hs);
-        }
-        LinearLayout nav = row();
-        nav.setGravity(Gravity.CENTER_VERTICAL);
-        nav.setPadding(0, dp(10), 0, dp(6));
-        TextView upBtn = button("↑ Up", false);
-        upBtn.setOnClickListener(v -> {
-            File root = fileRoots.get(fileRootId);
-            if (fileDir != null && root != null && !fileDir.equals(root) && FileOps.isInside(root, fileDir.getParentFile())) openDir(fileDir.getParentFile());
-        });
-        nav.addView(upBtn);
-        filePath = label("", 13, INK3, false);
-        filePath.setTypeface(Typeface.MONOSPACE);
-        filePath.setPadding(dp(14), 0, 0, 0);
-        filePath.setSingleLine(true);
-        filePath.setEllipsize(android.text.TextUtils.TruncateAt.START);
-        nav.addView(filePath, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView refreshBtn = button("Refresh", false);
-        refreshBtn.setOnClickListener(v -> openFilesPage());
-        nav.addView(refreshBtn, marginLeft(10));
-        filterAll = button("All", false);
-        filterAll.setOnClickListener(v -> setApkOnly(false));
-        nav.addView(filterAll, marginLeft(10));
-        filterApk = button("APK only", false);
-        filterApk.setOnClickListener(v -> setApkOnly(true));
-        nav.addView(filterApk, marginLeft(6));
-        left.addView(nav);
-        fileMessage = label("", 12, MUTED, false);
-        fileMessage.setPadding(dp(2), dp(4), 0, 0);
-        left.addView(fileMessage);
+    private void buildFilesPage(LinearLayout main) {
+        main.setPadding(dp(24), dp(16), dp(24), dp(20));
+        filesHeadStatus = label("", 15, MUTED, false);
+        main.addView(pageHeader("Files", filesHeadStatus));
+
+        LinearLayout browser = column();
+        browser.setBackground(rounded(PANEL, LINE, 16));
+        browser.setPadding(dp(18), dp(14), dp(18), dp(8));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, 0, 1f);
+        bp.topMargin = dp(12);
+        main.addView(browser, bp);
+        LinearLayout top = row();
+        browser.addView(top, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        // Places: one 56 dp row per root, the current one marked; scrolls only when several USB drives are in
+        LinearLayout places = column();
+        TextView pc = cap("PLACES");
+        pc.setPadding(dp(4), dp(4), 0, dp(8));
+        places.addView(pc);
+        android.widget.ScrollView ps = new android.widget.ScrollView(this);
+        placesBox = column();
+        ps.addView(placesBox);
+        places.addView(ps, new LinearLayout.LayoutParams(-1, 0, 1f));
+        top.addView(places, new LinearLayout.LayoutParams(dp(196), -1));
+
+        LinearLayout right = column();
+        top.addView(right, withMarginLeft(0, -1, 1f, 20));
+        LinearLayout tools = row();
+        tools.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout up = tagButton("\u2191  Up", null, BTN_PLAIN, false);
+        up.setOnClickListener(v -> goUp());
+        fileUp = up;
+        tools.addView(up);
+        fileCrumb = label("", 17, TEXT, false);
+        fileCrumb.setSingleLine(true);
+        fileCrumb.setEllipsize(android.text.TextUtils.TruncateAt.START);
+        tools.addView(fileCrumb, withMarginLeft(0, -2, 1f, 14));
+        tools.addView(segControl(new String[] {"All", "APK only"}, fileFilterSegs, i -> setApkOnly(i == 1)), marginLeft(10));
+        TextView refresh = button("\u21bb", false);
+        refresh.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 18 * density);
+        refresh.setPadding(0, 0, 0, 0);
+        refresh.setContentDescription("Refresh");
+        refresh.setOnClickListener(v -> openFilesPage());
+        tools.addView(refresh, withMarginLeft(dp(48), dp(48), 0f, 10));
+        right.addView(tools);
         paintFilter();
 
-        LinearLayout listCard = column();
-        listCard.setBackground(rounded(INSET, LINE, 16));
-        listCard.setPadding(dp(6), dp(6), dp(6), dp(6));
-        ListView list = lineList();
+        FrameLayout listFrame = new FrameLayout(this);
+        fileList = lineList();
         fileAdapter = new BaseAdapter() {
             @Override public int getCount() { return fileItems.size(); }
             @Override public Object getItem(int position) { return fileItems.get(position); }
@@ -2616,140 +2593,271 @@ public class MainActivity extends Activity {
             @Override public View getView(int position, View convertView, ViewGroup parent) {
                 LinearLayout line = convertView instanceof LinearLayout ? (LinearLayout) convertView : makeFileRow();
                 File f = fileItems.get(position);
-                boolean apk = FileOps.isApk(f);
-                ((TextView) line.getChildAt(0)).setText(f.isDirectory() ? "📁" : apk ? "📦" : "📄");
-                TextView name = (TextView) line.getChildAt(1);
-                name.setText(f.getName());
-                // keep the APK tag right after the name and visible for long names
-                name.setMaxWidth(Math.max(dp(80), parent.getWidth() - dp(40 + 24 + 220 + (apk ? 60 : 0))));
+                boolean apk = FileOps.isApk(f), dir = f.isDirectory();
+                ((IconView) ((FrameLayout) line.getChildAt(0)).getChildAt(0)).set(dir ? IC_FOLDER : apk ? IC_APK : IC_FILE, MUTED);
+                LinearLayout text = (LinearLayout) line.getChildAt(1);
+                ((TextView) text.getChildAt(0)).setText(f.getName());
+                ((TextView) text.getChildAt(1)).setText(fileMeta(f));
                 line.getChildAt(2).setVisibility(apk ? View.VISIBLE : View.GONE);
-                String date = fmtDate.format(new Date(f.lastModified()));
-                ((TextView) line.getChildAt(4)).setText(f.isDirectory() ? date : FileOps.size(f.length()) + " · " + date);
-                boolean sel = f.equals(selectedFile);
-                line.setBackground(sel ? new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
-                        new android.graphics.drawable.ColorDrawable(ACCENT),
-                        new android.graphics.drawable.InsetDrawable(new android.graphics.drawable.ColorDrawable(RAISED), dp(3), 0, 0, 0)}) : null);
+                line.getChildAt(3).setVisibility(dir ? View.VISIBLE : View.GONE);
+                line.setBackground(f.equals(selectedFile) ? selBg(10) : null);   // blue edge = selected
                 return line;
             }
         };
-        list.setAdapter(fileAdapter);
-        list.setOnItemClickListener((parent, view, position, id) -> {
+        fileList.setAdapter(fileAdapter);
+        fileList.setOnItemClickListener((parent, view, position, id) -> {
             File f = fileItems.get(position);
             if (f.isDirectory()) openDir(f);
-            else if (f.equals(selectedFile)) showFileActions(f); // second tap: the copy/delete menu as before
+            else if (f.equals(selectedFile)) showFileActions(f); // second tap: the actions dialog as before
             else selectFile(f);
         });
-        list.setOnItemLongClickListener((parent, view, position, id) -> { showFileActions(fileItems.get(position)); return true; });
-        listCard.addView(list, new LinearLayout.LayoutParams(-1, -1));
-        LinearLayout.LayoutParams lcp = new LinearLayout.LayoutParams(-1, 0, 1f);
-        lcp.topMargin = dp(6);
-        left.addView(listCard, lcp);
+        fileList.setOnItemLongClickListener((parent, view, position, id) -> { showFileActions(fileItems.get(position)); return true; });
+        listFrame.addView(fileList, new FrameLayout.LayoutParams(-1, -1));
+        fileEmptyText = label("", 15, MUTED, false);
+        fileEmptyText.setGravity(Gravity.CENTER);
+        fileEmptyText.setPadding(dp(24), 0, dp(24), 0);
+        listFrame.addView(fileEmptyText, new FrameLayout.LayoutParams(-1, -1));
+        noAccessBox = buildNoAccess();
+        listFrame.addView(noAccessBox, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1f);
+        lp.topMargin = dp(8);
+        right.addView(listFrame, lp);
 
-        // right: selected file card, then Wi-Fi share
-        LinearLayout side = column();
-        main.addView(side, withMarginLeft(0, -1, 1f, 16));
-        side.addView(buildFileCard(), new LinearLayout.LayoutParams(-1, -2));
-        LinearLayout right = column();
-        right.setBackground(rounded(PANEL, LINE, 16));
-        right.setPadding(dp(20), dp(16), dp(20), dp(18));
-        right.addView(cap("SHARE OVER WI-FI"));
-        shareStatus = label("", 22, TEXT, true);
-        shareStatus.setPadding(0, dp(6), 0, 0);
-        right.addView(shareStatus);
-        TextView hint = label("Then scan the QR from a phone/PC on the same Wi-Fi · uploads go to \"Received\" · stops after 15 min idle", 12, MUTED, false);
-        hint.setPadding(0, dp(4), 0, dp(12));
-        right.addView(hint);
-        shareQr = new ImageView(this);
-        shareQr.setBackground(rounded(Color.WHITE, Color.WHITE, 10));
-        shareQr.setPadding(dp(8), dp(8), dp(8), dp(8));
-        LinearLayout.LayoutParams qp = new LinearLayout.LayoutParams(dp(200), dp(200));
-        qp.gravity = Gravity.CENTER_HORIZONTAL;
-        right.addView(shareQr, qp);
-        shareUrl = label("", 14, TEXT, true);
-        shareUrl.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        shareUrl.setGravity(Gravity.CENTER);
-        shareUrl.setPadding(0, dp(10), 0, dp(10));
-        right.addView(shareUrl);
-        shareButton = button("", true);
-        shareButton.setOnClickListener(v -> toggleShare());
-        right.addView(shareButton, new LinearLayout.LayoutParams(-1, dp(56)));
-        shareLog = label("", 12, INK3, false);
-        shareLog.setTypeface(Typeface.MONOSPACE);
-        shareLog.setPadding(0, dp(12), 0, 0);
-        right.addView(shareLog, new LinearLayout.LayoutParams(-1, 0, 1f));
-        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, 0, 1f);
-        rp.topMargin = dp(14);
-        side.addView(right, rp);
+        // selected-file bar, pinned at the card bottom
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-1, 1);
+        dl.topMargin = dp(8);
+        browser.addView(divider(), dl);
+        LinearLayout bar = row();
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setMinimumHeight(dp(66));
+        barIcon = new IconView(this, IC_FILE, INK4);
+        bar.addView(iconTile(barIcon, 40));
+        LinearLayout bt = column();
+        barName = label("", 15, TEXT, true);
+        barName.setSingleLine(true);
+        barName.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        bt.addView(barName);
+        barLine = label("", 13, MUTED, false);
+        barLine.setSingleLine(true);
+        barLine.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        bt.addView(barLine, topMargin(2));
+        bar.addView(bt, withMarginLeft(0, -2, 1f, 14));
+        barCopy = button("Copy to Received", false);
+        barCopy.setOnClickListener(v -> { if (selectedFile != null) copyFile(selectedFile, inboxDir(), "Received"); });
+        bar.addView(barCopy, marginLeft(10));
+        barMore = button("\u22ef  More", false);
+        barMore.setOnClickListener(v -> { if (selectedFile != null) showFileActions(selectedFile); });
+        bar.addView(barMore, marginLeft(10));
+        barInstall = tagButton("Install", "PIN", BTN_PRIMARY, false);
+        barInstall.setOnClickListener(v -> { if (selectedFile != null && FileOps.isApk(selectedFile)) installApk(selectedFile); });
+        bar.addView(barInstall, marginLeft(10));
+        browser.addView(bar);
+
+        // Wi-Fi sharing: one strip; the QR opens in a dialog
+        LinearLayout sc = row();
+        sc.setGravity(Gravity.CENTER_VERTICAL);
+        sc.setBackground(rounded(PANEL, LINE, 16));
+        sc.setPadding(dp(18), dp(10), dp(14), dp(10));
+        sc.setMinimumHeight(dp(72));
+        sc.addView(iconTile(new IconView(this, IC_WIFI, MUTED), 40));
+        LinearLayout st = column();
+        LinearLayout title = row();
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        title.addView(label("Wi-Fi sharing", 15, TEXT, true));
+        shareDot = new View(this);
+        title.addView(shareDot, withMarginLeft(dp(8), dp(8), 0f, 10));
+        shareState = label("", 13, MUTED, false);
+        title.addView(shareState, marginLeft(6));
+        st.addView(title);
+        shareLine = label("", 13, MUTED, false);
+        shareLine.setSingleLine(true);
+        shareLine.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        st.addView(shareLine, topMargin(2));
+        sc.addView(st, withMarginLeft(0, -2, 1f, 14));
+        shareStartBtn = tagButton("Start sharing", "PIN", BTN_PLAIN, false);
+        shareStartBtn.setOnClickListener(v -> toggleShare());
+        sc.addView(shareStartBtn, marginLeft(10));
+        shareQrBtn = button("Show QR", false);
+        shareQrBtn.setOnClickListener(v -> showShareQr());
+        sc.addView(shareQrBtn, marginLeft(10));
+        shareStopBtn = button("Stop sharing", false);
+        shareStopBtn.setOnClickListener(v -> { WebShare s = share; if (s != null) s.stop("stopped by user"); });
+        sc.addView(shareStopBtn, marginLeft(10));
+        main.addView(sc, topMargin(12));
         paintShare();
         showSelected();
+    }
+
+    /** files-no-access: the list area becomes one sentence, Grant access (blue) and the Android settings page (ghost). */
+    private LinearLayout buildNoAccess() {
+        LinearLayout b = column();
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(24), 0, dp(24), 0);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(dp(52), dp(52));
+        tl.gravity = Gravity.CENTER_HORIZONTAL;
+        b.addView(iconTile(new IconView(this, IC_LOCK, MUTED), 52), tl);
+        TextView t = label("Allow access to car and USB files", 18, TEXT, true);
+        t.setGravity(Gravity.CENTER);
+        b.addView(t, topMargin(14));
+        TextView s = label("Needed to browse and copy files here and to share them over Wi-Fi. Received and Logs work without it.",
+                14, MUTED, false);
+        s.setGravity(Gravity.CENTER);
+        s.setLineSpacing(0, 1.2f);
+        b.addView(s, topMargin(6));
+        LinearLayout buttons = row();
+        buttons.setGravity(Gravity.CENTER);
+        TextView grant = button("Grant access", true);
+        grant.setOnClickListener(v -> grantAllFiles());
+        buttons.addView(grant);
+        TextView settings = ghostButton("Open Android settings");
+        settings.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        android.net.Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) { fileSay("This car has no such settings page: use Grant access", WARN); }
+        });
+        buttons.addView(settings, marginLeft(10));
+        b.addView(buttons, topMargin(16));
+        b.setVisibility(View.GONE);
+        return b;
     }
 
     private LinearLayout makeFileRow() {
         LinearLayout line = row();
         line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(dp(12), dp(8), dp(12), dp(8));
-        line.setMinimumHeight(dp(58));
-        line.addView(label("", 20, TEXT, false), new LinearLayout.LayoutParams(dp(40), -2));
+        line.setPadding(dp(10), dp(6), dp(12), dp(6));
+        line.setMinimumHeight(dp(56));
+        line.addView(iconTile(new IconView(this, IC_FILE, MUTED), 36));
+        LinearLayout text = column();
         TextView name = label("", 15, TEXT, false);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-        line.addView(name);
-        line.addView(apkTag(), marginLeft(10));
-        line.addView(spacer());
-        TextView meta = label("", 12, MUTED, false);
-        meta.setTypeface(Typeface.MONOSPACE);
-        meta.setGravity(Gravity.END);
-        line.addView(meta, new LinearLayout.LayoutParams(dp(220), -2));
+        text.addView(name);
+        TextView meta = label("", 13, MUTED, false);
+        meta.setSingleLine(true);
+        text.addView(meta);
+        line.addView(text, withMarginLeft(0, -2, 1f, 14));
+        line.addView(chip("APK", MUTED, INSET), marginLeft(10));
+        line.addView(label("\u203a", 22, INK3, false), marginLeft(10));
         return line;
     }
 
-    private TextView apkTag() {
-        TextView t = label("APK", 10, BG, true);
-        t.setLetterSpacing(0.08f);
-        t.setPadding(dp(6), dp(2), dp(6), dp(2));
-        t.setBackground(rounded(ACCENT, ACCENT, 5));
-        return t;
+    private final SimpleDateFormat fileDay = new SimpleDateFormat("MMM d", Locale.US);
+    private final SimpleDateFormat fileTime = new SimpleDateFormat("MMM d, HH:mm", Locale.US);
+
+    /** "18.2 MB · Nov 30, 14:02", folders "Folder · Nov 21". */
+    private String fileMeta(File f) {
+        Date d = new Date(f.lastModified());
+        return f.isDirectory() ? "Folder \u00b7 " + fileDay.format(d) : FileOps.size(f.length()) + " \u00b7 " + fileTime.format(d);
     }
+
+    /** Car storage and USB need all-files access; Received and Logs are this app's own folders. */
+    private static boolean needsAccess(String rootId) { return rootId.equals("internal") || rootId.startsWith("usb"); }
 
     private void openFilesPage() {
         computeRoots();
-        accessCard.setVisibility(hasAllFiles() ? View.GONE : View.VISIBLE);
         if (!fileRoots.containsKey(fileRootId)) fileRootId = "internal";
-        rootChips.removeAllViews();
-        for (Map.Entry<String, String> e : rootLabels.entrySet()) {
-            final String id = e.getKey();
-            TextView chip = button(e.getValue(), false);
-            if (id.equals(fileRootId)) chip.setBackground(rounded(RAISED, ACCENT, 12));
-            chip.setOnClickListener(v -> { fileRootId = id; openFilesPage(); });
-            rootChips.addView(chip, rootChips.getChildCount() == 0 ? new LinearLayout.LayoutParams(-2, -2) : marginLeft(10));
-        }
+        paintPlaces();
         File root = fileRoots.get(fileRootId);
         if (fileRootId.equals("inbox") && !root.isDirectory()) root.mkdirs();
         openDir(fileDir != null && FileOps.isInside(root, fileDir) && fileDir.isDirectory() ? fileDir : root);
+        paintShare();
     }
+
+    private void paintPlaces() {
+        placesBox.removeAllViews();
+        for (Map.Entry<String, String> e : rootLabels.entrySet()) {
+            final String id = e.getKey();
+            boolean usb = id.startsWith("usb");
+            int kind = id.equals("internal") ? IC_DRIVE : usb ? IC_USB : id.equals("inbox") ? IC_INBOX : IC_LOG;
+            LinearLayout r = row();
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPadding(dp(10), 0, dp(8), 0);
+            r.addView(iconTile(new IconView(this, kind, usb ? USB_OK : MUTED), 36));
+            LinearLayout t = column();
+            TextView n = label(e.getValue(), 15, TEXT, false);
+            n.setSingleLine(true);
+            n.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.addView(n);
+            TextView h = label(rootHints.get(id), 12, MUTED, false);
+            h.setSingleLine(true);
+            h.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.addView(h);
+            r.addView(t, withMarginLeft(0, -2, 1f, 12));
+            if (id.equals(fileRootId)) r.setBackground(selBg(12));
+            r.setOnClickListener(v -> { fileRootId = id; openFilesPage(); });
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, dp(56));
+            rp.bottomMargin = dp(4);
+            placesBox.addView(r, rp);
+        }
+    }
+
+    private void goUp() {
+        File root = fileRoots.get(fileRootId);
+        if (fileDir != null && root != null && !fileDir.equals(root) && FileOps.isInside(root, fileDir.getParentFile())) openDir(fileDir.getParentFile());
+    }
+
+    private String fileFolder = "";
+    private boolean fileReadable = true;
 
     private void openDir(File dir) {
         fileDir = dir;
         File root = fileRoots.get(fileRootId);
         String rel;
-        try { rel = FileOps.relative(root, dir); } catch (java.io.IOException e) { rel = dir.getPath(); }
-        filePath.setText(rootLabels.get(fileRootId) + " /" + rel);
-        List<File> all = FileOps.list(dir);
+        try { rel = FileOps.relative(root, dir); } catch (java.io.IOException e) { rel = ""; }
+        String rootLabel = rootLabels.get(fileRootId);
+        paintCrumb(FilesText.crumb(rootLabel, rel));
+        boolean locked = needsAccess(fileRootId) && !hasAllFiles();
+        List<File> all = locked ? new ArrayList<>() : FileOps.list(dir);
         fileItems = apkOnlyFilter ? FileOps.apkOnly(all) : all;
         if (selectedFile != null && !fileItems.contains(selectedFile)) selectFile(null);
         fileAdapter.notifyDataSetChanged();
-        if (fileItems.isEmpty()) fileSay(!dir.canRead() ? "Cannot read this folder (no permission)"
-                : apkOnlyFilter && !all.isEmpty() ? "No APK files here" : "Empty folder", MUTED);
-        else fileSay(fileItems.size() + " items · " + FileOps.countApks(fileItems) + " APK", INK3);
+        fileFolder = FilesText.folderName(rootLabel, rel);
+        fileReadable = !locked && dir.canRead();
+        noAccessBox.setVisibility(locked ? View.VISIBLE : View.GONE);
+        fileList.setVisibility(locked ? View.GONE : View.VISIBLE);
+        fileEmptyText.setVisibility(!locked && fileItems.isEmpty() ? View.VISIBLE : View.GONE);
+        fileEmptyText.setText(!dir.canRead() ? "Android does not let this app read " + fileFolder
+                : apkOnlyFilter && !all.isEmpty() ? "No APK files here. Pick All to see every file." : "This folder is empty");
+        setUsable(fileUp, root != null && !dir.equals(root));
+        paintFilesHead();
     }
 
-    // ---- Files: filter and selected-file card (design/ui/files/files-B-file-card.html) ----------
+    /** Breadcrumb: the parents muted, the open folder in full white. */
+    private void paintCrumb(String crumb) {
+        int cut = crumb.lastIndexOf(" \u203a ");
+        SpannableStringBuilder b = new SpannableStringBuilder();
+        if (cut >= 0) span(b, crumb.substring(0, cut + 3), MUTED, false);
+        span(b, cut >= 0 ? crumb.substring(cut + 3) : crumb, TEXT, false);
+        fileCrumb.setText(b);
+    }
+
+    // ---- Files: header sentence, filter, selected-file bar -----------------------------------
 
     private boolean apkOnlyFilter;
     private File selectedFile;
-    private TextView filterAll, filterApk, cardName, cardTag, cardNote, cardInstall, cardCopy;
-    private final TextView[] cardKeys = new TextView[5], cardVals = new TextView[5];
-    private final View[] cardRows = new View[5];
+    private final TextView[] fileFilterSegs = new TextView[2];
+    private TextView filesHeadStatus, fileCrumb, fileEmptyText, barName, barLine, barCopy, barMore, shareState, shareLine, shareQrBtn, shareStopBtn;
+    private LinearLayout placesBox, noAccessBox, barInstall, shareStartBtn;
+    private View fileUp, shareDot;
+    private ListView fileList;
+    private IconView barIcon;
+    private String fileNote;          // last result (Copied, Deleted, an error): replaces the sentence for a few seconds
+    private int fileNoteColor = MUTED;
+    private long fileNoteUntil;
+
+    /** Header: the latest result while it is fresh, else "7 items in Download · Wi-Fi sharing is off". */
+    private void paintFilesHead() {
+        if (filesHeadStatus == null) return;
+        if (fileNote != null && System.currentTimeMillis() < fileNoteUntil) {
+            filesHeadStatus.setText(fileNote);
+            filesHeadStatus.setTextColor(fileNoteColor);
+            return;
+        }
+        fileNote = null;
+        filesHeadStatus.setText(FilesText.status(fileItems.size(), fileFolder, apkOnlyFilter, fileReadable, share != null && share.isRunning()));
+        filesHeadStatus.setTextColor(MUTED);
+    }
 
     private void setApkOnly(boolean on) {
         apkOnlyFilter = on;
@@ -2757,59 +2865,7 @@ public class MainActivity extends Activity {
         if (fileDir != null) openDir(fileDir);
     }
 
-    private void paintFilter() {
-        filterAll.setBackground(apkOnlyFilter ? rounded(RAISED, LINE, 12) : rounded(PANEL, ACCENT, 12));
-        filterApk.setBackground(apkOnlyFilter ? rounded(PANEL, ACCENT, 12) : rounded(RAISED, LINE, 12));
-    }
-
-    private View buildFileCard() {
-        LinearLayout c = column();
-        c.setBackground(rounded(PANEL, LINE, 16));
-        c.setPadding(dp(20), dp(16), dp(20), dp(18));
-        LinearLayout head = row();
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(cap("SELECTED FILE"), new LinearLayout.LayoutParams(0, -2, 1f));
-        cardTag = apkTag();
-        head.addView(cardTag);
-        c.addView(head);
-        cardName = label("", 17, TEXT, true);
-        cardName.setPadding(0, dp(10), 0, dp(6));
-        cardName.setSingleLine(true);
-        cardName.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-        c.addView(cardName);
-        String[] keys = {"Size", "Package", "Version", "Signer", "On the car"};
-        for (int i = 0; i < keys.length; i++) {
-            LinearLayout kv = column();
-            LinearLayout r = row();
-            r.setGravity(Gravity.CENTER_VERTICAL);
-            r.setPadding(0, dp(7), 0, dp(7));
-            cardKeys[i] = label(keys[i], 13, MUTED, false);
-            r.addView(cardKeys[i], new LinearLayout.LayoutParams(dp(96), -2));
-            cardVals[i] = label("", 13, TEXT, false);
-            cardVals[i].setTypeface(Typeface.MONOSPACE);
-            cardVals[i].setGravity(Gravity.END);
-            cardVals[i].setSingleLine(true);
-            cardVals[i].setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-            r.addView(cardVals[i], new LinearLayout.LayoutParams(0, -2, 1f));
-            kv.addView(r);
-            if (i < keys.length - 1) kv.addView(divider());
-            cardRows[i] = kv;
-            c.addView(kv);
-        }
-        LinearLayout buttons = row();
-        buttons.setPadding(0, dp(14), 0, 0);
-        cardInstall = button("Install", true);
-        cardInstall.setOnClickListener(v -> { if (selectedFile != null && FileOps.isApk(selectedFile)) installApk(selectedFile); });
-        buttons.addView(cardInstall, new LinearLayout.LayoutParams(0, -2, 1f));
-        cardCopy = button("Copy to Received", false);
-        cardCopy.setOnClickListener(v -> { if (selectedFile != null) copyFile(selectedFile, inboxDir(), "Received"); });
-        buttons.addView(cardCopy, withMarginLeft(0, -2, 1f, 10));
-        c.addView(buttons);
-        cardNote = label("Install asks to confirm the package and signer, then the PIN.", 12, MUTED, false);
-        cardNote.setPadding(0, dp(12), 0, 0);
-        c.addView(cardNote);
-        return c;
-    }
+    private void paintFilter() { styleSeg(fileFilterSegs, apkOnlyFilter ? 1 : 0); }
 
     private void selectFile(File f) {
         selectedFile = f;
@@ -2817,42 +2873,57 @@ public class MainActivity extends Activity {
         showSelected();
     }
 
-    /** Fills the card; APK facts are parsed off the UI thread and dropped if the selection changed meanwhile. */
+    /** Fills the bar; the APK line is read off the UI thread and dropped if the selection changed meanwhile. */
     private void showSelected() {
+        if (barName == null) return;
         File f = selectedFile;
         boolean apk = f != null && FileOps.isApk(f);
-        cardName.setText(f == null ? "Select a file" : f.getName());
-        cardName.setTextColor(f == null ? MUTED : TEXT);
-        cardTag.setVisibility(apk ? View.VISIBLE : View.GONE);
-        cardRows[0].setVisibility(f != null && !apk ? View.VISIBLE : View.GONE);
-        for (int i = 1; i < cardRows.length; i++) { cardRows[i].setVisibility(apk ? View.VISIBLE : View.GONE); cardVals[i].setText("…"); }
-        if (f != null) cardVals[0].setText(FileOps.size(f.length()));
-        cardInstall.setVisibility(f == null ? View.GONE : View.VISIBLE);
-        cardInstall.setEnabled(apk);
-        cardInstall.setAlpha(apk ? 1f : 0.35f);
+        barIcon.set(apk ? IC_APK : IC_FILE, f == null ? INK4 : MUTED);
+        barName.setText(f == null ? "No file selected" : f.getName());
+        barName.setTextColor(f == null ? MUTED : TEXT);
+        barLine.setText(f == null ? "Tap a file to select it. Tap it again or hold it for every action."
+                : apk ? "Reading the APK\u2026" : fileMeta(f));
         File parent = f == null ? null : f.getParentFile();
-        cardCopy.setVisibility(f != null && !inboxDir().equals(parent) ? View.VISIBLE : View.GONE);
-        cardNote.setVisibility(apk ? View.VISIBLE : View.GONE);
+        barCopy.setVisibility(f != null && !inboxDir().equals(parent) ? View.VISIBLE : View.GONE);
+        barMore.setVisibility(f != null ? View.VISIBLE : View.GONE);
+        barInstall.setVisibility(apk ? View.VISIBLE : View.GONE);
         if (!apk) return;
+        final String size = FileOps.size(f.length());
         new Thread(() -> {
-            android.content.pm.PackageManager pm = getPackageManager();
-            android.content.pm.PackageInfo info = pm.getPackageArchiveInfo(f.getPath(), 0);
-            final String[] v = new String[4];
-            if (info == null) { v[0] = "unreadable APK"; v[1] = v[2] = v[3] = "-"; }
-            else {
-                v[0] = info.packageName;
-                v[1] = info.versionName + " (" + info.getLongVersionCode() + ")";
-                v[2] = apkSigner(f, 4);
-                try {
-                    android.content.pm.PackageInfo cur = pm.getPackageInfo(info.packageName, 0);
-                    v[3] = cur.versionName + " · " + ApkInstall.compare(info.getLongVersionCode(), cur.getLongVersionCode());
-                } catch (android.content.pm.PackageManager.NameNotFoundException e) { v[3] = "not installed"; }
-            }
-            runOnUiThread(() -> {
-                if (f != selectedFile) return;
-                for (int i = 0; i < 4; i++) cardVals[i + 1].setText(v[i]);
-            });
+            ApkFacts a = apkFacts(f);
+            final String line = a == null ? FilesText.apkLine(null, null, null, null, size)
+                    : FilesText.apkLine(a.name, a.info.versionName, a.carVersion, a.cmp, size);
+            runOnUiThread(() -> { if (f == selectedFile) barLine.setText(line); });
         }).start();
+    }
+
+    /** What the Files page says about an APK, read from the archive and the copy on the car. */
+    private static final class ApkFacts {
+        android.content.pm.PackageInfo info;
+        String name, carVersion, cmp;   // cmp: ApkInstall.compare, null = the app is not on the car
+    }
+
+    /** Null = not a readable APK. The app name comes from the archive's label; the package name when it has none. */
+    private ApkFacts apkFacts(File f) {
+        android.content.pm.PackageManager pm = getPackageManager();
+        android.content.pm.PackageInfo info = pm.getPackageArchiveInfo(f.getPath(), 0);
+        if (info == null) return null;
+        ApkFacts a = new ApkFacts();
+        a.info = info;
+        String label = null;
+        android.content.pm.ApplicationInfo ai = info.applicationInfo;
+        if (ai != null) {
+            ai.sourceDir = f.getPath();          // loadLabel reads the archive's own resources
+            ai.publicSourceDir = f.getPath();
+            try { label = String.valueOf(ai.loadLabel(pm)); } catch (RuntimeException ignored) { }
+        }
+        a.name = FilesText.appName(label, info.packageName);
+        try {
+            android.content.pm.PackageInfo cur = pm.getPackageInfo(info.packageName, 0);
+            a.carVersion = cur.versionName;
+            a.cmp = ApkInstall.compare(info.getLongVersionCode(), cur.getLongVersionCode());
+        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) { }
+        return a;
     }
 
     /** True while the Files message is a "GMW not ready" error; cleared when GMW comes up. */
@@ -2860,61 +2931,105 @@ public class MainActivity extends Activity {
 
     private void fileSay(String value, int color) {
         fileNoGmw = false;
-        fileMessage.setText(value);
-        fileMessage.setTextColor(color);
+        fileNote = value == null || value.isEmpty() ? null : value;
+        fileNoteColor = color;
+        fileNoteUntil = System.currentTimeMillis() + (color == BAD || color == WARN ? 8000 : 5000);
+        paintFilesHead();
     }
 
+    /** files-dlg-actions: Install (blue), Copy to the other places, Delete (red, confirm), folded Details, Close. */
     private void showFileActions(File f) {
         Dialog dialog = newDialog();
-        LinearLayout box = dialogBox(f.getName());
-        TextView info = label((f.isDirectory() ? "Folder" : FileOps.size(f.length())) + " · "
-                + fmtDate.format(new Date(f.lastModified())) + "\n" + f.getPath(), 13, INK3, false);
-        info.setTypeface(Typeface.MONOSPACE);
-        box.addView(info);
-        LinearLayout actions = column();
-        actions.setPadding(0, dp(14), 0, 0);
-        if (FileOps.isApk(f)) actions.addView(actionButton("Install this APK", true, () -> { dismissAnimated(dialog); installApk(f); }));
+        LinearLayout box = column();
+        box.setPadding(dp(24), dp(22), dp(24), dp(18));
+        TextView title = label(f.getName(), 20, TEXT, true);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        box.addView(title);
+        boolean apk = FileOps.isApk(f);
+        String kind = f.isDirectory() ? "Folder" : (apk ? "Android app \u00b7 " : "File \u00b7 ") + FileOps.size(f.length());
+        box.addView(label(kind + " \u00b7 " + fileTime.format(new Date(f.lastModified())), 14, MUTED, false), topMargin(6));
+        if (apk) {
+            LinearLayout install = tagButton("Install this app", "PIN", BTN_PRIMARY, true);
+            install.setMinimumHeight(dp(54));
+            install.setOnClickListener(v -> { dismissAnimated(dialog); installApk(f); });
+            box.addView(install, topMargin(16));
+        }
+        LinearLayout copyRow = row();
+        copyRow.setGravity(Gravity.CENTER_VERTICAL);
+        copyRow.addView(label("Copy to", 14, MUTED, false), new LinearLayout.LayoutParams(dp(72), -2));
         for (Map.Entry<String, File> e : fileRoots.entrySet()) {
             File dest = e.getKey().equals("internal") ? new File(e.getValue(), "Download") : e.getValue();
             if (dest.equals(f.getParentFile())) continue;
             final String label = rootLabels.get(e.getKey());
-            actions.addView(actionButton("Copy to " + label + (e.getKey().equals("internal") ? " /Download" : ""), false,
-                    () -> { dismissAnimated(dialog); copyFile(f, dest, label); }));
+            LinearLayout b = tagButton(label, null, e.getKey().startsWith("usb") ? BTN_USB : BTN_PLAIN, false);
+            b.setGravity(Gravity.CENTER);
+            b.setPadding(dp(8), 0, dp(8), 0);
+            b.setOnClickListener(v -> { dismissAnimated(dialog); copyFile(f, dest, label); });
+            copyRow.addView(b, withMarginLeft(0, dp(52), 1f, 8));
         }
-        actions.addView(actionButton("Delete", false, () -> {
-            dismissAnimated(dialog);
-            confirm("Delete?", f.getPath() + (f.isDirectory() ? "\n\nDeletes the folder and everything in it. Cannot be undone."
-                    : "\n\nCannot be undone."), () -> {
-                boolean ok = FileOps.deleteTree(f);
-                addHistory((ok ? "✓ " : "✗ ") + "delete " + f.getPath());
-                fileSay(ok ? "Deleted" : "Could not delete everything", ok ? OK : BAD);
-                openDir(fileDir);
-            });
-        }));
-        actions.addView(actionButton("Close", false, () -> dismissAnimated(dialog)));
-        box.addView(actions);
-        showDialog(dialog, box, 620);
+        if (copyRow.getChildCount() > 1) box.addView(copyRow, topMargin(10));
+        LinearLayout delete = tagButton("Delete", "confirm", BTN_DANGER, true);
+        delete.setMinimumHeight(dp(54));
+        delete.setOnClickListener(v -> { dismissAnimated(dialog); confirmDelete(f); });
+        box.addView(delete, topMargin(10));
+        final TextView more = label("", 13, INK3, false);
+        more.setTypeface(Typeface.MONOSPACE);
+        more.setVisibility(View.GONE);
+        final TextView[] fold = new TextView[1];
+        String foldText = "Details \u00b7 full path" + (apk ? ", package, signer" : "");
+        fold[0] = foldToggle(foldText, false, () -> {
+            boolean open = more.getVisibility() != View.VISIBLE;
+            if (open && more.length() == 0) {
+                String text = f.getPath();
+                if (apk) {
+                    android.content.pm.PackageInfo info = getPackageManager().getPackageArchiveInfo(f.getPath(), 0);
+                    text += "\n" + (info == null ? "unreadable APK" : info.packageName + " \u00b7 " + info.versionName + " (" + info.getLongVersionCode() + ")")
+                            + "\nSigner " + apkSigner(f, 32);
+                }
+                more.setText(text);
+            }
+            more.setVisibility(open ? View.VISIBLE : View.GONE);
+            fold[0].setText((open ? "\u25be " : "\u25b8 ") + foldText);
+        });
+        box.addView(fold[0], wrapTop(6));
+        box.addView(more);
+        TextView close = button("Close", false);
+        close.setOnClickListener(v -> dismissAnimated(dialog));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2);
+        cl.topMargin = dp(10);
+        cl.gravity = Gravity.END;
+        box.addView(close, cl);
+        showDialog(dialog, box, 600);
     }
 
-    private View actionButton(String text, boolean primary, Runnable onClick) {
-        TextView b = button(text, primary);
-        b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        b.setOnClickListener(v -> onClick.run());
-        LinearLayout wrap = column();
-        wrap.setPadding(0, 0, 0, dp(8));
-        wrap.addView(b, new LinearLayout.LayoutParams(-1, dp(54)));
-        return wrap;
+    /** files-dlg-delete: the name as the question, size and place, one "cannot be undone" box, red Delete. */
+    private void confirmDelete(File f) {
+        File root = fileRoots.get(fileRootId);
+        File parent = f.getParentFile();
+        String where;
+        try { where = FilesText.crumb(rootLabels.get(fileRootId), FileOps.relative(root, parent)); }
+        catch (Exception e) { where = parent == null ? "" : parent.getPath(); }
+        String sub = (f.isDirectory() ? "Folder" : FileOps.size(f.length())) + " \u00b7 " + where;
+        View note = noteBox("This cannot be undone.", f.isDirectory() ? "Deletes the folder and everything in it, for good."
+                : "The file is removed from the car for good.");
+        confirmV4("Delete " + f.getName() + "?", sub, MUTED, new View[] {note}, "Delete", null, BTN_DANGER, false, () -> {
+            boolean ok = FileOps.deleteTree(f);
+            addHistory((ok ? "\u2713 " : "\u2717 ") + "delete " + f.getPath());
+            fileSay(ok ? "Deleted " + f.getName() : "Could not delete everything in " + f.getName(), ok ? OK : BAD);
+            openDir(fileDir);
+        }, 560);
     }
 
     private void copyFile(File src, File destDir, String destLabel) {
-        fileSay("Copying " + src.getName() + "…", MUTED);
+        fileSay("Copying " + src.getName() + "\u2026", MUTED);
         new Thread(() -> {
             String result;
             boolean ok;
             try {
                 if (!destDir.isDirectory() && !destDir.mkdirs()) throw new java.io.IOException("Cannot create folder: " + destDir);
                 File dest = FileOps.copyInto(src, destDir);
-                result = "Copied → " + destLabel + " · " + dest.getName();
+                result = "Copied to " + destLabel + " \u00b7 " + dest.getName();
                 ok = true;
             } catch (Exception e) {
                 result = "Copy failed: " + e.getMessage();
@@ -2922,16 +3037,17 @@ public class MainActivity extends Activity {
             }
             final String text = result;
             final boolean success = ok;
-            runOnUiThread(() -> { fileSay(text, success ? OK : BAD); addHistory((success ? "✓ " : "✗ ") + text); openDir(fileDir); });
+            runOnUiThread(() -> { addHistory((success ? "\u2713 " : "\u2717 ") + text); openDir(fileDir); fileSay(text, success ? OK : BAD); });
         }).start();
     }
 
     /** MANAGE_EXTERNAL_STORAGE for this app only, set with appops through GMW and read back. */
     private void grantAllFiles() {
-        if (!gmwUp) { fileSay("GMW not ready", BAD); fileNoGmw = true; return; }
+        if (!gmwUp) { fileSay("GMW not ready: try Open Android settings", BAD); fileNoGmw = true; return; }
         final String cmd = "appops set --user " + myUser() + " " + getPackageName() + " MANAGE_EXTERNAL_STORAGE allow";
-        confirm("Allow all-files access?",
-                "Lets EX5 Dev Tool read/write every file in this user's car storage and USB.\n\n" + cmd, () -> {
+        confirmAdb("Allow all-files access?",
+                new String[] {"Lets EX5 Dev Tool read and write every file in this user's car storage and on USB drives."},
+                null, null, cmd, "Allow", () -> {
             new Thread(() -> {
                 boolean sent = false;
                 try { sent = GmwClient.send(cmd); } catch (Exception ignored) { }
@@ -2939,34 +3055,38 @@ public class MainActivity extends Activity {
                 for (int i = 0; sent && i < 12 && !ok; i++) { sleep(250); ok = hasAllFiles(); }
                 final boolean granted = ok;
                 runOnUiThread(() -> {
-                    addHistory((granted ? "✓ " : "✗ ") + "all-files access");
-                    fileSay(granted ? "Access granted" : "Not granted, try the settings page", granted ? OK : BAD);
+                    addHistory((granted ? "\u2713 " : "\u2717 ") + "all-files access");
                     openFilesPage();
+                    fileSay(granted ? "Access granted" : "Not granted: try Open Android settings", granted ? OK : BAD);
                 });
             }).start();
         });
     }
 
-    // ---- Remote (tailcat tunnel + car-screen code gate) -------------------------------------
+    // ---- Remote page (design/ui/v4/remote.html): header sentence, one big status card (state line, ring, one button per
+    // state, Details), right column "Next session" (level + limit stepper) and "Recent requests". Tailcat tunnel + code gate.
 
     private static final long PAIR_MS = 60 * 1000L;
     private RemoteHost remoteHost;
     private RemoteCode remoteCode;
     private long remoteEnd;
     private boolean remoteNoLimit;
-    private TextView remoteStatus, remoteIdText, remoteCodeText, remoteLeft, remoteMsg, remoteStart, remoteCap;
-    private final View[] pathDot = new View[4], pathLink = new View[3];
-    private final TextView[] pathLabel = new TextView[4];
-    private boolean adbListening;
-    private View remoteDot;
+    private TextView remoteHeadStatus, remoteStateLine, remoteSub, remoteCodeText, remoteLeft, remoteCap, remoteDataV, remoteReqV,
+            remoteCarId, remoteSteps, remoteLevelHint, limitValue, limitMinus, limitPlus;
+    private View remoteLock, remoteStateDot, remoteStats, remoteDetails, remoteDetailsFold, remoteNextBox;
+    private LinearLayout remoteStartBtn, remotePairBtn, remoteStopBtn;
+    private TextView remoteOffBtn, remoteAdbBtn;
+    private boolean adbListening, remoteDetailsOpen;
     private RingView remoteRing;
-    private final LinearLayout[] levelRows = new LinearLayout[3];
-    private final View[] levelRadios = new View[3];
-    private TextView levelNote, bannerText, bannerExtend, summaryLevelV, summarySinceV, summaryDataV, summaryReqV;
+    private final TextView[] levelSegs = new TextView[3];
+    private TextView bannerText, bannerExtend;
     private LinearLayout recentBox, bannerBox;
     private long remoteTotalMs;     // session length chosen at Start, ms; 0 = no limit
     private long bannerUntil, sinceShown = -1;
     private String bannerMsg = "";
+    private String remoteNote;      // Starting..., errors, PIN refusals: shown under the state line for a few seconds
+    private int remoteNoteColor = MUTED;
+    private long remoteNoteUntil;
     private int recentOk, recentDenied;
     private static final long EXTEND_MS = 30 * 60_000L, MAX_SESSION_MS = 4 * 60 * 60_000L;
     private Dialog pairDialog;
@@ -2990,60 +3110,253 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private static final String[] LEVEL_HINT = {
-            "Checks that the link to the car works. Anything else gets Permission denied; the connection stays up.",
-            "Pull files, list folders, screenshot, logcat, system info. Cannot push, delete, install or open a free shell.",
-            "Terminal, screen mirror, file push and pull, APK install. The same reach as a shell on the car."};
-
-    private LinearLayout levelRow(RemoteFilter.Level l) {
-        LinearLayout line = row();
-        line.setGravity(Gravity.TOP);
-        line.setPadding(dp(14), dp(12), dp(14), dp(12));
-        View radio = new View(this);
-        levelRadios[l.ordinal()] = radio;
-        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(dp(20), dp(20));
-        rp.topMargin = dp(3);
-        line.addView(radio, rp);
-        LinearLayout text = column();
-        LinearLayout title = row();
-        title.setGravity(Gravity.CENTER_VERTICAL);
-        title.addView(label(l.label, 16, TEXT, true));
-        boolean def = l == RemoteFilter.Level.TEST;
-        TextView tag = label(def ? "Default" : "PIN", 11, def ? MUTED : ACCENT, false);
-        tag.setPadding(dp(8), dp(2), dp(8), dp(2));
-        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-2, -2);
-        tp.leftMargin = dp(10);
-        title.addView(tag, tp);
-        text.addView(title);
-        TextView d = label(LEVEL_HINT[l.ordinal()], 12, MUTED, false);
-        d.setPadding(0, dp(4), 0, 0);
-        text.addView(d);
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1f);
-        tl.leftMargin = dp(12);
-        line.addView(text, tl);
-        line.setOnClickListener(v -> chooseLevel(l));
-        return line;
+    private void remoteSay(String msg, int color) {
+        remoteNote = msg;
+        remoteNoteColor = color;
+        remoteNoteUntil = System.currentTimeMillis() + 6000;
+        paintRemote();
     }
 
-    /** Paints the three level rows and the note under them. Greyed out while Remote is on: a change would cut the live session. */
+    private void buildRemotePage(LinearLayout main) {
+        main.setPadding(dp(24), dp(16), dp(24), dp(20));
+        remoteHeadStatus = label("", 15, MUTED, false);
+        main.addView(pageHeader("Remote", remoteHeadStatus));
+        LinearLayout cols = row();
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-1, 0, 1f);
+        gp.topMargin = dp(12);
+        main.addView(cols, gp);
+
+        // main status card
+        LinearLayout c = column();
+        c.setBackground(rounded(PANEL, LINE, 16));
+        c.setPadding(dp(22), dp(18), dp(22), dp(4));
+        c.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout state = row();
+        state.setGravity(Gravity.CENTER_VERTICAL);
+        remoteStateDot = new View(this);
+        state.addView(remoteStateDot, new LinearLayout.LayoutParams(dp(12), dp(12)));
+        remoteStateLine = label("", 26, TEXT, true);
+        remoteStateLine.setSingleLine(true);
+        remoteStateLine.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        state.addView(remoteStateLine, marginLeft(12));
+        c.addView(state, new LinearLayout.LayoutParams(-2, -2));
+        remoteSub = label("", 15, MUTED, false);
+        remoteSub.setGravity(Gravity.CENTER);
+        c.addView(remoteSub, topMargin(4));
+
+        FrameLayout ringBox = new FrameLayout(this);
+        remoteRing = new RingView(this);
+        ringBox.addView(remoteRing, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout inner = column();
+        inner.setGravity(Gravity.CENTER);
+        remoteCap = cap("CODE");
+        inner.addView(remoteCap);
+        remoteCodeText = label("", 44, TEXT, true);
+        remoteCodeText.setSingleLine(true);
+        inner.addView(remoteCodeText);
+        remoteLeft = label("", 14, MUTED, false);
+        inner.addView(remoteLeft);
+        for (int i = 0; i < inner.getChildCount(); i++) ((TextView) inner.getChildAt(i)).setGravity(Gravity.CENTER);
+        ringBox.addView(inner, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, 0, 1f);
+        rl.topMargin = dp(12);
+        c.addView(ringBox, rl);
+        // the code shrinks with the ring on a short window (the ring is square inside whatever height is left)
+        ringBox.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            float side = Math.min(Math.min(r - l, b - t), dp(RING_MAX_DP));
+            float px = Math.max(20 * density, side * 0.19f);
+            if (Math.abs(ringCodePx - px) > 1) { ringCodePx = px; v.post(() -> fitCode(codeTarget)); }
+        });
+
+        LinearLayout stats = row();
+        stats.addView(statCell("Data", true), new LinearLayout.LayoutParams(0, -2, 1f));
+        stats.addView(statCell("Requests", false), new LinearLayout.LayoutParams(0, -2, 1f));
+        remoteStats = stats;
+        c.addView(stats, topMargin(10));
+        bannerBox = buildBanner();
+        c.addView(bannerBox, topMargin(10));
+        LinearLayout buttons = row();
+        buttons.setGravity(Gravity.CENTER);
+        remoteStartBtn = tagButton("Start Remote", "PIN", BTN_PRIMARY, false);
+        remoteStartBtn.setOnClickListener(v -> requirePin(this::startRemote, remoteSink));
+        buttons.addView(remoteStartBtn);
+        remotePairBtn = tagButton("Pair a new PC", "PIN", BTN_PRIMARY, false);
+        remotePairBtn.setOnClickListener(v -> requirePin(this::showPairQr, remoteSink));
+        buttons.addView(remotePairBtn);
+        remoteAdbBtn = button("Open ADB page", false);
+        remoteAdbBtn.setOnClickListener(v -> showPage(P_ADB));
+        buttons.addView(remoteAdbBtn);   // never shown together with Pair
+        remoteOffBtn = button("Turn off", false);
+        remoteOffBtn.setOnClickListener(v -> confirmTurnOff());
+        buttons.addView(remoteOffBtn, marginLeft(12));
+        remoteStopBtn = tagButton("Stop Remote", "confirm", BTN_DANGER, false);
+        remoteStopBtn.setOnClickListener(v -> confirmStop());
+        buttons.addView(remoteStopBtn);
+        c.addView(buttons, topMargin(12));
+        LinearLayout.LayoutParams dv = new LinearLayout.LayoutParams(-1, 1);
+        dv.topMargin = dp(14);
+        c.addView(divider(), dv);
+        TextView fold = foldToggle("Details \u00b7 Car ID, connection steps", false, () -> {
+            remoteDetailsOpen = !remoteDetailsOpen;
+            paintRemoteDetails();
+        });
+        remoteDetailsFold = fold;
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, dp(48));
+        c.addView(fold, fl);
+        LinearLayout det = row();
+        det.setPadding(0, 0, 0, dp(12));
+        LinearLayout idCol = column();
+        idCol.addView(label("Car ID", 12, MUTED, false));
+        remoteCarId = label("\u2014", 17, TEXT, true);
+        remoteCarId.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        idCol.addView(remoteCarId, topMargin(2));
+        det.addView(idCol);
+        LinearLayout stepCol = column();
+        stepCol.addView(label("Connection steps", 12, MUTED, false));
+        remoteSteps = label("", 13, MUTED, false);
+        stepCol.addView(remoteSteps, topMargin(4));
+        det.addView(stepCol, withMarginLeft(0, -2, 1f, 28));
+        remoteDetails = det;
+        c.addView(det, new LinearLayout.LayoutParams(-1, -2));
+        cols.addView(c, new LinearLayout.LayoutParams(0, -1, 1.4f));
+
+        // right column: Next session, then Recent requests
+        LinearLayout side = column();
+        cols.addView(side, withMarginLeft(0, -1, 1f, 16));
+        LinearLayout n = column();
+        n.setBackground(rounded(PANEL, LINE, 16));
+        n.setPadding(dp(20), dp(14), dp(20), dp(12));
+        n.addView(cap("NEXT SESSION"));
+        LinearLayout seg = row();
+        seg.setBackground(rounded(INSET, LINE, 12));
+        seg.setPadding(dp(4), dp(4), dp(4), dp(4));
+        for (RemoteFilter.Level l : RemoteFilter.Level.values()) {
+            TextView t = label(l.label, 14, MUTED, false);
+            t.setGravity(Gravity.CENTER);
+            t.setSingleLine(true);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.setPadding(dp(4), 0, dp(4), 0);
+            t.setOnClickListener(v -> chooseLevel(l));
+            levelSegs[l.ordinal()] = t;
+            seg.addView(t, new LinearLayout.LayoutParams(0, dp(48), l == RemoteFilter.Level.TEST ? 1.3f : 1f));
+        }
+        n.addView(seg, topMargin(10));
+        LinearLayout lock = row();
+        lock.setGravity(Gravity.CENTER_VERTICAL);
+        lock.addView(new IconView(this, IC_LOCK, MUTED), new LinearLayout.LayoutParams(dp(14), dp(14)));
+        lock.addView(label("Locked while Remote is on. Stop Remote to change it.", 13, MUTED, false), marginLeft(8));
+        remoteLock = lock;
+        n.addView(lock, topMargin(8));
+        remoteLevelHint = label("", 15, TEXT, false);
+        remoteLevelHint.setLineSpacing(0, 1.2f);
+        n.addView(remoteLevelHint, topMargin(8));
+        n.addView(label("Read only and Allow all ask for the PIN.", 13, MUTED, false), topMargin(4));
+        LinearLayout.LayoutParams nd = new LinearLayout.LayoutParams(-1, 1);
+        nd.topMargin = dp(12);
+        n.addView(divider(), nd);
+        LinearLayout lim = row();
+        lim.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout lt = column();
+        lt.addView(label("Session limit", 15, TEXT, false));
+        lt.addView(label("Up to 2 h or none", 12, MUTED, false));
+        lim.addView(lt, new LinearLayout.LayoutParams(0, -2, 1f));
+        limitMinus = button("\u2212", false);
+        limitMinus.setPadding(0, 0, 0, 0);
+        limitMinus.setContentDescription("Shorter session limit");
+        limitMinus.setOnClickListener(v -> stepLimit(-1));
+        lim.addView(limitMinus, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        limitValue = label("", 17, TEXT, true);
+        limitValue.setGravity(Gravity.CENTER);
+        lim.addView(limitValue, new LinearLayout.LayoutParams(dp(96), -2));
+        limitPlus = button("+", false);
+        limitPlus.setPadding(0, 0, 0, 0);
+        limitPlus.setContentDescription("Longer session limit");
+        limitPlus.setOnClickListener(v -> stepLimit(1));
+        lim.addView(limitPlus, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        n.addView(lim, topMargin(10));
+        remoteNextBox = n;
+        side.addView(n);
+
+        LinearLayout rr = column();
+        rr.setBackground(rounded(PANEL, LINE, 16));
+        rr.setPadding(dp(20), dp(14), dp(20), dp(8));
+        rr.addView(cap("RECENT REQUESTS"));
+        recentBox = column();
+        rr.addView(recentBox, new LinearLayout.LayoutParams(-1, 0, 1f));
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, 0, 1f);
+        rp.topMargin = dp(16);
+        side.addView(rr, rp);
+        clearRecent();
+        paintLevels();
+        paintLimit();
+        paintRemoteDetails();
+    }
+
+    private static final int RING_MAX_DP = 250;
+    private float ringCodePx;
+
+    /** Big text in the ring: sized from the ring, smaller for words longer than a 6-digit code ("No limit"). */
+    private void fitCode(String value) {
+        float px = ringCodePx > 0 ? ringCodePx : 44 * density;
+        if (value.length() > 7) px = px * 7f / value.length();
+        if (Math.abs(remoteCodeText.getTextSize() - px) > 0.5f) remoteCodeText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px);
+    }
+
+    /** "Data" / "Requests" under the ring, connected only. */
+    private LinearLayout statCell(String key, boolean data) {
+        LinearLayout cell = column();
+        cell.setGravity(Gravity.CENTER_HORIZONTAL);
+        cell.addView(label(key, 13, MUTED, false));
+        TextView v = label("\u2014", 17, TEXT, true);
+        cell.addView(v, wrapTop(2));
+        if (data) remoteDataV = v; else remoteReqV = v;
+        return cell;
+    }
+
+    private void paintRemoteDetails() {
+        remoteDetails.setVisibility(remoteDetailsOpen ? View.VISIBLE : View.GONE);
+        ((TextView) remoteDetailsFold).setText(remoteDetailsOpen ? "\u25be Details" : "\u25b8 Details \u00b7 Car ID, connection steps");
+    }
+
+    /** Level selector and limit stepper; dimmed with a lock line while Remote is on (a change would cut the session). */
     private void paintLevels() {
-        if (levelRows[0] == null) return;
+        if (levelSegs[0] == null) return;
         RemoteFilter.Level cfg = configuredLevel();
         boolean locked = remoteHost != null;
         for (RemoteFilter.Level l : RemoteFilter.Level.values()) {
             boolean sel = l == cfg;
-            levelRows[l.ordinal()].setBackground(rounded(sel ? alpha(ACCENT, 31) : PANEL, sel ? ACCENT : LINE, 14));
-            levelRows[l.ordinal()].setAlpha(locked ? 0.4f : 1f);
-            levelRadios[l.ordinal()].setBackground(rounded(sel ? ACCENT : 0x00000000, sel ? ACCENT : INK3, 10));
+            TextView t = levelSegs[l.ordinal()];
+            t.setBackground(sel ? rounded(RAISED, ACCENT, 9) : null);   // blue = selected
+            t.setTextColor(sel ? TEXT : MUTED);
+            setUsable(t, !locked);
         }
-        levelNote.setText(locked ? "Locked while Remote is on. Stop Remote to change it."
-                : "Set it before Start. It stays fixed for the whole session.");
+        remoteLock.setVisibility(locked ? View.VISIBLE : View.GONE);
+        remoteLevelHint.setText(RemoteText.levelHint(cfg));
+        paintLimit();
     }
+
+    private void stepLimit(int dir) {
+        int m = remotePerms().getInt("limit", RemoteLimit.DEFAULT_MINUTES);
+        if (remoteHost != null || !RemoteLimit.canStep(m, dir)) return;
+        remotePerms().edit().putInt("limit", RemoteLimit.step(m, dir)).apply();   // saved at once, applies at the next Start
+        paintLimit();
+    }
+
+    private void paintLimit() {
+        if (limitValue == null) return;
+        int m = remotePerms().getInt("limit", RemoteLimit.DEFAULT_MINUTES);
+        boolean locked = remoteHost != null;
+        limitValue.setText(RemoteLimit.label(m));
+        limitValue.setTextColor(locked ? MUTED : TEXT);
+        setUsable(limitMinus, !locked && RemoteLimit.canStep(m, -1));
+        setUsable(limitPlus, !locked && RemoteLimit.canStep(m, 1));
+    }
+
     private android.content.SharedPreferences remotePerms() {
         return getSharedPreferences("remote", MODE_PRIVATE);
     }
 
-    private final java.util.function.Consumer<String> remoteSink = msg -> { remoteMsg.setText(msg); remoteMsg.setTextColor(BAD); };
+    private final java.util.function.Consumer<String> remoteSink = msg -> remoteSay(msg, BAD);
 
     /** Level chosen in the car screen. A live session is only lowered from it; raising waits for the next connection. */
     private RemoteFilter.Level configuredLevel() { return RemoteFilter.Level.of(remotePerms().getInt("level", 0)); }
@@ -3068,19 +3381,33 @@ public class MainActivity extends Activity {
         if (recentBox == null) return;
         recentBox.removeAllViews();
         recentBox.setTag("empty");
-        recentBox.addView(label("No requests yet", 13, INK3, false));
+        LinearLayout empty = column();
+        empty.setGravity(Gravity.CENTER);
+        TextView t = label("No requests yet", 17, TEXT, false);
+        t.setGravity(Gravity.CENTER);
+        empty.addView(t);
+        TextView s = label("What the PC asks for shows here, allowed or denied.", 13, MUTED, false);
+        s.setGravity(Gravity.CENTER);
+        empty.addView(s, topMargin(4));
+        recentBox.addView(empty, new LinearLayout.LayoutParams(-1, -1));
     }
 
+    /** One line per request, newest on top: time, request, Allowed (green) or Permission denied (amber). */
     private void addRecent(String name, boolean allowed, String reason) {
         if (recentBox == null) return;
         if ("empty".equals(recentBox.getTag())) { recentBox.removeAllViews(); recentBox.setTag(null); }
         LinearLayout line = row();
-        line.setPadding(0, dp(5), 0, dp(5));
-        line.addView(label(new SimpleDateFormat("HH:mm", Locale.US).format(new Date()), 12, INK3, false), new LinearLayout.LayoutParams(dp(54), -2));
-        line.addView(label(name, 13, TEXT, false), new LinearLayout.LayoutParams(0, -2, 1f));
-        line.addView(label(allowed ? "allowed" : "Permission denied", 12, allowed ? OK : ACCENT, false));
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setMinimumHeight(dp(42));
+        line.addView(label(new SimpleDateFormat("HH:mm", Locale.US).format(new Date()), 13, INK3, false), new LinearLayout.LayoutParams(dp(56), -2));
+        TextView n = label(name, 15, TEXT, false);
+        n.setSingleLine(true);
+        n.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        line.addView(n, new LinearLayout.LayoutParams(0, -2, 1f));
+        line.addView(label(allowed ? "Allowed" : "Permission denied", 13, allowed ? OK : WARN, false), marginLeft(8));
+        if (recentBox.getChildCount() > 0) recentBox.addView(divider(), 0);
         recentBox.addView(line, 0);
-        while (recentBox.getChildCount() > 6) recentBox.removeViewAt(recentBox.getChildCount() - 1);
+        while (recentBox.getChildCount() > 11) recentBox.removeViewAt(recentBox.getChildCount() - 1);   // 6 lines + 5 rules
     }
 
     private void showBanner(String msg, long ms) {
@@ -3100,14 +3427,15 @@ public class MainActivity extends Activity {
         paintRemote();
     }
 
+    /** One line above the buttons: "+30 min" in the last 5 minutes, takeover / disconnected notes for a few seconds. */
     private LinearLayout buildBanner() {
         LinearLayout box = row();
         box.setGravity(Gravity.CENTER_VERTICAL);
-        box.setPadding(dp(12), dp(8), dp(12), dp(8));
-        box.setBackground(rounded(PANEL, LINE, 12));
-        bannerText = label("", 13, TEXT, false);
+        box.setPadding(dp(14), dp(4), dp(6), dp(4));
+        box.setBackground(rounded(INSET, LINE, 12));
+        bannerText = label("", 14, TEXT, false);
         box.addView(bannerText, new LinearLayout.LayoutParams(0, -2, 1f));
-        bannerExtend = button("+30 min", true);
+        bannerExtend = button("+30 min", false);
         bannerExtend.setOnClickListener(v -> {
             RemoteHost h = remoteHost;
             if (h != null && h.sessionLevel() == RemoteFilter.Level.ALL) requirePin(this::extendSession, remoteSink);
@@ -3118,49 +3446,8 @@ public class MainActivity extends Activity {
         return box;
     }
 
-    private TextView summaryCell(LinearLayout into, String key) {
-        LinearLayout cell = column();
-        cell.addView(label(key, 11, INK3, false));
-        TextView v = label("\u2014", 15, TEXT, true);
-        v.setPadding(0, dp(3), 0, 0);
-        cell.addView(v);
-        into.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
-        return v;
-    }
-
-    private LinearLayout buildSummary() {
-        LinearLayout grid = column();
-        grid.setPadding(0, dp(14), 0, 0);
-        LinearLayout r1 = row(), r2 = row();
-        summaryLevelV = summaryCell(r1, "THIS SESSION");
-        summarySinceV = summaryCell(r1, "CONNECTED SINCE");
-        summaryDataV = summaryCell(r2, "DATA");
-        summaryReqV = summaryCell(r2, "REQUESTS");
-        grid.addView(r1);
-        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-1, -2);
-        gap.topMargin = dp(10);
-        grid.addView(r2, gap);
-        return grid;
-    }
-
     private static String mb(long bytes) {
         return bytes < 1 << 20 ? (bytes >> 10) + " KB" : String.format(Locale.US, "%.1f MB", bytes / 1048576.0);
-    }
-
-    private void paintSummary(RemoteHost h, RemoteGate.Session session) {
-        if (summaryReqV == null) return;
-        boolean connected = session != null && h != null;
-        RemoteFilter.Level live = connected ? h.sessionLevel() : null;
-        summaryLevelV.setText(live == null ? "\u2014" : live.label);
-        summarySinceV.setText(connected ? new SimpleDateFormat("HH:mm", Locale.US).format(new Date(session.sinceMs)) : "\u2014");
-        if (connected) {
-            long[] t = h.traffic();
-            summaryDataV.setText("\u2193 " + mb(t[0]) + "  \u2191 " + mb(t[1]));
-            summaryReqV.setText(recentOk + " ok \u00b7 " + recentDenied + " denied");
-        } else {
-            summaryDataV.setText("\u2014");
-            summaryReqV.setText("\u2014");
-        }
     }
 
     private void paintBanner(boolean late, long leftMs, long now) {
@@ -3171,210 +3458,9 @@ public class MainActivity extends Activity {
         bannerBox.setVisibility(msg == null ? View.GONE : View.VISIBLE);
         if (msg != null) {
             bannerText.setText(msg);
-            bannerText.setTextColor(late ? ACCENT : TEXT);
+            bannerText.setTextColor(late ? WARN : TEXT);
         }
         bannerExtend.setVisibility(late && canExtend() ? View.VISIBLE : View.GONE);
-    }
-    private static final String REMOTE_HINT = "A new code appears after expiry or first use";
-    private static final String REMOTE_LIVE = "A PC is connected · the code is hidden until it leaves";
-
-    /** Car ADB, Code gate, Tunnel, PC: lit orange when ready, green once a PC is connected. */
-    private LinearLayout buildRemotePath() {
-        String[] names = {"Car ADB", "Code gate", "Tunnel", "PC"};
-        LinearLayout path = row();
-        path.setGravity(Gravity.TOP);
-        path.setPadding(0, dp(8), 0, dp(18));
-        for (int i = 0; i < 4; i++) {
-            LinearLayout node = column();
-            node.setGravity(Gravity.CENTER_HORIZONTAL);
-            pathDot[i] = new View(this);
-            node.addView(pathDot[i], new LinearLayout.LayoutParams(dp(12), dp(12)));
-            pathLabel[i] = label(names[i], 12, INK3, false);
-            pathLabel[i].setGravity(Gravity.CENTER);
-            pathLabel[i].setPadding(0, dp(6), 0, 0);
-            node.addView(pathLabel[i]);
-            path.addView(node, new LinearLayout.LayoutParams(dp(78), -2));
-            if (i < 3) {
-                pathLink[i] = new View(this);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(2), 1f);
-                lp.topMargin = dp(5);   // centre on the 12 dp dots
-                path.addView(pathLink[i], lp);
-            }
-        }
-        return path;
-    }
-
-    /** Node colours: connected = all green, else a ready node is orange and the rest stay dim. Skips unchanged states. */
-    private void paintRemotePath(boolean connected, boolean h) {
-        boolean[] ready = {adbListening, h, h && remoteHost.address() != null, connected};
-        for (int i = 0; i < 4; i++) {
-            int color = connected ? OK : ready[i] ? ACCENT : INK4;
-            Object tag = pathDot[i].getTag();
-            if (!(tag instanceof Integer) || (Integer) tag != color) {
-                pathDot[i].setTag(color);
-                pathDot[i].setBackground(rounded(color, color, 6));
-                pathLabel[i].setTextColor(connected ? OK : ready[i] ? TEXT : INK3);
-            }
-            if (i < 3) {
-                int link = connected ? OK : ready[i] && ready[i + 1] ? ACCENT : INK4;
-                Object lt = pathLink[i].getTag();
-                if (!(lt instanceof Integer) || (Integer) lt != link) {
-                    pathLink[i].setTag(link);
-                    pathLink[i].setBackgroundColor(link);
-                }
-            }
-        }
-    }
-
-    private void buildRemotePage(LinearLayout main) {
-        LinearLayout cols = row();
-        LinearLayout c = card("Remote access");
-        c.removeViewAt(0);
-        LinearLayout head = row();
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(cap("REMOTE ACCESS"), new LinearLayout.LayoutParams(0, -2, 1f));
-        remoteDot = new View(this);
-        remoteDot.setBackground(rounded(ACCENT, ACCENT, 5));
-        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(9), dp(9));
-        dl.rightMargin = dp(8);
-        head.addView(remoteDot, dl);
-        remoteStatus = label("Off", 13, MUTED, false);
-        head.addView(remoteStatus);
-        c.addView(head);
-        FrameLayout ringBox = new FrameLayout(this);
-        remoteRing = new RingView(this);
-        ringBox.addView(remoteRing, new FrameLayout.LayoutParams(-1, -1));
-        LinearLayout inner = column();
-        inner.setGravity(Gravity.CENTER);
-        remoteCap = cap("CODE · 45 S");
-        inner.addView(remoteCap);
-        remoteCodeText = label("", 38, TEXT, true);
-        remoteCodeText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        remoteCodeText.setLetterSpacing(0.04f);
-        remoteCodeText.setPadding(0, dp(6), 0, 0);
-        inner.addView(remoteCodeText);
-        remoteLeft = label("", 13, MUTED, false);
-        remoteLeft.setPadding(0, dp(6), 0, 0);
-        inner.addView(remoteLeft);
-        for (int i = 0; i < inner.getChildCount(); i++) {
-            if (inner.getChildAt(i) instanceof TextView) ((TextView) inner.getChildAt(i)).setGravity(Gravity.CENTER);
-        }
-        ringBox.addView(inner, new FrameLayout.LayoutParams(-1, -1));
-        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(dp(250), dp(250));
-        rl.gravity = Gravity.CENTER_HORIZONTAL;
-        rl.topMargin = dp(14);
-        c.addView(ringBox, rl);
-        remoteIdText = label("", 20, MUTED, false);
-        remoteIdText.setTypeface(Typeface.MONOSPACE);
-        remoteIdText.setGravity(Gravity.CENTER);
-        remoteIdText.setPadding(0, dp(16), 0, 0);
-        c.addView(remoteIdText, new LinearLayout.LayoutParams(-1, -2));
-        remoteMsg = label(REMOTE_HINT, 12, MUTED, false);
-        remoteMsg.setGravity(Gravity.CENTER);
-        remoteMsg.setPadding(0, dp(6), 0, 0);
-        c.addView(remoteMsg, new LinearLayout.LayoutParams(-1, -2));
-        bannerBox = buildBanner();
-        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, -2);
-        bl.topMargin = dp(10);
-        c.addView(bannerBox, bl);
-        c.addView(buildSummary());
-        c.addView(spacer(), new LinearLayout.LayoutParams(0, 0, 1f));
-        c.addView(buildRemotePath());
-        LinearLayout buttons = row();
-        remoteStart = button("Start", true);
-        remoteStart.setOnClickListener(v -> onRemoteButton());
-        buttons.addView(remoteStart, new LinearLayout.LayoutParams(-1, -2));
-        c.addView(buttons);
-        cols.addView(c, new LinearLayout.LayoutParams(0, -1, 1.2f));
-
-        LinearLayout p = card("Session permissions");
-        for (RemoteFilter.Level l : RemoteFilter.Level.values()) {
-            levelRows[l.ordinal()] = levelRow(l);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.bottomMargin = dp(8);
-            p.addView(levelRows[l.ordinal()], lp);
-        }
-        levelNote = label("", 12, MUTED, false);
-        levelNote.setPadding(0, dp(4), 0, 0);
-        p.addView(levelNote);
-        p.addView(divider());
-        p.addView(sessionLimitRow());
-        LinearLayout rr = column();
-        rr.setPadding(0, dp(12), 0, 0);
-        rr.addView(cap("RECENT REQUESTS"));
-        recentBox = column();
-        rr.addView(recentBox);
-        p.addView(rr);
-        clearRecent();
-        cols.addView(p, withMarginLeft(0, -1, 1f, 16));
-        main.addView(cols, new LinearLayout.LayoutParams(-1, 0, 1f));
-    }
-
-    /**
-     * Session length slider, one tick label under every step. The track is inset by half a label cell so each thumb
-     * stop sits exactly over its label. Saved at once; applies to the next connection.
-     */
-    private LinearLayout sessionLimitRow() {
-        final int steps = RemoteLimit.MINUTES.length;
-        LinearLayout box = column();
-        box.setPadding(0, dp(18), 0, dp(6));
-        LinearLayout head = row();
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(label("Session limit", 16, TEXT, true), new LinearLayout.LayoutParams(0, -2, 1f));
-        final TextView value = label("", 16, ACCENT, true);
-        head.addView(value);
-        box.addView(head);
-        int minutes = remotePerms().getInt("limit", RemoteLimit.DEFAULT_MINUTES);
-        final android.widget.SeekBar bar = new android.widget.SeekBar(this);
-        bar.setMax(steps - 1);
-        GradientDrawable track = rounded(LINE, LINE, 5);
-        track.setSize(-1, dp(4));
-        GradientDrawable fill = rounded(ACCENT, ACCENT, 5);
-        fill.setSize(-1, dp(4));
-        android.graphics.drawable.LayerDrawable layers = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
-                track, new android.graphics.drawable.ClipDrawable(fill, Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL)});
-        layers.setId(0, android.R.id.background);
-        layers.setId(1, android.R.id.progress);
-        bar.setProgressDrawable(layers);
-        GradientDrawable thumb = new GradientDrawable();
-        thumb.setShape(GradientDrawable.OVAL);
-        thumb.setColor(ACCENT);
-        thumb.setStroke(dp(2), BG);
-        thumb.setSize(dp(16), dp(16));
-        bar.setThumb(thumb);
-        bar.setThumbOffset(0);   // thumb centre on the track end, so the end stops line up with the end labels
-        bar.setSplitTrack(false);
-        bar.setPadding(0, dp(3), 0, dp(3));
-        box.addView(bar, new LinearLayout.LayoutParams(-1, dp(22)));
-        final TextView[] ticks = new TextView[steps];
-        LinearLayout labels = row();
-        for (int k = 0; k < steps; k++) {
-            int m = RemoteLimit.MINUTES[k];
-            ticks[k] = label(m == 0 ? "Off" : m == 90 ? "1 h 30" : m >= 60 ? m / 60 + " h" : m + " min", 11, INK3, false);
-            ticks[k].setGravity(Gravity.CENTER);
-            labels.addView(ticks[k], new LinearLayout.LayoutParams(0, -2, 1f));
-        }
-        box.addView(labels);
-        box.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            int inset = (r - l) / (2 * steps);   // half a label cell on each side
-            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) bar.getLayoutParams();
-            // margins, not padding: a SeekBar only recomputes its track when its size changes
-            if (lp.leftMargin != inset) { lp.leftMargin = inset; lp.rightMargin = inset; bar.setLayoutParams(lp); }
-        });
-        android.widget.SeekBar.OnSeekBarChangeListener change = new android.widget.SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(android.widget.SeekBar b, int progress, boolean fromUser) {
-                int m = RemoteLimit.MINUTES[progress];
-                value.setText(RemoteLimit.label(m));
-                for (int k = 0; k < steps; k++) ticks[k].setTextColor(k == progress ? TEXT : INK3);
-                if (fromUser) remotePerms().edit().putInt("limit", m).apply();
-            }
-            @Override public void onStartTrackingTouch(android.widget.SeekBar b) { }
-            @Override public void onStopTrackingTouch(android.widget.SeekBar b) { }
-        };
-        bar.setOnSeekBarChangeListener(change);
-        bar.setProgress(RemoteLimit.stepOf(minutes));
-        change.onProgressChanged(bar, bar.getProgress(), false);
-        return box;
     }
 
     /** What the PC gate reports: requests (allowed or refused) for the car's list, refusals in the log, session changes as a banner. */
@@ -3403,35 +3489,48 @@ public class MainActivity extends Activity {
     private void startRemote() {
         if (remoteHost != null || busy) return;
         busy = true;
-        remoteMsg.setText("Starting...");
+        remoteSay("Starting\u2026", MUTED);
         new Thread(() -> {
             String err = null;
             RemoteHost h = new RemoteHost(getApplicationInfo().nativeLibraryDir + "/libtailcat.so", getFilesDir());
             RemoteCode rc = new RemoteCode();
-            if (!RemoteHost.adbUp()) err = "Turn car ADB on first";
+            if (!RemoteHost.adbUp()) err = "Turn car ADB on first (ADB page)";
             else try { h.start(rc, this::configuredLevel, remoteEvents); } catch (Exception e) { err = "Remote failed: " + e.getMessage(); }
             final String fe = err;
             runOnUiThread(() -> {
                 busy = false;
-                if (fe != null) { remoteMsg.setText(fe); return; }
+                if (fe != null) { remoteSay(fe, BAD); return; }
                 remoteHost = h;
                 remoteCode = rc;
-                remoteEnd = RemoteLimit.endMs(System.currentTimeMillis(), remotePerms().getInt("limit", RemoteLimit.DEFAULT_MINUTES));
-                remoteNoLimit = remotePerms().getInt("limit", RemoteLimit.DEFAULT_MINUTES) <= 0;
-                remoteTotalMs = remoteNoLimit ? 0 : remotePerms().getInt("limit", RemoteLimit.DEFAULT_MINUTES) * 60_000L;
-                remoteMsg.setText(REMOTE_HINT);
+                int limit = remotePerms().getInt("limit", RemoteLimit.DEFAULT_MINUTES);
+                remoteEnd = RemoteLimit.endMs(System.currentTimeMillis(), limit);
+                remoteNoLimit = limit <= 0;
+                remoteTotalMs = remoteNoLimit ? 0 : limit * 60_000L;
+                remoteNote = null;
                 addHistory("Remote on");
                 paintRemote();
             });
         }).start();
     }
 
-    /** One button, three commands: Start turns Remote on, Pair PC shows the address QR until a PC is in, Stop ends the session. */
-    private void onRemoteButton() {
-        if (remoteHost == null) { requirePin(this::startRemote, remoteSink); return; }
-        RemoteGate.Session live = remoteHost.session();
-        if (live == null) requirePin(this::showPairQr, remoteSink);
-        else confirm("Stop Remote?", (live.name == null ? "The PC" : live.name) + " will be disconnected right away.", () -> stopRemote(true));
+    /** remote-dlg-stop: the connected PC is dropped right away; red Stop Remote. */
+    private void confirmStop() {
+        RemoteHost h = remoteHost;
+        if (h == null) return;
+        RemoteGate.Session live = h.session();
+        if (live == null) { confirmTurnOff(); return; }
+        View note = noteBox("", "Anything it is running on the car stops. To come back, start Remote again; the PC then needs a new code.");
+        confirmV4("Stop Remote?", (live.name == null ? "The PC" : live.name) + " will be disconnected right away.", TEXT,
+                new View[] {note}, "Stop Remote", null, BTN_DANGER, false, () -> stopRemote(true), 560);
+    }
+
+    /** While waiting for a PC: a plain Turn off (no PIN: no PC to drop), with one confirm. */
+    private void confirmTurnOff() {
+        if (remoteHost == null) return;
+        if (remoteHost.session() != null) { confirmStop(); return; }
+        View note = noteBox("", "The code stops working and the tunnel closes. Start Remote again (PIN) to let a PC in.");
+        confirmV4("Turn Remote off?", "No PC is connected.", TEXT, new View[] {note}, "Turn off", null, BTN_DANGER, false,
+                () -> stopRemote(true), 560);
     }
 
     private void stopRemote(boolean log) {
@@ -3441,97 +3540,121 @@ public class MainActivity extends Activity {
         remoteCode = null;
         dismissPair();
         new Thread(h::stop).start();
-        if (log) { addHistory("Remote off"); remoteMsg.setText(REMOTE_HINT); paintRemote(); }
+        if (log) { addHistory("Remote off"); remoteNote = null; paintRemote(); }
     }
 
     private void paintRemote() {
-        if (remoteStatus == null) return;
+        if (remoteHeadStatus == null) return;
         RemoteHost h = remoteHost;
         long now = System.currentTimeMillis();
         if (h != null && now >= remoteEnd) { stopRemote(true); h = null; }
-        if (h == null || h.address() == null || remoteCode == null) {
-            remoteStatus.setText("Off");
-            remoteStatus.setTextColor(MUTED);
-            remoteDot.setVisibility(View.GONE);
-            remoteIdText.setText("");
-            setCodeText("");
-            remoteLeft.setText("");
-            remoteRing.setCode(0);
-            remoteStart.setText("Start");
-            paintRemotePath(false, false);
-            paintBanner(false, 0, now);
-            paintSummary(null, null);
-            paintLevels();
-            return;
-        }
-        RemoteGate.Session session = h.session();
+        boolean on = h != null && h.address() != null && remoteCode != null;
+        RemoteGate.Session session = on ? h.session() : null;
         boolean connected = session != null;
-        long lockLeft = connected ? 0 : h.lockedRemainingMs();
-        boolean adbOff = !connected && !adbListening;
+        long lockLeft = on && !connected ? h.lockedRemainingMs() : 0;
+        RemoteText.State st = !on ? RemoteText.State.OFF : connected ? RemoteText.State.CONNECTED
+                : lockLeft > 0 ? RemoteText.State.LOCKED : !adbListening ? RemoteText.State.ADB_OFF : RemoteText.State.WAITING;
         long left = remoteEnd - now;   // huge when there is no limit: never shown as minutes
         long min = remoteNoLimit ? 0 : Math.max(1, (left + 59999) / 60000);   // MAX_VALUE + slack would overflow
-        String timeText = remoteNoLimit ? "no limit" : min + " min";
         long since = connected ? session.sinceMs : -1;
         if (since != sinceShown) {
             sinceShown = since;
             if (connected) clearRecent();
         }
+        String name = connected ? session.name : null;
+        String stopsAt = on && !remoteNoLimit ? new SimpleDateFormat("HH:mm", Locale.US).format(new Date(remoteEnd)) : "";
+        remoteHeadStatus.setText(RemoteText.status(st, name, remoteNoLimit, stopsAt, min));
+        remoteStateLine.setText(RemoteText.stateLine(st, name));
+        int dot = st == RemoteText.State.CONNECTED ? OK : st == RemoteText.State.WAITING ? TEXT : st == RemoteText.State.OFF ? INK3 : BAD;
+        remoteStateDot.setBackground(rounded(dot, dot, 6));
+        boolean noteOn = remoteNote != null && (now < remoteNoteUntil || busy);
+        if (!noteOn) remoteNote = null;
+        String level = connected ? h.sessionLevel().label : "";
+        String sinceText = connected ? new SimpleDateFormat("HH:mm", Locale.US).format(new Date(session.sinceMs)) : "";
+        remoteSub.setText(noteOn ? remoteNote : RemoteText.subLine(st, level, sinceText, (lockLeft + 999) / 1000));
+        remoteSub.setTextColor(noteOn ? remoteNoteColor : MUTED);
+        boolean waiting = on && !connected;
+        remoteStartBtn.setVisibility(on ? View.GONE : View.VISIBLE);
+        setUsable(remoteStartBtn, !busy);
+        remotePairBtn.setVisibility(waiting && st != RemoteText.State.ADB_OFF ? View.VISIBLE : View.GONE);
+        remoteAdbBtn.setVisibility(st == RemoteText.State.ADB_OFF ? View.VISIBLE : View.GONE);
+        remoteOffBtn.setVisibility(waiting ? View.VISIBLE : View.GONE);
+        remoteStopBtn.setVisibility(connected ? View.VISIBLE : View.GONE);
+        remoteStats.setVisibility(connected ? View.VISIBLE : View.GONE);
         if (connected) {
-            remoteStatus.setText("Connected \u00b7 " + (session.name == null ? "PC" : session.name));
-            remoteStatus.setTextColor(OK);
-        } else if (lockLeft > 0) {
-            remoteStatus.setText("Locked \u00b7 wrong codes");
-            remoteStatus.setTextColor(BAD);
-        } else if (adbOff) {
-            remoteStatus.setText("Car ADB is off");
-            remoteStatus.setTextColor(BAD);
-        } else {
-            remoteStatus.setText("On \u00b7 " + timeText);
-            remoteStatus.setTextColor(MUTED);
+            long[] t = h.traffic();
+            remoteDataV.setText("\u2193 " + mb(t[0]) + "  \u2191 " + mb(t[1]));
+            remoteReqV.setText(RemoteText.requests(recentOk, recentDenied));
         }
-        remoteDot.setBackground(rounded(connected ? OK : lockLeft > 0 || adbOff ? BAD : ACCENT, connected ? OK : lockLeft > 0 || adbOff ? BAD : ACCENT, 5));
-        remoteDot.setVisibility(View.VISIBLE);
-        remoteStart.setText(connected ? "Stop" : "Pair PC");
-        paintRemotePath(connected, true);
         paintBanner(connected && !remoteNoLimit && left <= 5 * 60_000L, left, now);
-        paintSummary(h, session);
         paintLevels();
+        remoteCarId.setText(on ? RemoteIdentity.deviceId(h.address()) : "\u2014");
+        paintSteps(adbListening, on, on && h.address() != null, connected);
         if (currentPage != P_REMOTE) return;
-        remoteIdText.setText("ID " + RemoteIdentity.deviceId(h.address()));
-        boolean hint = remoteMsg.getText().toString().equals(REMOTE_HINT) || remoteMsg.getText().toString().equals(REMOTE_LIVE);
-        if (hint) remoteMsg.setText(connected ? REMOTE_LIVE : REMOTE_HINT);
-        if (connected) {   // the code is hidden while a PC is connected; the ring shows the session time left
-            remoteCap.setText("SESSION");
-            remoteCodeText.setTextSize(28);
-            setCodeText("Connected");
-            remoteLeft.setText(remoteNoLimit ? "no limit" : min + " min left");
-            remoteRing.setArc(remoteNoLimit ? 1 : Math.max(0, left), remoteTotalMs, OK);
-            return;
+        String shown;
+        switch (st) {
+            case OFF:
+                remoteCap.setVisibility(View.GONE);
+                remoteCodeText.setTextColor(INK3);
+                shown = "Off";
+                fitCode(shown);
+                setCodeText(shown);
+                remoteLeft.setText("");
+                remoteRing.setCode(0);
+                return;
+            case CONNECTED:
+                remoteCap.setVisibility(View.VISIBLE);
+                remoteCap.setText("TIME LEFT");
+                remoteCodeText.setTextColor(OK);
+                shown = remoteNoLimit ? "No limit" : min + " min";
+                fitCode(shown);
+                setCodeText(shown);
+                remoteLeft.setText(remoteNoLimit ? "until you stop it" : "of " + RemoteLimit.label((int) (remoteTotalMs / 60_000L)));
+                remoteRing.setArc(remoteNoLimit ? 1 : Math.max(0, left), remoteTotalMs, OK);
+                return;
+            case LOCKED:
+                remoteCap.setVisibility(View.VISIBLE);
+                remoteCap.setText("5 WRONG CODES");
+                remoteCodeText.setTextColor(BAD);
+                shown = "Locked";
+                fitCode(shown);
+                setCodeText(shown);
+                remoteLeft.setText("new code in " + ((lockLeft + 999) / 1000) + " s");
+                remoteRing.setArc(lockLeft, RemoteGate.LOCKOUT_MS, BAD);
+                return;
+            case ADB_OFF:
+                remoteCap.setVisibility(View.VISIBLE);
+                remoteCap.setText("CAR ADB");
+                remoteCodeText.setTextColor(BAD);
+                shown = "Off";
+                fitCode(shown);
+                setCodeText(shown);
+                remoteLeft.setText("turn it on in the ADB page");
+                remoteRing.setArc(1, 0, BAD);
+                return;
+            default:
+                remoteCap.setVisibility(View.VISIBLE);
+                remoteCap.setText("CODE");
+                remoteCodeText.setTextColor(TEXT);
+                String code = remoteCode.current(now);
+                shown = code.substring(0, 3) + " " + code.substring(3);
+                fitCode(shown);
+                setCodeText(shown);
+                long codeLeft = remoteCode.expiresInMs(now);
+                remoteLeft.setText(((codeLeft + 999) / 1000) + " s left");
+                remoteRing.setCode(codeLeft);
         }
-        if (lockLeft > 0) {
-            remoteCap.setText("5 WRONG CODES");
-            remoteCodeText.setTextSize(28);
-            setCodeText("Locked");
-            remoteLeft.setText("new code in " + ((lockLeft + 999) / 1000) + " s");
-            remoteRing.setArc(lockLeft, RemoteGate.LOCKOUT_MS, BAD);
-            return;
-        }
-        if (adbOff) {
-            remoteCap.setText("CAR ADB");
-            remoteCodeText.setTextSize(28);
-            setCodeText("Off");
-            remoteLeft.setText("turn it on in the ADB page");
-            remoteRing.setArc(1, 0, BAD);
-            return;
-        }
-        remoteCap.setText("CODE \u00b7 45 S");
-        remoteCodeText.setTextSize(38);
-        String code = remoteCode.current(now);
-        setCodeText(code.substring(0, 3) + " " + code.substring(3));
-        long codeLeft = remoteCode.expiresInMs(now);
-        remoteLeft.setText(((codeLeft + 999) / 1000) + " s left");
-        remoteRing.setCode(codeLeft);
     }
+
+    /** Details: "✓ Car ADB  ✓ Code gate  ✓ Tunnel  ○ PC not connected", the ticks in green. */
+    private void paintSteps(boolean adb, boolean gate, boolean tunnel, boolean pc) {
+        String s = RemoteText.steps(adb, gate, tunnel, pc);
+        SpannableStringBuilder b = new SpannableStringBuilder(s);
+        for (int i = s.indexOf('\u2713'); i >= 0; i = s.indexOf('\u2713', i + 1))
+            b.setSpan(new ForegroundColorSpan(OK), i, i + 1, 0);
+        remoteSteps.setText(b);
+    }
+
     private void dismissPair() {
         ticker.removeCallbacks(pairClose);
         Dialog d = pairDialog;
@@ -3539,42 +3662,58 @@ public class MainActivity extends Activity {
         dismissAnimated(d);
     }
 
-    /** One-time pairing: the tailcat address is shown only as a QR code, for 60 seconds. */
+    /** remote-dlg-pair: one-time pairing, the tailcat address only as a QR code (never as text), for 60 seconds. */
     private void showPairQr() {
         RemoteHost h = remoteHost;
         if (h == null || h.address() == null) return;
         final Bitmap bitmap;
-        try { bitmap = qrBitmap(h.address(), 720); } catch (WriterException e) { remoteMsg.setText("QR failed"); return; }
+        try { bitmap = qrBitmap(h.address(), 720); } catch (WriterException e) { remoteSay("Could not draw the QR: try again", BAD); return; }
         dismissPair();
         Dialog dialog = newDialog();
-        LinearLayout box = dialogBox("Scan with the PC pairing tool");
+        LinearLayout box = column();
+        box.setPadding(dp(24), dp(22), dp(24), dp(20));
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.addView(label("Closes by itself after 60 seconds", 12, MUTED, false));
+        box.addView(label("Scan with the PC pairing tool", 20, TEXT, true));
+        box.addView(label("Pair once per PC. After that the PC only needs the code.", 15, MUTED, false), wrapTop(6));
         ImageView image = qrImage(bitmap);
-        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(380), dp(380));
-        ip.topMargin = dp(14);
+        image.setBackground(rounded(Color.WHITE, Color.WHITE, 14));
+        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(320), dp(320));
+        ip.topMargin = dp(16);
         box.addView(image, ip);
-        TextView close = button("Close", true);
-        close.setOnClickListener(v -> dismissPair());
-        box.addView(close);
+        box.addView(label("Closes by itself in 60 s", 13, TEXT, false), wrapTop(10));
+        LinearLayout buttons = row();
+        buttons.setGravity(Gravity.CENTER_VERTICAL);
         TextView stop = button("Stop Remote", false);
         stop.setOnClickListener(v -> stopRemote(true));
-        box.addView(stop);
+        buttons.addView(stop);
+        buttons.addView(spacer());
+        TextView close = button("Close", true);
+        close.setOnClickListener(v -> dismissPair());
+        buttons.addView(close);
+        box.addView(buttons, topMargin(16));
         dialog.setOnDismissListener(d -> { image.setImageDrawable(null); ticker.removeCallbacks(pairClose); });
         pairDialog = dialog;
-        showDialog(dialog, box, 520);
+        showDialog(dialog, box, 560);
         ticker.postDelayed(pairClose, PAIR_MS);
     }
 
     // ---- Wi-Fi share ---------------------------------------------------------------------
 
+    private final List<String> shareEvents = new ArrayList<>();
+    private Dialog shareQrDialog;
+
+    /** files-dlg-share-start: three plain bullets, one "Why the PIN?" box, then the PIN. A tap while on stops it. */
     private void toggleShare() {
         if (share != null && share.isRunning()) { share.stop("stopped by user"); return; }
-        if (!hasAllFiles()) { fileSay("Grant file access first", WARN); return; }
-        confirm("Start Wi-Fi file sharing?",
-                "Any device on the same Wi-Fi with the link (code in the QR) can download car/USB files and upload into \"Received\".\n"
-                        + "It cannot delete or overwrite · new code each time · stops after 15 min idle",
-                () -> requirePin(this::startShare, msg -> fileSay(msg, BAD)));
+        if (!hasAllFiles()) { fileSay("Allow file access first: Grant access in Car storage", WARN); return; }
+        LinearLayout bullets = column();
+        bullets.addView(iconLine("\u2022", INK3, "Anyone on the same Wi-Fi who has the link in the QR can download car and USB files."));
+        bullets.addView(iconLine("\u2022", INK3, "Uploads go only into Received. Nothing can be deleted or overwritten."), topMargin(8));
+        bullets.addView(iconLine("\u2022", INK3, "Saved logs are never shared."), topMargin(8));
+        View why = noteBox("Why the PIN?", "Sharing opens the car's files to the local network. Each start makes a new link, "
+                + "it stops after 15 min with no use, and 20 wrong links stop it at once.");
+        confirmV4("Start Wi-Fi file sharing?", null, MUTED, new View[] {bullets, why}, "Start sharing", "PIN next", BTN_PRIMARY, false,
+                () -> requirePin(this::startShare, msg -> fileSay(msg, BAD)), 600);
     }
 
     private void startShare() {
@@ -3585,13 +3724,14 @@ public class MainActivity extends Activity {
         WebShare s = new WebShare(roots, inboxDir(), WebShare.newToken(), new WebShare.Listener() {
             @Override public void onEvent(String line) {
                 runOnUiThread(() -> {
-                    addHistory("Wi-Fi " + line);
-                    shareLog.setText(line + "\n" + shareLog.getText());
+                    addHistory("Wi-Fi " + line);   // the event lines live in the history; the card shows the counts
+                    shareEvents.add(line);
+                    paintShare();
                     if (currentPage == P_FILES && "inbox".equals(fileRootId)) openDir(fileDir);
                 });
             }
             @Override public void onStopped(String reason) {
-                runOnUiThread(() -> { addHistory("Wi-Fi share stopped · " + reason); paintShare(); });
+                runOnUiThread(() -> { addHistory("Wi-Fi share stopped \u00b7 " + reason); paintShare(); });
             }
         });
         new Thread(() -> {
@@ -3603,34 +3743,94 @@ public class MainActivity extends Activity {
             final String err = error;
             final int bound = port;
             runOnUiThread(() -> {
-                if (err != null) { fileSay("Could not start: " + err, BAD); return; }
+                if (err != null) { fileSay("Could not start sharing: " + err, BAD); return; }
                 share = s;
-                shareLog.setText("");
-                addHistory("Wi-Fi share started · port " + bound);
+                shareEvents.clear();
+                addHistory("Wi-Fi share started \u00b7 port " + bound);
                 paintShare();
+                showShareQr();
             });
         }).start();
     }
 
-    private String shareLink() {
+    /** "192.0.2.20:8686" of the running share, or null when the car has no IPv4 address. */
+    private String shareHost() {
         List<String> ips = NetInfo.localIpv4();
         if (share == null || ips.isEmpty()) return null;
         try {
-            return "http://" + NetInfo.addressOf(ips.get(0)) + ":" + share.port() + "/?t=" + share.token();
+            return NetInfo.addressOf(ips.get(0)) + ":" + share.port();
         } catch (Exception e) { return null; }
     }
 
+    private String shareLink() {
+        String host = shareHost();
+        return host == null ? null : "http://" + host + "/?t=" + share.token();
+    }
+
+    /** Off: one line + Start sharing. On: address, counts, Show QR, Stop sharing. Dimmed without file access. */
     private void paintShare() {
+        if (shareLine == null) return;
         boolean on = share != null && share.isRunning();
-        shareStatus.setText(on ? "ON" : "OFF");
-        shareStatus.setTextColor(on ? ACCENT : TEXT);
-        shareButton.setText(on ? "Stop sharing" : "Start sharing");
-        String link = on ? shareLink() : null;
-        shareUrl.setText(on ? (link == null ? "No car IP found" : link) : "");
-        shareQr.setVisibility(on && link != null ? View.VISIBLE : View.GONE);
-        if (on && link != null) {
-            try { shareQr.setImageBitmap(qrBitmap(link, 440)); } catch (WriterException e) { shareQr.setImageDrawable(null); }
+        shareState.setText(on ? "On" : "Off");
+        shareState.setTextColor(on ? OK : MUTED);
+        shareDot.setBackground(rounded(on ? OK : INK3, on ? OK : INK3, 4));
+        if (on) {
+            String host = shareHost();
+            int[] c = FilesText.shareCounts(shareEvents);
+            shareLine.setText((host == null ? "No car IP found" : host) + " \u00b7 " + FilesText.shareSummary(c[0], c[1])
+                    + " \u00b7 stops after 15 min idle");
+        } else {
+            shareLine.setText("Phones and PCs on the same Wi-Fi can download files and upload into Received");
         }
+        shareStartBtn.setVisibility(on ? View.GONE : View.VISIBLE);
+        setUsable(shareStartBtn, hasAllFiles());
+        shareQrBtn.setVisibility(on ? View.VISIBLE : View.GONE);
+        shareStopBtn.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (!on && shareQrDialog != null) { Dialog d = shareQrDialog; shareQrDialog = null; dismissAnimated(d); }
+        paintFilesHead();
+    }
+
+    /** files-dlg-share-qr: QR on the left; link, what phones can do and when it stops on the right; Stop sharing + Close. */
+    private void showShareQr() {
+        if (share == null || !share.isRunning()) return;
+        String link = shareLink();
+        Dialog dialog = newDialog();
+        LinearLayout box = column();
+        box.setPadding(dp(24), dp(22), dp(24), dp(20));
+        box.addView(label("Wi-Fi sharing is on", 20, TEXT, true));
+        box.addView(label("Scan with a phone on the same Wi-Fi, or type the link on a PC.", 15, MUTED, false), topMargin(6));
+        LinearLayout body = row();
+        if (link != null) {
+            ImageView qr = new ImageView(this);
+            qr.setBackground(rounded(Color.WHITE, Color.WHITE, 12));
+            qr.setPadding(dp(12), dp(12), dp(12), dp(12));
+            try { qr.setImageBitmap(qrBitmap(link, 480)); } catch (WriterException e) { qr.setImageDrawable(null); }
+            body.addView(qr, new LinearLayout.LayoutParams(dp(232), dp(232)));
+        }
+        LinearLayout facts = column();
+        String[][] rows = {
+                {"Link", link == null ? "No car IP found: join a Wi-Fi first" : link},
+                {"Phones can", "Download from car storage and USB \u00b7 upload into Received"},
+                {"Stops", "After 15 min with no use, or when you press Stop"}};
+        for (String[] r : rows) {
+            facts.addView(label(r[0], 13, MUTED, false), r == rows[0] ? new LinearLayout.LayoutParams(-1, -2) : topMargin(14));
+            TextView v = label(r[1], r == rows[0] ? 18 : 15, TEXT, r == rows[0]);
+            facts.addView(v, topMargin(3));
+        }
+        body.addView(facts, withMarginLeft(0, -2, 1f, link == null ? 0 : 24));
+        box.addView(body, topMargin(16));
+        LinearLayout buttons = row();
+        buttons.setGravity(Gravity.END);
+        TextView stop = button("Stop sharing", false);
+        stop.setOnClickListener(v -> { WebShare s = share; if (s != null) s.stop("stopped by user"); dismissAnimated(dialog); });
+        buttons.addView(stop);
+        TextView close = button("Close", true);
+        close.setOnClickListener(v -> dismissAnimated(dialog));
+        buttons.addView(close, marginLeft(10));
+        box.addView(buttons, topMargin(18));
+        shareQrDialog = dialog;
+        dialog.setOnDismissListener(d -> { if (shareQrDialog == dialog) shareQrDialog = null; });
+        showDialog(dialog, box, 720);
     }
 
     private void checkShareIdle() {
@@ -3640,22 +3840,6 @@ public class MainActivity extends Activity {
     }
 
     // ---- APK installer -------------------------------------------------------------------
-
-    /** "label · pkg · v1.2 (12) · new|update from v1.1|older than installed" from the archive itself. */
-    private String describeApk(android.content.pm.PackageManager pm, File f) {
-        android.content.pm.PackageInfo info = pm.getPackageArchiveInfo(f.getPath(), 0);
-        if (info == null) return FileOps.size(f.length()) + " · unreadable APK";
-        String state;
-        try {
-            android.content.pm.PackageInfo cur = pm.getPackageInfo(info.packageName, 0);
-            String cmp = ApkInstall.compare(info.getLongVersionCode(), cur.getLongVersionCode());
-            state = cmp.equals("update") ? "update from " + cur.versionName : cmp.equals("same") ? "same as installed"
-                    : "older than installed (" + cur.versionName + ")";
-        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
-            state = "not installed";
-        }
-        return info.packageName + " · v" + info.versionName + " · " + state;
-    }
 
     /** "SHA-256 AA:BB:..." of the APK's signing certificate, read from the archive itself. */
     private String apkSigner(File f, int bytes) {
@@ -3670,32 +3854,80 @@ public class MainActivity extends Activity {
         }
     }
 
+    /**
+     * files-dlg-install: the outcome first ("Update · Catfish Battery 1.6.3 → 1.6.4"), then an always-open "Check before
+     * you install" block with the package and the full SHA-256 signer, one "How it installs" box, Install + PIN. A
+     * different signer turns it into the clean uninstall + install (red, 3 s hold, then the PIN), as before.
+     */
     private void installApk(File apk) {
         if (busy) return;
-        if (!gmwUp) { apkSay("GMW not ready", BAD); fileNoGmw = true; return; }
-        android.content.pm.PackageManager pm = getPackageManager();
-        android.content.pm.PackageInfo info = pm.getPackageArchiveInfo(apk.getPath(), 0);
-        if (info == null) { apkSay("Not a readable APK: " + apk.getName(), BAD); return; }
-        String desc = describeApk(pm, apk);
+        if (!gmwUp) { apkSay("GMW not ready: wait for the root helper, then try again", BAD); fileNoGmw = true; return; }
+        ApkFacts a = apkFacts(apk);
+        if (a == null) { apkSay("Not a readable APK: " + apk.getName(), BAD); return; }
+        final android.content.pm.PackageInfo info = a.info;
         boolean self = info.packageName.equals(getPackageName());
-        boolean older = desc.contains("older than");
-        String body = apk.getName() + " (" + FileOps.size(apk.length()) + ")\n" + desc
-                + "\nSigner " + apkSigner(apk, 32) + "\n\n"
-                + "Installs for user " + myUser() + " via GMW (root) · verifier off during the install, then restored"
-                + "\nThe app gets the permissions it asks for. Install only files you trust."
-                + (older ? "\n⚠ Older than installed: Android will refuse (downgrade)" : "")
-                + (self ? "\n⚠ This is DEV Tool itself: it will close during the update, reopen it after" : "");
+        boolean older = "downgrade".equals(a.cmp);
         String installedFull = installedSignerFull(info.packageName);
         String apkFull = apkSignerFull(apk);
-        if (installedFull != null && apkFull != null && !installedFull.equals(apkFull)) {
-            offerCleanInstall(apk, info, body, installedFull, apkFull);
-            return;
+        boolean differ = installedFull != null && apkFull != null && !installedFull.equals(apkFull);
+        if (differ) {
+            AppAdmin.Verdict v = cleanVerdict(info.packageName);
+            if (v != AppAdmin.Verdict.OK) { apkSay(refusalText(v), BAD); return; }
         }
-        confirm("Install APK?", body, () -> requirePin(() -> runInstall(apk, info), msg -> apkSay(msg, BAD)));
+        LinearLayout outcome = row();
+        outcome.setGravity(Gravity.CENTER_VERTICAL);
+        int chipFg = older || differ ? BAD : a.cmp == null ? TEXT : OK;
+        outcome.addView(chip(FilesText.outcome(a.cmp), chipFg, alpha(chipFg, 0x24)));
+        outcome.addView(label(FilesText.versionStep(a.name, info.versionName, a.carVersion), 17, TEXT, false), marginLeft(12));
+        outcome.addView(label("\u00b7 " + FileOps.size(apk.length()), 15, MUTED, false), marginLeft(8));
+
+        LinearLayout check = column();
+        check.addView(cap("CHECK BEFORE YOU INSTALL"));
+        check.addView(kvLine("Package", info.packageName, TEXT, true), topMargin(10));
+        String signer = apkFull == null ? "unknown (no readable signature)" : FilesText.splitFingerprint(apkFull, 16);
+        String many = apkSigner(apk, 2);
+        if (many.matches("\\d+ signers.*")) signer += "\n(first of " + many.substring(0, many.indexOf(' ')) + " signers)";
+        check.addView(kvLine("Signer SHA-256", signer, TEXT, true), topMargin(6));
+        String signerCheck;
+        int signerColor;
+        if (differ) { signerCheck = "Different signer: Android refuses this update"; signerColor = BAD; }
+        else if (installedFull != null && apkFull != null) { signerCheck = "Same signer as the installed app"; signerColor = OK; }
+        else if (a.carVersion == null) { signerCheck = "New app: nothing on the car to compare"; signerColor = MUTED; }
+        else { signerCheck = "Cannot compare: a signer is not readable"; signerColor = WARN; }
+        check.addView(kvLine("Signer check", signerCheck, signerColor, false), topMargin(6));
+        if (older) check.addView(label("Older than the installed version: Android will refuse it (downgrade).", 14, WARN, false), topMargin(8));
+        if (self) check.addView(label("This is Dev Tool itself: it closes during the update. Open it again after.", 14, WARN, false), topMargin(8));
+        if (differ) {
+            TextView d = label("Clean uninstall first: removes the app from users 0 and 11 with all its data, then installs this file.",
+                    14, BAD, false);
+            d.setLineSpacing(0, 1.2f);
+            check.addView(d, topMargin(8));
+        }
+        View how = noteBox("How it installs:", "for user " + myUser() + " through the root helper; the install verifier is off "
+                + "for the moment of the install, then restored. The app gets every permission it asks for, so install only files you trust.");
+        if (differ) {
+            confirmV4("Clean uninstall, then install " + apk.getName() + "?", null, MUTED, new View[] {outcome, check, how},
+                    "Uninstall and install", "Hold 3 s \u00b7 PIN next", BTN_HARD, true,
+                    () -> requirePin(() -> cleanThenInstall(apk, info), msg -> apkSay(msg, BAD)), 660);
+        } else {
+            confirmV4("Install " + apk.getName() + "?", null, MUTED, new View[] {outcome, check, how}, "Install", "PIN next",
+                    BTN_PRIMARY, false, () -> requirePin(() -> runInstall(apk, info), msg -> apkSay(msg, BAD)), 660);
+        }
+    }
+
+    /** Key on the left (fixed column), value on the right; mono for package names and hashes. */
+    private LinearLayout kvLine(String key, String value, int color, boolean mono) {
+        LinearLayout l = row();
+        l.addView(label(key, 14, MUTED, false), new LinearLayout.LayoutParams(dp(136), -2));
+        TextView v = label(value, mono ? 13 : 14, color, false);
+        if (mono) v.setTypeface(Typeface.MONOSPACE);
+        v.setLineSpacing(0, 1.15f);
+        l.addView(v, new LinearLayout.LayoutParams(0, -2, 1f));
+        return l;
     }
 
     private void apkSay(String text, int color) {
-        if (fileMessage != null) fileSay(text, color);
+        if (filesHeadStatus != null) fileSay(text, color);
     }
 
     private void runInstall(File apk, android.content.pm.PackageInfo info) {
@@ -8343,33 +8575,192 @@ public class MainActivity extends Activity {
         String tag = hold ? (pin ? "Hold 3 s \u00b7 PIN next" : "Hold 3 s") : pin ? "PIN next" : null;
         final LinearLayout yes = tagButton(action, tag, style, false);
         buttons.addView(yes, marginLeft(10));
-        if (hold) {
-            final TextView lbl = (TextView) yes.getChildAt(0);
-            final Runnable fire = () -> { dismissAnimated(dialog); onYes.run(); };
-            yes.setOnTouchListener((v, ev) -> {
-                switch (ev.getActionMasked()) {
-                    case android.view.MotionEvent.ACTION_DOWN:
-                        lbl.setText("Keep holding\u2026");
-                        ticker.postDelayed(fire, REBOOT_HOLD_MS);
-                        return true;
-                    case android.view.MotionEvent.ACTION_UP:
-                    case android.view.MotionEvent.ACTION_CANCEL:
-                        ticker.removeCallbacks(fire);
-                        lbl.setText(action);
-                        return true;
-                    default:
-                        return false;
-                }
-            });
-            dialog.setOnDismissListener(x -> ticker.removeCallbacks(fire));   // Back while holding: nothing fires later
-        } else {
-            yes.setOnClickListener(v -> { dismissAnimated(dialog); onYes.run(); });
-        }
+        wireYes(dialog, yes, action, hold, onYes);
         box.addView(buttons, topMargin(20));
         boolean danger = style == BTN_DANGER || style == BTN_HARD;
         dialog.getWindow().setBackgroundDrawable(rounded(PANEL, danger ? alpha(BAD, 0x88) : RAISED_LINE, 18));
         dialog.setContentView(box, new ViewGroup.LayoutParams(dp(560), -2));
         showAnimated(dialog);
+    }
+
+    /**
+     * v4 confirm of the Files and Remote pages (files-dlg-delete, -install, -share-start, remote-dlg-stop): the question as
+     * title, an optional line under it, the caller's blocks, then Cancel + the named action (red for delete and stop).
+     * hold = the action fires after a 3 s press. The gates that run after it stay the caller's (PIN).
+     */
+    private void confirmV4(String title, String sub, int subColor, View[] blocks, String action, String tag, int style,
+                           boolean hold, Runnable onYes, int widthDp) {
+        final Dialog dialog = newDialog();
+        LinearLayout box = column();
+        box.setPadding(dp(24), dp(22), dp(24), dp(22));
+        TextView head = label(title, 20, TEXT, true);
+        head.setLineSpacing(0, 1.1f);
+        box.addView(head);
+        if (sub != null) box.addView(label(sub, subColor == MUTED ? 15 : 17, subColor, false), topMargin(8));
+        for (View b : blocks) box.addView(b, topMargin(16));
+        LinearLayout buttons = row();
+        buttons.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        TextView cancel = button("Cancel", false);
+        cancel.setOnClickListener(v -> dismissAnimated(dialog));
+        buttons.addView(cancel);
+        LinearLayout yes = tagButton(action, tag, style, false);
+        buttons.addView(yes, marginLeft(10));
+        wireYes(dialog, yes, action, hold, onYes);
+        box.addView(buttons, topMargin(20));
+        boolean danger = style == BTN_DANGER || style == BTN_HARD;
+        dialog.getWindow().setBackgroundDrawable(rounded(PANEL, danger ? alpha(BAD, 0x88) : RAISED_LINE, 18));
+        dialog.setContentView(box, new ViewGroup.LayoutParams(dp(widthDp), -2));
+        showAnimated(dialog);
+    }
+
+    /** The confirm's action button: a plain tap, or a 3 s hold ("Keep holding…") that Back or a lift cancels. */
+    private void wireYes(Dialog dialog, LinearLayout yes, String action, boolean hold, Runnable onYes) {
+        if (!hold) {
+            yes.setOnClickListener(v -> { dismissAnimated(dialog); onYes.run(); });
+            return;
+        }
+        final TextView lbl = (TextView) yes.getChildAt(0);
+        final Runnable fire = () -> { dismissAnimated(dialog); onYes.run(); };
+        yes.setOnTouchListener((v, ev) -> {
+            switch (ev.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    lbl.setText("Keep holding\u2026");
+                    ticker.postDelayed(fire, REBOOT_HOLD_MS);
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    ticker.removeCallbacks(fire);
+                    lbl.setText(action);
+                    return true;
+                default:
+                    return false;
+            }
+        });
+        dialog.setOnDismissListener(x -> ticker.removeCallbacks(fire));   // Back while holding: nothing fires later
+    }
+
+    /** Inset note box with a bold lead ("This cannot be undone. The file is removed..."). */
+    private TextView noteBox(String lead, String text) {
+        SpannableStringBuilder b = new SpannableStringBuilder();
+        if (!lead.isEmpty()) span(b, lead + " ", TEXT, true);
+        span(b, text, MUTED, false);
+        TextView t = label("", 14, MUTED, false);
+        t.setText(b);
+        t.setLineSpacing(0, 1.25f);
+        t.setPadding(dp(16), dp(12), dp(16), dp(12));
+        t.setBackground(rounded(INSET, INSET, 10));
+        return t;
+    }
+
+    /** Square raised tile with a line icon in the middle (Files places, rows, bar; empty states). */
+    private FrameLayout iconTile(IconView icon, int sizeDp) {
+        FrameLayout f = new FrameLayout(this);
+        f.setBackground(rounded(RAISED, RAISED, 10));
+        int s = Math.round(sizeDp * 0.5f);
+        f.addView(icon, new FrameLayout.LayoutParams(dp(s), dp(s), Gravity.CENTER));
+        f.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
+        return f;
+    }
+
+    private static final int IC_FILE = 0, IC_FOLDER = 1, IC_APK = 2, IC_DRIVE = 3, IC_USB = 4, IC_INBOX = 5, IC_LOG = 6,
+            IC_WIFI = 7, IC_LOCK = 8;
+
+    /** Small line icons drawn in code (the mocks' outline set), so no image assets are needed. */
+    final class IconView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path path = new android.graphics.Path();
+        private final RectF r = new RectF();
+        private int kind, color;
+
+        IconView(Context context, int kind, int color) {
+            super(context);
+            this.kind = kind;
+            this.color = color;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        void set(int kind, int color) {
+            if (kind == this.kind && color == this.color) return;
+            this.kind = kind;
+            this.color = color;
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            float s = Math.min(getWidth(), getHeight()), u = s / 20f;   // drawn on a 20 x 20 grid
+            c.save();
+            c.translate((getWidth() - s) / 2f, (getHeight() - s) / 2f);
+            paint.setColor(color);
+            paint.setStrokeWidth(1.6f * u);
+            paint.setStyle(Paint.Style.STROKE);
+            path.rewind();
+            switch (kind) {
+                case IC_FOLDER:
+                    path.moveTo(2 * u, 5 * u); path.lineTo(8 * u, 5 * u); path.lineTo(10 * u, 7 * u); path.lineTo(18 * u, 7 * u);
+                    path.lineTo(18 * u, 16 * u); path.lineTo(2 * u, 16 * u); path.close();
+                    c.drawPath(path, paint);
+                    break;
+                case IC_APK:   // a box seen from the corner
+                    path.moveTo(10 * u, 2 * u); path.lineTo(17 * u, 6 * u); path.lineTo(17 * u, 14 * u); path.lineTo(10 * u, 18 * u);
+                    path.lineTo(3 * u, 14 * u); path.lineTo(3 * u, 6 * u); path.close();
+                    path.moveTo(3 * u, 6 * u); path.lineTo(10 * u, 10 * u); path.lineTo(17 * u, 6 * u);
+                    path.moveTo(10 * u, 10 * u); path.lineTo(10 * u, 18 * u);
+                    c.drawPath(path, paint);
+                    break;
+                case IC_DRIVE:
+                    r.set(3 * u, 4 * u, 17 * u, 16 * u);
+                    c.drawRoundRect(r, 2 * u, 2 * u, paint);
+                    c.drawLine(6 * u, 12.5f * u, 9 * u, 12.5f * u, paint);
+                    break;
+                case IC_USB:
+                    c.drawLine(10 * u, 2 * u, 10 * u, 15 * u, paint);
+                    c.drawCircle(10 * u, 16.5f * u, 1.6f * u, paint);
+                    path.moveTo(10 * u, 12 * u); path.lineTo(6 * u, 9 * u); path.lineTo(6 * u, 7 * u);
+                    path.moveTo(10 * u, 10 * u); path.lineTo(14 * u, 7.5f * u); path.lineTo(14 * u, 5.5f * u);
+                    c.drawPath(path, paint);
+                    path.rewind();
+                    path.moveTo(8 * u, 4.5f * u); path.lineTo(10 * u, 2 * u); path.lineTo(12 * u, 4.5f * u);
+                    c.drawPath(path, paint);
+                    break;
+                case IC_INBOX:
+                    r.set(3 * u, 4 * u, 17 * u, 16 * u);
+                    c.drawRoundRect(r, 2 * u, 2 * u, paint);
+                    path.moveTo(3 * u, 11 * u); path.lineTo(7 * u, 11 * u); path.lineTo(8 * u, 13 * u); path.lineTo(12 * u, 13 * u);
+                    path.lineTo(13 * u, 11 * u); path.lineTo(17 * u, 11 * u);
+                    c.drawPath(path, paint);
+                    break;
+                case IC_LOG:
+                    r.set(4 * u, 2 * u, 16 * u, 18 * u);
+                    c.drawRoundRect(r, 2 * u, 2 * u, paint);
+                    for (int i = 0; i < 3; i++) c.drawLine(7 * u, (7 + 3 * i) * u, 13 * u, (7 + 3 * i) * u, paint);
+                    break;
+                case IC_WIFI:
+                    for (int i = 0; i < 3; i++) {
+                        float k = (3 + 3.5f * i) * u;
+                        r.set(10 * u - k, 15 * u - k, 10 * u + k, 15 * u + k);
+                        c.drawArc(r, 225, 90, false, paint);
+                    }
+                    paint.setStyle(Paint.Style.FILL);
+                    c.drawCircle(10 * u, 15 * u, 1.3f * u, paint);
+                    break;
+                case IC_LOCK:
+                    r.set(4 * u, 9 * u, 16 * u, 18 * u);
+                    c.drawRoundRect(r, 2 * u, 2 * u, paint);
+                    r.set(6.5f * u, 3 * u, 13.5f * u, 12 * u);
+                    c.drawArc(r, 180, 180, false, paint);
+                    c.drawLine(6.5f * u, 7.5f * u, 6.5f * u, 9 * u, paint);
+                    c.drawLine(13.5f * u, 7.5f * u, 13.5f * u, 9 * u, paint);
+                    break;
+                default:   // file with a folded corner
+                    path.moveTo(5 * u, 2 * u); path.lineTo(12 * u, 2 * u); path.lineTo(16 * u, 6 * u); path.lineTo(16 * u, 18 * u);
+                    path.lineTo(5 * u, 18 * u); path.close();
+                    path.moveTo(12 * u, 2 * u); path.lineTo(12 * u, 6 * u); path.lineTo(16 * u, 6 * u);
+                    c.drawPath(path, paint);
+            }
+            c.restore();
+        }
     }
 
     /** One line of a confirm's "needs" block: mark, what, and a muted note ("✓ Car in P  checked again after the PIN"). */
@@ -8585,13 +8976,13 @@ public class MainActivity extends Activity {
         private float yOf(float v, float h) { return h - 1 - Math.max(0f, Math.min(1f, v / max)) * (h - 2); }
     }
 
-    /** Ring countdown: dim track plus an accent arc that shrinks with the remaining code life. */
+    /** Ring countdown: dim track plus a neutral arc that shrinks with the remaining code life. Square, centred, 250 dp at most. */
     final class RingView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
         private long remaining;   // code countdown ms, or the arc's time left / lockout left
         private long total;       // the arc's full length in ms; 0 = full ring
-        private int arcColor;     // 0 = the code countdown (orange sweep)
+        private int arcColor;     // 0 = the code countdown (neutral white sweep)
         private long setAtMs;
 
         RingView(Context context) {
@@ -8601,7 +8992,7 @@ public class MainActivity extends Activity {
             paint.setStrokeCap(Paint.Cap.ROUND);
         }
 
-        /** Code countdown in orange, sweeping down over the 45 s code. 0 = empty track. */
+        /** Code countdown in neutral white, sweeping down over the 45 s code. 0 = empty track. */
         void setCode(long ms) {
             setAtMs = SystemClock.uptimeMillis();
             if (arcColor != 0 || ms != remaining) { arcColor = 0; remaining = ms; invalidate(); }
@@ -8617,8 +9008,9 @@ public class MainActivity extends Activity {
         }
 
         @Override protected void onDraw(Canvas canvas) {
-            float pad = dp(12) / 2f + 1;
-            rect.set(pad, pad, getWidth() - pad, getHeight() - pad);
+            float pad = dp(12) / 2f + 1, side = Math.min(Math.min(getWidth(), getHeight()), dp(RING_MAX_DP));
+            float x = (getWidth() - side) / 2f, y = (getHeight() - side) / 2f;
+            rect.set(x + pad, y + pad, x + side - pad, y + side - pad);
             paint.setColor(LINE);
             canvas.drawOval(rect, paint);
             if (arcColor != 0) {
@@ -8635,7 +9027,7 @@ public class MainActivity extends Activity {
             if (live && shown > 0 && elapsed < 1000) postInvalidateDelayed(33);
             float sweep = RemoteCode.sweepDegrees(shown);
             if (sweep > 0) {
-                paint.setColor(ACCENT);
+                paint.setColor(TEXT);   // neutral while waiting: blue is for actions, orange is gone (v4)
                 canvas.drawArc(rect, -90, sweep, false, paint);
             }
         }
