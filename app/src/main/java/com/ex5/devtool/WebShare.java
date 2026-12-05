@@ -70,7 +70,11 @@ public final class WebShare {
         s.setReuseAddress(true);
         s.bind(new InetSocketAddress(port), 8);
         server = s;
-        pool = Executors.newFixedThreadPool(4);
+        pool = Executors.newFixedThreadPool(4, r -> {
+            Thread t = new Thread(r, "WebShare-conn");
+            t.setDaemon(true);   // a connection thread must never keep the process alive after stop()
+            return t;
+        });
         Thread accept = new Thread(() -> {
             while (!s.isClosed()) {
                 try {
@@ -105,45 +109,74 @@ public final class WebShare {
     private void handle(Socket c) {
         try (Socket sock = c) {
             InputStream in = new BufferedInputStream(sock.getInputStream());
-            OutputStream out = sock.getOutputStream();
-            String requestLine = readLine(in);
-            if (requestLine == null) return;
-            Map<String, String> headers = new LinkedHashMap<>();
-            for (String h; (h = readLine(in)) != null && !h.isEmpty(); ) {
-                int colon = h.indexOf(':');
-                if (colon > 0) headers.put(h.substring(0, colon).trim().toLowerCase(java.util.Locale.ROOT), h.substring(colon + 1).trim());
-                if (headers.size() > 50) { send(out, 431, "text/plain", "too many headers"); return; }
-            }
-            String[] parts = requestLine.split(" ");
-            if (parts.length < 2) { send(out, 400, "text/plain", "bad request"); return; }
-            String method = parts[0], target = parts[1];
-            int q = target.indexOf('?');
-            String path = q < 0 ? target : target.substring(0, q);
-            Map<String, String> query = parseQuery(q < 0 ? "" : target.substring(q + 1));
-            if (!tokenOk(query.get("t"))) {
-                if (badTokens.incrementAndGet() >= MAX_BAD_TOKENS) {
-                    send(out, 403, "text/plain", "forbidden");
-                    new Thread(() -> stop("too many wrong tokens")).start();
-                    return;
-                }
-                send(out, 403, "text/plain", "forbidden: open the link from the QR code on the car screen");
-                return;
-            }
-            lastUseMs = System.currentTimeMillis();
-            String who = sock.getInetAddress().getHostAddress();
-            if (method.equals("GET") && (path.equals("/") || path.equals("/index.html"))) {
-                send(out, 200, "text/html; charset=utf-8", page());
-            } else if (method.equals("GET") && path.equals("/api/list")) {
-                list(out, query);
-            } else if (method.equals("GET") && path.equals("/api/get")) {
-                download(out, query, who);
-            } else if ((method.equals("PUT") || method.equals("POST")) && path.equals("/api/put")) {
-                upload(in, out, headers, query, who);
-            } else {
-                send(out, 404, "text/plain", "not found");
+            try {
+                respond(sock, in, sock.getOutputStream());
+            } finally {
+                closeGently(sock, in);
             }
         } catch (IOException | RuntimeException ignored) {
             // client went away or sent garbage: drop the connection
+        }
+    }
+
+    /** Most a refused request may still send before the server gives up waiting and resets the connection. */
+    static final long DRAIN_MAX_BYTES = 8L << 20;
+    static final int DRAIN_MAX_MS = 3000;
+
+    /**
+     * Ends our side first, then reads and drops what the client still sends (bounded), and only then closes. Closing a
+     * socket with unread request bytes sends a TCP reset on Windows and Android, and the client then never sees our
+     * 403/413 (a refused 1 MB upload failed every time with "connection aborted").
+     */
+    private static void closeGently(Socket sock, InputStream in) {
+        try {
+            sock.shutdownOutput();
+            sock.setSoTimeout(500);
+            long deadline = System.currentTimeMillis() + DRAIN_MAX_MS, left = DRAIN_MAX_BYTES;
+            byte[] buf = new byte[16 * 1024];
+            for (int n; left > 0 && System.currentTimeMillis() < deadline
+                    && (n = in.read(buf, 0, (int) Math.min(buf.length, left))) > 0; ) left -= n;
+        } catch (IOException ignored) {
+            // timed out or reset: close anyway
+        }
+    }
+
+    private void respond(Socket sock, InputStream in, OutputStream out) throws IOException {
+        String requestLine = readLine(in);
+        if (requestLine == null) return;
+        Map<String, String> headers = new LinkedHashMap<>();
+        for (String h; (h = readLine(in)) != null && !h.isEmpty(); ) {
+            int colon = h.indexOf(':');
+            if (colon > 0) headers.put(h.substring(0, colon).trim().toLowerCase(java.util.Locale.ROOT), h.substring(colon + 1).trim());
+            if (headers.size() > 50) { send(out, 431, "text/plain", "too many headers"); return; }
+        }
+        String[] parts = requestLine.split(" ");
+        if (parts.length < 2) { send(out, 400, "text/plain", "bad request"); return; }
+        String method = parts[0], target = parts[1];
+        int q = target.indexOf('?');
+        String path = q < 0 ? target : target.substring(0, q);
+        Map<String, String> query = parseQuery(q < 0 ? "" : target.substring(q + 1));
+        if (!tokenOk(query.get("t"))) {
+            if (badTokens.incrementAndGet() >= MAX_BAD_TOKENS) {
+                send(out, 403, "text/plain", "forbidden");
+                new Thread(() -> stop("too many wrong tokens")).start();
+                return;
+            }
+            send(out, 403, "text/plain", "forbidden: open the link from the QR code on the car screen");
+            return;
+        }
+        lastUseMs = System.currentTimeMillis();
+        String who = sock.getInetAddress().getHostAddress();
+        if (method.equals("GET") && (path.equals("/") || path.equals("/index.html"))) {
+            send(out, 200, "text/html; charset=utf-8", page());
+        } else if (method.equals("GET") && path.equals("/api/list")) {
+            list(out, query);
+        } else if (method.equals("GET") && path.equals("/api/get")) {
+            download(out, query, who);
+        } else if ((method.equals("PUT") || method.equals("POST")) && path.equals("/api/put")) {
+            upload(in, out, headers, query, who);
+        } else {
+            send(out, 404, "text/plain", "not found");
         }
     }
 
