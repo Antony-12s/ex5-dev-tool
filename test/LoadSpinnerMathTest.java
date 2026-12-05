@@ -55,6 +55,15 @@ public final class LoadSpinnerMathTest {
         check("dot row fits in a 48 dp button", LoadSpinnerMath.dotsHeight(9, 9) < 48);
         check("dot centres step by dot + gap", LoadSpinnerMath.dotCenterX(0, 9, 6) == 4.5f && LoadSpinnerMath.dotCenterX(2, 9, 6) == 34.5f);
 
+        check("float ring radius sits on the stroke centre", LoadSpinnerMath.ringRadius(28f, 2.5f) == 12.75f);
+        check("ring stroke as set at the set size", LoadSpinnerMath.ringStroke(56, 56, 5) == 5f);
+        check("bigger area does not enlarge the ring or its stroke", LoadSpinnerMath.ringStroke(80, 56, 5) == 5f);
+        check("smaller drawn ring keeps the stroke ratio", near(LoadSpinnerMath.ringStroke(28, 56, 5), 2.5f)
+                && near(LoadSpinnerMath.ringStroke(15, 30, 5), 2.5f));
+        check("shrunk stroke never under 1 px", LoadSpinnerMath.ringStroke(4, 56, 5) == 1f
+                && LoadSpinnerMath.ringStroke(0, 56, 5) == 1f);
+        check("zero set size keeps the stroke", LoadSpinnerMath.ringStroke(10, 0, 3) == 3f);
+
         if (failures > 0) {
             System.out.println(failures + " FAILED");
             System.exit(1);

@@ -68,6 +68,26 @@ public final class LoadRadarMathTest {
         float[] half = LoadRadarMath.svgArc(0f, 0f, 10f, 0f, 5f);
         check("chord equal to the diameter gives a half circle", near(half[1], 0f) && near(half[3], 180f));
 
+        // strokes follow the drawn diameter (mock units, 132 across)
+        check("unit is 1 at the mock's 132 px", near(LoadRadarMath.unit(132f), 1f));
+        check("unit is 0 for an empty view", LoadRadarMath.unit(0f) == 0f && LoadRadarMath.unit(-5f) == 0f);
+        check("rim and rings are 1 unit at the mock size", near(LoadRadarMath.hairline(132f), 1f));
+        check("rim and rings grow with the drawn size", near(LoadRadarMath.hairline(264f), 2f)
+                && near(LoadRadarMath.hairline(330f), 2.5f));
+        check("rim never thinner than one pixel", LoadRadarMath.hairline(66f) == 1f && LoadRadarMath.hairline(0f) == 1f);
+        check("sweep line is 2 units", near(LoadRadarMath.sweepLineWidth(132f), 2f)
+                && near(LoadRadarMath.sweepLineWidth(396f), 6f));
+        check("pulse border is 2 units times the pulse scale", near(LoadRadarMath.pulseStroke(132f, 1f), 2f)
+                && near(LoadRadarMath.pulseStroke(264f, 0.5f), 2f) && near(LoadRadarMath.pulseStroke(264f, 1f), 4f));
+        check("icon is 26 units from a 24-unit viewBox", near(LoadRadarMath.iconUnit(132f), 26f / 24f));
+        check("icon stroke is 1.8 viewBox units drawn", near(LoadRadarMath.iconStrokePx(132f), 1.95f)
+                && near(LoadRadarMath.iconStrokePx(264f), 3.9f));
+        float dense = 112f * 1.65f; // the app's dp(112) radar on the car
+        check("every radar width keeps its ratio to the diameter",
+                near(LoadRadarMath.sweepLineWidth(dense) / dense, 2f / 132f)
+                        && near(LoadRadarMath.iconStrokePx(dense) / dense, 1.95f / 132f)
+                        && near(LoadRadarMath.hairline(dense) / dense, 1f / 132f));
+
         if (failures > 0) {
             System.out.println(failures + " FAILED");
             System.exit(1);

@@ -36,6 +36,21 @@ public final class LoadSpinnerMath {
         return Math.max(0f, (sizePx - strokePx) / 2f);
     }
 
+    /** Same as {@link #ringRadius(int, int)} for a fractional stroke. */
+    public static float ringRadius(float sizePx, float strokePx) {
+        return Math.max(0f, (sizePx - strokePx) / 2f);
+    }
+
+    /**
+     * Stroke for a ring drawn {@code drawnPx} across when it was set up as {@code ringPx} with {@code strokePx}:
+     * a smaller drawn ring keeps the same stroke-to-size ratio (never under 1 px); at or above the set size the
+     * ring is not enlarged, so the stroke stays as set.
+     */
+    public static float ringStroke(int drawnPx, int ringPx, int strokePx) {
+        if (ringPx <= 0 || drawnPx >= ringPx) return strokePx;
+        return Math.max(1f, strokePx * (float) Math.max(0, drawnPx) / ringPx);
+    }
+
     /** CSS ease-in-out, cubic-bezier(.42, 0, .58, 1), for t in 0..1 (clamped). */
     public static float easeInOut(float t) {
         if (t <= 0f) return 0f;

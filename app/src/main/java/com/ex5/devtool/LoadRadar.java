@@ -18,13 +18,12 @@ import android.view.animation.LinearInterpolator;
 /**
  * Radar loader (mock 7): a scope with two rings and a crosshair, a sweeping conic trail with a line, an expanding
  * pulse and a centre icon frame. One fixed icon ({@link #setIcon}) or all four in turn, one per sweep ({@link #cycle}).
- * Every size follows the 132 dp mock scope, scaled to the view's diameter.
+ * Every size and stroke follows the 132-unit mock scope, scaled to the view's drawn diameter (LoadRadarMath.unit),
+ * so a bigger view gets thicker lines in the same proportion as the mock.
  */
 public class LoadRadar extends View {
     /** Called on the UI thread when the shown icon changes in cycle mode, so a page can swap its sentence. */
     public interface OnKindChange { void onKindChange(LoadRadarMath.Kind kind); }
-
-    private static final float BASE = 132f;
 
     private final int defaultSize;
     private int green = 0xff7fe0a0, blue = 0xff5aa2ff, line = 0xff2c2c28, rim = 0xff3a3a34, raised = 0xff24241f;
@@ -56,7 +55,7 @@ public class LoadRadar extends View {
         icon.setStyle(Paint.Style.STROKE);
         icon.setStrokeCap(Paint.Cap.ROUND);
         icon.setStrokeJoin(Paint.Join.ROUND);
-        icon.setStrokeWidth(1.8f);
+        icon.setStrokeWidth(LoadRadarMath.ICON_STROKE); // viewBox units; drawIcon scales the canvas to the view
         buildIcons();
         anim.setDuration(LoadRadarMath.CYCLE_MS);
         anim.setRepeatCount(ValueAnimator.INFINITE);
@@ -171,7 +170,7 @@ public class LoadRadar extends View {
         float d = Math.min(w, h);
         if (d <= 0) return;
         float cx = getPaddingLeft() + w / 2f, cy = getPaddingTop() + h / 2f, r = d / 2f;
-        float k = d / BASE;
+        float k = LoadRadarMath.unit(d);
 
         boolean moving = !reduced && anim.isStarted();
         int tint = tintNow(moving);
@@ -181,7 +180,7 @@ public class LoadRadar extends View {
         c.drawCircle(cx, cy, r, glow);
 
         // outer rim, two inner rings, crosshair
-        stroke.setStrokeWidth(Math.max(1f, k));
+        stroke.setStrokeWidth(LoadRadarMath.hairline(d));
         stroke.setColor(rim);
         c.drawCircle(cx, cy, r - stroke.getStrokeWidth() / 2f, stroke);
         stroke.setColor(line);
@@ -195,7 +194,7 @@ public class LoadRadar extends View {
         if (moving) {
             float s = LoadRadarMath.pulseScale(t);
             stroke.setColor(LoadRadarMath.withAlpha(tint, LoadRadarMath.pulseAlpha(t)));
-            stroke.setStrokeWidth(2f * k * s);
+            stroke.setStrokeWidth(LoadRadarMath.pulseStroke(d, s));
             c.drawCircle(cx, cy, (inner - k) * s, stroke);
         }
 
@@ -205,8 +204,9 @@ public class LoadRadar extends View {
         c.rotate(angle, cx, cy);
         c.drawCircle(cx, cy, inner, trail);
         fill.setColor(tint);
-        rect.set(cx - k, cy - inner, cx + k, cy);
-        c.drawRoundRect(rect, k, k, fill);
+        float sweepHalf = LoadRadarMath.sweepLineWidth(d) / 2f;
+        rect.set(cx - sweepHalf, cy - inner, cx + sweepHalf, cy);
+        c.drawRoundRect(rect, sweepHalf, sweepHalf, fill);
         c.restore();
 
         // centre icon frame: 42 x 42, radius 12, raised fill, 1 px tint border
@@ -215,22 +215,22 @@ public class LoadRadar extends View {
         fill.setColor(raised);
         c.drawRoundRect(rect, 12f * k, 12f * k, fill);
         stroke.setColor(tint);
-        stroke.setStrokeWidth(Math.max(1f, k));
+        stroke.setStrokeWidth(LoadRadarMath.hairline(d));
         float in = stroke.getStrokeWidth() / 2f;
         rect.inset(in, in);
         c.drawRoundRect(rect, 12f * k - in, 12f * k - in, stroke);
 
         // icons: 26 x 26 from a 24-unit viewBox
         if (!cycling) {
-            drawIcon(c, fixed, cx, cy, k, 1f, 1f, 0f);
+            drawIcon(c, fixed, cx, cy, d, 1f, 1f, 0f);
         } else if (!moving) {
-            drawIcon(c, LoadRadarMath.Kind.USB, cx, cy, k, 1f, 1f, 0f);
+            drawIcon(c, LoadRadarMath.Kind.USB, cx, cy, d, 1f, 1f, 0f);
         } else {
             for (LoadRadarMath.Kind kind : LoadRadarMath.Kind.values()) {
                 float p = LoadRadarMath.iconPhase(t, kind);
                 float a = LoadRadarMath.iconAlpha(p);
                 if (a <= 0f) continue;
-                drawIcon(c, kind, cx, cy, k, a, LoadRadarMath.iconScale(p), LoadRadarMath.iconRotation(p));
+                drawIcon(c, kind, cx, cy, d, a, LoadRadarMath.iconScale(p), LoadRadarMath.iconRotation(p));
             }
         }
     }
@@ -261,9 +261,10 @@ public class LoadRadar extends View {
                 LoadRadarMath.withAlpha(tint, LoadRadarMath.GLOW_ALPHA), clear, Shader.TileMode.CLAMP));
     }
 
-    private void drawIcon(Canvas c, LoadRadarMath.Kind kind, float cx, float cy, float k,
+    /** Draws one icon in its viewBox units on a canvas scaled to the scope, so its 1.8 stroke scales with {@code d}. */
+    private void drawIcon(Canvas c, LoadRadarMath.Kind kind, float cx, float cy, float d,
                           float alpha, float scale, float rot) {
-        float unit = 26f * k / 24f;
+        float unit = LoadRadarMath.iconUnit(d);
         int color = kind.green() ? green : blue;
         c.save();
         c.translate(cx, cy);

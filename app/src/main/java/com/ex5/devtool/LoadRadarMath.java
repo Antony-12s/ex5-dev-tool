@@ -33,6 +33,43 @@ public final class LoadRadarMath {
     public static final float PULSE_FROM_SCALE = 0.15f, PULSE_FROM_ALPHA = 0.85f;
     public static final float ICON_MIN_SCALE = 0.55f, ICON_TILT_DEG = 14f;
 
+    /** Mock scope diameter in its own units (132 px in the gallery). All sizes below are in these units. */
+    public static final float SCOPE_UNITS = 132f;
+    /** Rim, inner rings, crosshair and icon frame border: 1 unit. Sweep line and pulse ring: 2 units. */
+    public static final float HAIRLINE_UNITS = 1f, SWEEP_LINE_UNITS = 2f, PULSE_UNITS = 2f;
+    /** Icons: a 24-unit viewBox drawn 26 units wide, stroke 1.8 viewBox units. */
+    public static final float ICON_UNITS = 26f, ICON_VIEWBOX = 24f, ICON_STROKE = 1.8f;
+
+    /** Pixels per mock unit for a scope drawn {@code diameterPx} across (0 for an empty view). */
+    public static float unit(float diameterPx) {
+        return diameterPx > 0f ? diameterPx / SCOPE_UNITS : 0f;
+    }
+
+    /** Rim, rings, crosshair and icon frame border width in px: 1 unit, never thinner than one pixel. */
+    public static float hairline(float diameterPx) {
+        return Math.max(1f, HAIRLINE_UNITS * unit(diameterPx));
+    }
+
+    /** Sweep line width in px. */
+    public static float sweepLineWidth(float diameterPx) {
+        return SWEEP_LINE_UNITS * unit(diameterPx);
+    }
+
+    /** Pulse ring border in px at pulse scale {@code scale} (the whole ring scales, border included, like CSS). */
+    public static float pulseStroke(float diameterPx, float scale) {
+        return PULSE_UNITS * unit(diameterPx) * scale;
+    }
+
+    /** Pixels per icon viewBox unit. */
+    public static float iconUnit(float diameterPx) {
+        return ICON_UNITS * unit(diameterPx) / ICON_VIEWBOX;
+    }
+
+    /** Icon stroke width in px as drawn (1.8 viewBox units). */
+    public static float iconStrokePx(float diameterPx) {
+        return ICON_STROKE * iconUnit(diameterPx);
+    }
+
     static long wrap(long t, long period) {
         long m = t % period;
         return m < 0 ? m + period : m;

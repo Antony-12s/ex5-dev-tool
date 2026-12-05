@@ -175,7 +175,10 @@ public class LoadSpinner extends View {
 
     private void drawRing(Canvas c, float cx, float cy, int avail) {
         int size = Math.min(ringSize, avail); // an exact smaller size shrinks the ring, a bigger one centres it
-        float r = LoadSpinnerMath.ringRadius(size, ringStroke);
+        float sw = LoadSpinnerMath.ringStroke(size, ringSize, ringStroke); // stroke shrinks with the ring
+        track.setStrokeWidth(sw);
+        arc.setStrokeWidth(sw);
+        float r = LoadSpinnerMath.ringRadius((float) size, sw);
         oval.set(cx - r, cy - r, cx + r, cy + r);
         c.drawCircle(cx, cy, r, track);
         float rot = reduced ? 0f : LoadSpinnerMath.ringRotation(fraction);
