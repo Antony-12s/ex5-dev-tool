@@ -143,6 +143,39 @@ public final class LiveLogicTest {
         check("ago never negative", SysFormat.ago(-5).equals("0 s"));
         check("kmh", SysFormat.kmh(10f).equals("36 km/h"));
 
+        check("iface kind wifi", SysFormat.ifaceKind("wlan0").equals("Wi-Fi"));
+        check("iface kind eth", SysFormat.ifaceKind("eth0.3").equals("In-car Ethernet"));
+        check("iface kind other keeps name", SysFormat.ifaceKind("tun0").equals("tun0"));
+        check("iface kind null", SysFormat.ifaceKind(null).equals("not found"));
+        long up = 108 * 60_000L;
+        check("system status live", SysFormat.systemStatus(up, true, null, false, 0).equals("Up 1 h 48 min · all readings live, updated every second"));
+        check("system status starting", SysFormat.systemStatus(up, false, null, false, 0).equals("Up 1 h 48 min · starting…"));
+        check("system status error", SysFormat.systemStatus(up, false, "GMW refused", false, 0).startsWith("Up 1 h 48 min · could not read"));
+        check("system note: none while fine", SysFormat.systemNote(false, null) == null);
+        check("system note: slow first read", SysFormat.SYS_SLOW.equals(SysFormat.systemNote(true, null)));
+        check("system note: failed read says why and that it tries again", SysFormat.systemNote(false, "GMW refused").equals("Could not read system stats (GMW refused) \u00b7 trying again"));
+        check("system note: failure wins over slow", SysFormat.systemNote(true, "GMW not reachable").startsWith("Could not read system stats"));
+        check("system status low storage leads", SysFormat.systemStatus(up, true, null, true, (long) (1.2 * (1L << 30))).equals("Storage almost full · 1.2 GB free · up 1 h 48 min"));
+
+        // AdbText (ADB page v4)
+        check("adb status off", AdbText.status(false, true, false, 0).equals("Wireless ADB is off"));
+        check("adb status off no gmw", AdbText.status(false, false, false, 0).endsWith("root helper not found"));
+        check("adb status minutes floor", AdbText.status(true, true, true, 14 * 60_000L + 32_000L).equals("Wireless ADB is on · turns off in 14 min"));
+        check("adb status under a minute", AdbText.status(true, true, true, 20_000L).endsWith("under a minute"));
+        check("adb status at zero", AdbText.status(true, true, true, 0).endsWith("turning off…"));
+        check("adb status never", AdbText.status(true, true, false, 0).endsWith("no auto-off"));
+        List<String[]> rec = AdbText.recent("22:21:05 · a\n22:20:55 · ✓ b · c\nbroken line\n22:00:00 · d", 3);
+        check("recent limited", rec.size() == 3);
+        check("recent time HH:mm", rec.get(0)[0].equals("22:21") && rec.get(0)[1].equals("a"));
+        check("recent keeps inner separators", rec.get(1)[1].equals("✓ b · c"));
+        check("recent unstamped line", rec.get(2)[0].isEmpty() && rec.get(2)[1].equals("broken line"));
+        check("recent empty", AdbText.recent("", 5).isEmpty() && AdbText.recent(null, 5).isEmpty());
+        check("recent max 0", AdbText.recent("22:21:05 · a", 0).isEmpty());
+        check("tone ok", AdbText.tone("✓ probed") == AdbText.TONE_OK);
+        check("tone bad", AdbText.tone("on · failed (x)") == AdbText.TONE_BAD);
+        check("tone warn", AdbText.tone("? probe saw no change") == AdbText.TONE_WARN);
+        check("tone plain", AdbText.tone("Watchdog off") == AdbText.TONE_PLAIN);
+
         if (failures > 0) { System.out.println(failures + " failed"); System.exit(1); }
         System.out.println("all passed");
     }

@@ -56,7 +56,7 @@ final class StatsRunner {
             String command = commandForDir.apply(rootDir());
             try {
                 if (command == null) error = "unsafe path";
-                else if (!GmwClient.send(command)) error = "GMW refused";
+                else if (!GmwClient.sendRead(command)) error = "GMW refused";
                 else error = null;
             } catch (Exception e) {
                 error = "GMW not reachable";

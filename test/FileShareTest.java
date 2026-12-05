@@ -20,7 +20,13 @@ public final class FileShareTest {
     private static int failures = 0;
     private static void check(String name, boolean ok) { System.out.println((ok ? "PASS " : "FAIL ") + name); if (!ok) failures++; }
 
-    public static void main(String[] args) throws Exception {
+    public static void main(String[] args) {
+        // Any exception is a failure that must end the run: a live WebShare must never keep the JVM (and build.sh) waiting.
+        try { run(); } catch (Throwable t) { t.printStackTrace(System.out); System.out.println("FAIL unexpected " + t); System.exit(1); }
+        System.exit(failures > 0 ? 1 : 0);
+    }
+
+    private static void run() throws Exception {
         File base = Files.createTempDirectory("devtool-share").toFile();
         File storage = new File(base, "storage"), inbox = new File(storage, "Download/DevTool"), outside = new File(base, "secret.txt");
         new File(storage, "Music").mkdirs();
@@ -97,9 +103,23 @@ public final class FileShareTest {
         check("too many wrong tokens stops server", !share.isRunning());
         synchronized (events) { check("stop reason reported", events.contains("stopped:too many wrong tokens")); }
 
+        // A refused upload still gets its answer: the server must not reset the connection while the body is unread
+        // (Windows and Android send RST when a socket closes with unread bytes; the client then saw "connection aborted").
+        WebShare refusing = new WebShare(roots, inbox, WebShare.newToken(), new WebShare.Listener() {
+            public void onEvent(String line) { }
+            public void onStopped(String reason) { }
+        });
+        String refUrl = "http://127.0.0.1:" + refusing.start(0);
+        byte[] body = new byte[1024 * 1024];   // 1 MB: before the fix this failed every time, tiny bodies about 1 in 150
+        int refused = 0;
+        for (int i = 0; i < 10; i++) {
+            try { if (put(refUrl + "/api/put?t=nope&name=x" + i + ".bin", body) == 403) refused++; } catch (java.io.IOException ignored) { }
+        }
+        check("refused 1 MB upload answers 403 every time (" + refused + "/10)", refused == 10);
+        refusing.stop("test end");
+
         FileOps.deleteTree(base);
-        if (failures > 0) { System.out.println(failures + " failed"); System.exit(1); }
-        System.out.println("all passed");
+        if (failures > 0) System.out.println(failures + " failed"); else System.out.println("all passed");
     }
 
     static int code(String url) throws Exception {

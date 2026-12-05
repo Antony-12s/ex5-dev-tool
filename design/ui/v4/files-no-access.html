@@ -1,0 +1,75 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>v4 files no access</title>
+<link rel="stylesheet" href="base.css"><style>
+
+.files-wrap{flex:1;min-height:0;display:flex;flex-direction:column;gap:16px}
+.files-browser{flex:1;min-height:0;display:grid;grid-template-columns:200px 1fr;grid-template-rows:48px 1fr auto;column-gap:24px;row-gap:12px}
+.files-places{grid-row:1/3;display:flex;flex-direction:column;gap:4px;min-height:0}
+.files-place{display:flex;align-items:center;gap:12px;height:60px;padding:0 10px;border-radius:12px}
+.files-place .t{font-size:15px}.files-place .s{font-size:13px;color:var(--muted)}
+.files-place.on{background:var(--raised);box-shadow:inset 3px 0 0 var(--accent)}
+.files-ico{width:36px;height:36px;border-radius:10px;background:var(--raised);display:flex;align-items:center;justify-content:center;flex:none;color:var(--muted)}
+.files-place.on .files-ico{background:var(--inset)}
+.files-tools{display:flex;align-items:center;gap:12px;min-width:0}
+.files-iconbtn{width:48px;height:48px;border-radius:12px;border:1px solid var(--line2);background:var(--raised);display:flex;align-items:center;justify-content:center;color:var(--text);flex:none}
+.files-crumbs{flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:17px;white-space:nowrap}
+.files-crumbs .p{color:var(--muted)}.files-crumbs svg{color:var(--ink3)}
+.files-list{min-height:0;overflow:hidden}
+.files-list .li{height:56px;min-height:56px;padding:0 12px;gap:14px}
+.files-list .li.sel{background:var(--raised);box-shadow:inset 3px 0 0 var(--accent);border-radius:10px;border-top-color:transparent}
+.files-list .li.sel+.li{border-top-color:transparent}
+.files-list .li.sel .chip{background:var(--inset)}
+.files-chev{color:var(--ink3);display:flex}
+.files-sel{grid-column:1/3;display:flex;align-items:center;gap:14px;border-top:1px solid var(--line);padding-top:16px;min-width:0}
+.files-sel .t{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.files-sel .s{font-size:13px;color:var(--muted);white-space:nowrap}
+.files-sel .files-ico{width:44px;height:44px}
+.files-share{display:flex;align-items:center;gap:16px;padding:18px 22px}
+.files-share .t{font-size:15px;font-weight:600}.files-share .s{font-size:13px;color:var(--muted)}
+.files-pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:400;margin-left:8px;color:var(--muted)}
+.files-pill i{width:8px;height:8px;border-radius:50%;background:var(--ink3);display:block}
+.files-pill.on{color:var(--ok)}.files-pill.on i{background:var(--ok)}
+.files-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;height:100%}
+.files-empty .t{font-size:20px;font-weight:600}
+.files-dim{opacity:.4}
+.files-acts{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.files-act{display:flex;align-items:center;gap:14px;height:56px;padding:0 16px;border-radius:12px;border:1px solid var(--line2);background:var(--raised);font-size:15px}
+.files-act.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.files-act.red{border-color:#e5484d66;color:#ff8a8d;background:none}
+.files-act .grow{flex:1}
+.files-copyrow{display:flex;align-items:center;gap:8px}
+.files-copyrow .lab{color:var(--muted);font-size:13px;width:64px;flex:none}
+.files-copyrow .btn{flex:1;padding:0 10px}
+
+.files-dl{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.files-dl li{list-style:none;display:flex;gap:12px;align-items:flex-start;font-size:15px;line-height:1.45}
+.files-dl li::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ink3);margin-top:8px;flex:none}
+.files-why{background:var(--inset);border-radius:12px;padding:12px 16px;margin-top:16px;font-size:13px;color:var(--muted);line-height:1.5}
+.files-why b{color:var(--text);font-weight:600}
+.files-dsub{color:var(--muted);font-size:15px}
+.files-kv{display:grid;grid-template-columns:120px 1fr;gap:8px 16px;font-size:13px;margin-top:10px}
+.files-kv dt{color:var(--muted)}.files-kv dd{font-family:Consolas,"Cascadia Mono",monospace;font-size:13px;word-break:break-all}
+.files-btnred{background:#e5484d1f;border-color:#e5484d99;color:#ff8a8d;font-weight:600}
+.files-qrtile{background:#fff;border-radius:14px;padding:10px;display:inline-flex}
+.files-qrnote{font-size:12px;color:var(--ink3);text-align:center;margin-top:8px}
+
+</style></head><body>
+<!-- EX5 Dev Tool v4 mock: files no access. Sample data only; the QR is a decorative random SVG and does not scan. -->
+<div class="screen" style="position:relative">
+<main class="main">
+<div class="ph"><h1>Files</h1><span class="status">The app cannot open car and USB files yet</span></div>
+<div class="files-wrap">
+<div class="card files-browser">
+<div class="files-places"><h2>Places</h2>
+<div class="files-place on"><span class="files-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M7.5 15h5"/><circle cx="16.5" cy="15" r="1"/></svg></span><div><div class="t">Car storage</div><div class="s">Internal</div></div></div>
+<div class="files-place"><span class="files-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color:var(--usb)"><path d="M12 3v13"/><path d="M9 6l3-3 3 3"/><path d="M7 9v3l5 3M17 8v4l-5 3"/><circle cx="12" cy="18.5" r="2.5"/></svg></span><div><div class="t">USB drive</div><div class="s">SanDisk 32 GB</div></div></div>
+<div class="files-place"><span class="files-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13.5L6.2 5h11.6l2.2 8.5V19H4z"/><path d="M4 13.5h5l1.2 2h3.6l1.2-2h5"/></svg></span><div><div class="t">Received</div><div class="s">Wi-Fi uploads</div></div></div>
+<div class="files-place"><span class="files-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg></span><div><div class="t">Logs</div><div class="s">Saved logs</div></div></div>
+</div>
+<div class="files-tools files-dim"><span class="btn" style="padding:0 16px"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg> Up</span><div class="files-crumbs"><span>Car storage</span></div><span class="seg"><span class="on">All</span><span>APK only</span></span><span class="files-iconbtn" title="Refresh"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4.5H15"/></svg></span></div>
+<div class="files-list"><div class="files-empty"><span class="files-ico" style="width:56px;height:56px;border-radius:16px"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg></span><div class="t">Allow access to car and USB files</div><div class="muted" style="max-width:440px">Needed to browse and copy files here and to share them over Wi&#8209;Fi. Received and Logs work without it.</div><div class="row" style="margin-top:8px"><span class="btn pri">Grant access</span><span class="btn ghost">Open Android settings</span></div></div></div>
+</div>
+<div class="card files-share"><span class="files-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.8 16a5 5 0 0 1 6.4 0"/><circle cx="12" cy="19.3" r="1.1" fill="currentColor"/></svg></span><div class="grow"><div class="t">Wi-Fi sharing<span class="files-pill"><i></i>Off</span></div><div class="s">Phones and PCs on the same Wi-Fi can download files and upload into Received</div></div><span class="btn files-dim">Start sharing<span class="need">PIN</span></span></div>
+</div>
+</main>
+<nav class="rail"><div class="brand">EX5 Dev Tool</div><div class="grp">Connect</div><a class="">ADB<span class="dot"></span></a><a class="">Remote</a><div class="grp">Look</div><a class="">System</a><a class="">Tasks</a><a class="">Signals</a><a class="">Log</a><div class="grp">Manage</div><a class="">Apps</a><a class="on">Files</a><a class="">Risky actions</a><div style="height:10px"></div><a class="">About</a><div class="foot">Offline · sends no data out</div></nav>
+</div></body></html>

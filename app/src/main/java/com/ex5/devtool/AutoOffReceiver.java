@@ -30,6 +30,7 @@ public class AutoOffReceiver extends BroadcastReceiver {
                     AdbSession.stop(app);
                     WatchdogReceiver.onSessionStop(app);
                     History.add(app, "off · timer expired (" + AutoOff.label(AdbSession.minutes(app)) + ")");
+                    KeepAwakeRunner.stop(app, KeepAwake.Stop.ADB_OFF);   // ADB off ends keep awake: Parking Comfort goes back
                 } else {
                     // Leave the deadline in place so the next screen visit still shows ADB is on and pending.
                     History.add(app, "Auto-off failed" + (accepted ? " (unverified)" : " (" + error + ")"));

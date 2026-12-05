@@ -45,6 +45,17 @@ public final class ApvpStream {
     private final ByteArrayOutputStream pending = new ByteArrayOutputStream();
     private boolean gotData;
 
+    /** Optional progress points for the loading screen: socket open, subscription sent. Called on the stream thread. */
+    public interface Progress {
+        void onOpen();
+        void onSubscribed();
+    }
+
+    private volatile Progress progress;
+
+    /** Set before {@link #start()}; null removes it. */
+    public void setProgress(Progress p) { progress = p; }
+
     public ApvpStream(String host, int port, ApvpConfig config, Listener listener) {
         this.host = host; this.port = port; this.config = config; this.listener = listener;
     }
@@ -80,6 +91,8 @@ public final class ApvpStream {
         socket = s;
         s.connect(new InetSocketAddress(host, port), 2000);
         s.setTcpNoDelay(true);
+        Progress p = progress;
+        if (p != null) p.onOpen();
         out = s.getOutputStream();
         in = new DataInputStream(new BufferedInputStream(s.getInputStream()));
         connWindow = 65535; streamWindow = 65535; initialWindow = 65535; maxFrame = 16384;
@@ -102,6 +115,7 @@ public final class ApvpStream {
             out.flush();
             sent += n; connWindow -= n; streamWindow -= n;
         }
+        if (p != null) p.onSubscribed();
         while (running && readFrame()) { /* keep reading */ }
     }
 

@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>v4 Log - filter</title>
+<link rel="stylesheet" href="base.css">
+<style>
+.log-card{display:flex;flex-direction:column;min-height:0;padding-bottom:10px}
+.log-tools{gap:12px}
+.log-search{height:48px;border-radius:12px;background:var(--inset);border:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 16px;color:var(--ink3);font-size:15px}
+.log-fsum{color:var(--muted);font-size:13px;font-weight:400}
+.log-badge{font-size:12px;font-weight:600;background:var(--accent);color:var(--on-accent);border-radius:9px;padding:1px 7px}
+.log-list{flex:1;min-height:0;overflow:hidden;margin-top:12px;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 6%);mask-image:linear-gradient(to bottom,transparent 0,#000 6%);display:flex;flex-direction:column;justify-content:flex-end}
+.log-ln{display:grid;grid-template-columns:76px 30px 168px 1fr;align-items:center;column-gap:10px;min-height:32px;padding:0 8px;border-radius:8px}
+.log-tm{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.log-sec{border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
+.log-lv{width:24px;height:22px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+.log-lv.e{background:#e5484d33;color:#ff8a8d}.log-lv.w{background:#d2992233;color:var(--warn)}
+.log-lv.i{color:var(--ok)}.log-lv.d{color:var(--ink3)}
+.log-tag{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.log-msg{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.log-ln.err{background:#e5484d14}
+.log-ln.open{align-items:start;padding-top:6px;padding-bottom:10px;background:var(--raised);box-shadow:inset 3px 0 0 var(--line2)}
+.log-ln.open .log-msg{white-space:normal}
+.log-meta{font-family:Consolas,"Cascadia Mono",monospace;font-size:13px;color:var(--muted);margin-top:6px}
+.log-follow{display:flex;justify-content:flex-end;font-size:13px;color:var(--ink3);margin-top:6px;padding-right:8px}
+.log-rec{display:flex;align-items:center;gap:16px;padding:16px 22px}
+.log-rec .t{font-size:15px;font-weight:600}.log-rec .s{font-size:13px;color:var(--muted)}
+/* dialogs */
+.log-dlg{width:620px}
+.log-dsub{color:var(--muted);font-size:15px}
+.log-cap{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:20px 0 10px}
+.log-chips{display:flex;gap:8px}
+.log-chip{height:48px;flex:1;border-radius:12px;border:1px solid var(--line2);background:var(--raised);display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px}
+.log-chip i{width:9px;height:9px;border-radius:50%;display:block}
+.log-chip.off{background:none;border-color:var(--line);color:var(--ink3)}
+.log-chip.off i{background:var(--line2)!important}
+.log-find{height:48px;border-radius:12px;background:var(--inset);border:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 16px;color:var(--ink3)}
+.log-tags{margin-top:6px;height:240px;overflow:hidden;-webkit-mask-image:linear-gradient(to bottom,#000 80%,transparent);mask-image:linear-gradient(to bottom,#000 80%,transparent)}
+.log-tagrow{display:flex;align-items:center;gap:14px;height:48px;padding:0 6px;border-top:1px solid var(--line)}
+.log-tagrow:first-child{border-top:0}
+.log-box{width:22px;height:22px;border-radius:6px;border:2px solid var(--ink3);flex:none;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:var(--on-accent)}
+.log-box.on{background:var(--accent);border-color:var(--accent)}
+.log-cnt{font-size:13px;color:var(--ink3);font-variant-numeric:tabular-nums;margin-left:auto}
+.log-opts2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.log-opt{border:1px solid var(--line2);border-radius:12px;background:var(--raised);padding:12px 16px;min-height:64px;display:flex;gap:14px;align-items:flex-start}
+.log-opt.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:#5aa2ff14}
+.log-opt .t{font-size:15px;font-weight:600}.log-opt .s{font-size:13px;color:var(--muted);margin-top:2px}
+.log-radio{width:22px;height:22px;border-radius:50%;border:2px solid var(--ink3);flex:none;margin-top:1px}
+.log-opt.on .log-radio{border-color:var(--accent);box-shadow:inset 0 0 0 4px var(--panel);background:var(--accent)}
+.log-opts1{display:flex;flex-direction:column;gap:10px}
+.log-warnline{font-size:13px;color:var(--warn);margin-top:6px}
+.log-rec-tag{font-size:12px;font-weight:600;color:var(--ok);border:1px solid #8fbf8a66;border-radius:6px;padding:1px 6px;margin-left:8px}
+.log-file{font-size:13px;color:var(--muted);margin-top:16px}
+.log-file .mono{color:var(--text)}
+</style></head><body>
+<div class="screen" style="position:relative">
+<main class="main">
+<div class="ph"><h1>Log</h1><span class="status">Live &middot; 1,516 of 4,084 lines</span><span class="sp"></span><span class="btn">Pause</span><span class="btn">Clear view</span><span class="btn pri">Save&hellip;</span></div>
+<div class="card grow log-card">
+<div class="row log-tools"><div class="log-search grow"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg> Search text, tag or PID</div><span class="btn">Filter <span class="log-badge">2 tags</span> &#9662;</span></div>
+<div class="log-list"><div class="log-ln log-sec"><span class="log-tm">22:23:30</span><span class="log-lv i">I</span><span class="log-tag">adbd</span><div class="log-msg">host-43: destroying transport</div></div><div class="log-ln"><span class="log-tm"></span><span class="log-lv i">I</span><span class="log-tag">adbd</span><div class="log-msg">BlockingConnectionAdapter(host-43): stopping</div></div><div class="log-ln"><span class="log-tm"></span><span class="log-lv d">D</span><span class="log-tag">CarService</span><div class="log-msg">onPropertyChange 0x11600207 area 0</div></div><div class="log-ln log-sec"><span class="log-tm">22:23:31</span><span class="log-lv i">I</span><span class="log-tag">ActivityManager</span><div class="log-msg">Start proc 8123:com.android.settings for service</div></div><div class="log-ln"><span class="log-tm"></span><span class="log-lv w">W</span><span class="log-tag">AudioFlinger</span><div class="log-msg">write blocked for 104 ms, 2 delayed writes</div></div><div class="log-ln"><span class="log-tm"></span><span class="log-lv d">D</span><span class="log-tag">InputDispatcher</span><div class="log-msg">Delivering touch to window com.ex5.devtool/.MainActivity</div></div><div class="log-ln err open"><span class="log-tm"></span><span class="log-lv e">E</span><span class="log-tag">warnmiddlewareservice</span><div class="log-msg">repeat time stamp<div class="log-meta">PID 8823 &middot; 22:23:31.970</div></div></div><div class="log-ln log-sec"><span class="log-tm">22:23:32</span><span class="log-lv i">I</span><span class="log-tag">devtool</span><div class="log-msg">VHAL :40004 connected</div></div><div class="log-ln"><span class="log-tm"></span><span class="log-lv d">D</span><span class="log-tag">SurfaceFlinger</span><div class="log-msg">Display 0 refresh rate 60 Hz, vsync period 16.67 ms</div></div><div class="log-ln"><span class="log-tm"></span><span class="log-lv i">I</span><span class="log-tag">PackageManager</span><div class="log-msg">Package com.example.player scanned in 12 ms</div></div><div class="log-ln log-sec"><span class="log-tm">22:23:33</span><span class="log-lv w">W</span><span class="log-tag">PowerHAL</span><div class="log-msg">Hint LAUNCH ignored: boost already active</div></div><div class="log-ln"><span class="log-tm"></span><span class="log-lv i">I</span><span class="log-tag">adbd</span><div class="log-msg">host-44: authentication not required</div></div><div class="log-ln err"><span class="log-tm"></span><span class="log-lv e">E</span><span class="log-tag">CarPowerManager</span><div class="log-msg">State change WAIT_FOR_VHAL timed out after 5000 ms</div></div></div>
+<div class="log-follow">Following new lines &middot; tap a line to see it whole</div>
+</div>
+<div class="card log-rec"><span class="sw"></span><div class="grow"><div class="t">Record in the background</div><div class="s">Keeps logging after you leave this page, up to 200 MB. Saved logs go to Files &rsaquo; Logs.</div></div><span class="muted" style="font-size:13px">Off &middot; last recording 38.2 MB</span></div>
+</main>
+<nav class="rail"><div class="brand">EX5 Dev Tool</div><div class="grp">Connect</div><a class="">ADB<span class="dot"></span></a><a class="">Remote</a><div class="grp">Look</div><a class="">System</a><a class="">Tasks</a><a class="">Signals</a><a class="on">Log</a><div class="grp">Manage</div><a class="">Apps</a><a class="">Files</a><a class="">Risky actions</a><div style="height:10px"></div><a class="">About</a><div class="foot">Offline · sends no data out</div></nav>
+<div class="scrim"><div class="dlg log-dlg">
+<h3>Filter log</h3><div class="log-dsub">Changes the view right away. Save &rsaquo; This view keeps the same filter.</div>
+<div class="log-cap">Levels</div><div class="log-chips"><span class="log-chip off"><i style="background:var(--ink3)"></i>Verbose</span><span class="log-chip"><i style="background:var(--muted)"></i>Debug</span><span class="log-chip"><i style="background:var(--ok)"></i>Info</span><span class="log-chip"><i style="background:var(--warn)"></i>Warning</span><span class="log-chip"><i style="background:var(--bad)"></i>Error</span></div>
+<div class="log-cap" style="display:flex">Tags &middot; 2 picked<span style="margin-left:auto;font-weight:400;letter-spacing:0;text-transform:none;color:var(--ink3)">Most lines first</span></div><div class="log-find"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg> Find a tag</div><div class="log-tags"><div class="log-tagrow"><span class="log-box on">&#10003;</span><span>adbd</span><span class="log-cnt">1,204 lines</span></div><div class="log-tagrow"><span class="log-box on">&#10003;</span><span>CarService</span><span class="log-cnt">312 lines</span></div><div class="log-tagrow"><span class="log-box"></span><span>ActivityManager</span><span class="log-cnt">588 lines</span></div><div class="log-tagrow"><span class="log-box"></span><span>AudioFlinger</span><span class="log-cnt">240 lines</span></div><div class="log-tagrow"><span class="log-box"></span><span>InputDispatcher</span><span class="log-cnt">198 lines</span></div><div class="log-tagrow"><span class="log-box"></span><span>PackageManager</span><span class="log-cnt">120 lines</span></div><div class="log-tagrow"><span class="log-box"></span><span>SurfaceFlinger</span><span class="log-cnt">96 lines</span></div></div>
+<div class="acts" style="justify-content:space-between"><span class="btn ghost">Clear tags</span><span class="btn pri">Done</span></div>
+</div></div>
+</div></body></html>

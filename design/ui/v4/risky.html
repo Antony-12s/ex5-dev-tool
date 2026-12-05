@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>v4 Risky actions</title>
+<link rel="stylesheet" href="base.css">
+<style>
+/* Risky actions page only */
+.risky-state{display:inline-flex;align-items:center;gap:8px}
+.risky-state i{width:10px;height:10px;border-radius:50%;background:var(--ok);flex:none}
+.risky-main{display:flex;flex-direction:column;flex:1;min-height:0}
+.risky-act{display:flex;align-items:center;gap:20px;padding:18px 4px;flex:1}
+.risky-act + .risky-act{border-top:1px solid var(--line)}
+.risky-ico{width:60px;height:60px;border-radius:16px;background:#e5484d1a;display:flex;align-items:center;justify-content:center;flex:none}
+.risky-ico svg{width:30px;height:30px;stroke:#ff8a8d;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.risky-t{font-size:22px;font-weight:600;margin-bottom:4px}
+.risky-s{font-size:15px;color:var(--muted);max-width:600px}
+.risky-btn{height:56px;min-width:250px;font-size:16px}
+.risky-foot{display:flex;align-items:center;gap:24px;padding-top:14px;border-top:1px solid var(--line)}
+.risky-foot .risky-else{font-size:13px;color:var(--ink3)}
+.risky-foot .risky-else b{font-weight:400;color:var(--muted)}
+.risky-hist{flex:none}
+.risky-hist .li{min-height:46px;padding:6px 4px}
+.risky-time{width:120px;flex:none;font-size:13px;color:var(--ink3)}
+.risky-res{font-size:13px;display:inline-flex;align-items:center;gap:8px}
+.risky-res i{width:8px;height:8px;border-radius:50%;background:currentColor}
+</style></head><body>
+<div class="screen" style="position:relative">
+<main class="main">
+  <div class="ph"><h1>Risky actions</h1><span class="status risky-state"><i></i>Parked in P, both actions are unlocked · no Remote PC connected</span><span class="sp"></span></div>
+
+  <div class="card risky-main">
+    <div class="risky-act">
+      <div class="risky-ico"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg></div>
+      <div class="grow">
+        <div class="risky-t">Restart adbd</div>
+        <div class="risky-s">Every adb link drops for a few seconds, then wireless ADB comes back by itself.</div>
+      </div>
+      <span class="btn danger risky-btn">Restart<span class="need">P · PIN</span></span>
+    </div>
+    <div class="risky-act">
+      <div class="risky-ico"><svg viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.6 6.6a8 8 0 1 0 10.8 0"/></svg></div>
+      <div class="grow">
+        <div class="risky-t">Reboot head unit</div>
+        <div class="risky-s">Screen, maps and music stop for about 60-90 s. Wireless ADB returns after boot.</div>
+      </div>
+      <span class="btn danger risky-btn">Hold to reboot<span class="need">3 s · P · PIN</span></span>
+    </div>
+    <div class="risky-foot">
+      <div class="details">Details</div>
+      <div class="risky-else grow">Install APK, Clean uninstall and Install verification keep their guards on <b>Files</b>, <b>Apps</b> and <b>ADB</b>.</div>
+    </div>
+  </div>
+
+  <div class="card risky-hist">
+    <h2>Recent</h2>
+    <div class="list">
+      <div class="li"><span class="risky-time">Today 21:58</span><span class="grow t">Restart adbd</span><span class="risky-res ok"><i></i>Back after 4 s</span></div>
+      <div class="li"><span class="risky-time">Yesterday 18:40</span><span class="grow t">Reboot head unit</span><span class="risky-res muted"><i></i>Sent · screen went dark</span></div>
+      <div class="li"><span class="risky-time">Yesterday 18:31</span><span class="grow t">Restart adbd</span><span class="risky-res bad"><i></i>Not back within 12 s</span></div>
+      <div class="li"><span class="risky-time">2 Dec 09:12</span><span class="grow t">Reboot head unit</span><span class="risky-res bad"><i></i>Not sent · root helper did not answer</span></div>
+    </div>
+  </div>
+</main>
+<nav class="rail"><div class="brand">EX5 Dev Tool</div><div class="grp">Connect</div><a class="">ADB<span class="dot"></span></a><a class="">Remote</a><div class="grp">Look</div><a class="">System</a><a class="">Tasks</a><a class="">Signals</a><a class="">Log</a><div class="grp">Manage</div><a class="">Apps</a><a class="">Files</a><a class="on">Risky actions</a><div style="height:10px"></div><a class="">About</a><div class="foot">Offline · sends no data out</div></nav>
+</div></body></html>

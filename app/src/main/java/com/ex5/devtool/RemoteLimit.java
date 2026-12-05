@@ -1,6 +1,6 @@
 package com.ex5.devtool;
 
-/** Remote session length: the steps the car-screen slider can pick. 0 means no limit. Pure, no Android types. */
+/** Remote session length: the steps the car-screen stepper can pick. 0 means no limit. Pure, no Android types. */
 public final class RemoteLimit {
     public static final int[] MINUTES = {15, 30, 45, 60, 90, 120, 0};
     public static final int DEFAULT_MINUTES = 60;
@@ -20,6 +20,18 @@ public final class RemoteLimit {
         int h = minutes / 60, m = minutes % 60;
         if (m == 0) return h + " h";
         return h + " h " + m + " min";
+    }
+
+    /** Stepper: the next step from a stored minute value, -1 = down, +1 = up; stays put at either end. */
+    public static int step(int minutes, int dir) {
+        int i = Math.max(0, Math.min(MINUTES.length - 1, stepOf(minutes) + Integer.signum(dir)));
+        return MINUTES[i];
+    }
+
+    /** False at the matching end, so the stepper can dim its - or + button. */
+    public static boolean canStep(int minutes, int dir) {
+        int i = stepOf(minutes) + Integer.signum(dir);
+        return dir != 0 && i >= 0 && i < MINUTES.length;
     }
 
     /** When the session ends, in epoch ms. No limit never ends by timer. */

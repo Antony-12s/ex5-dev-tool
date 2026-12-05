@@ -1,0 +1,124 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>v4 About · licenses</title>
+<link rel="stylesheet" href="base.css">
+<style>
+/* About page only */
+.about-body{flex:1;min-height:0;display:grid;grid-template-columns:330px 1fr;gap:32px}
+.about-id{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;padding:0 8px}
+.about-logo{width:88px;height:88px;margin-bottom:10px}
+.about-name{font-size:26px;font-weight:600}
+.about-ver{font-size:17px}
+.about-meta{font-size:13px;color:var(--muted)}
+.about-src{margin-top:22px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.about-src .qr{width:124px;height:124px;border-radius:10px;display:block}
+.about-src .about-url{font-size:13px;color:var(--muted)}
+.about-btns{margin-top:22px;width:100%;display:flex;flex-direction:column;gap:12px}
+.about-btns .btn{width:100%}
+.about-btns svg{width:20px;height:20px;stroke:var(--text);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.about-right{display:flex;flex-direction:column;gap:16px;min-height:0}
+.about-car{flex:1;display:flex;flex-direction:column}
+.about-facts{display:flex;flex-direction:column;flex:1;justify-content:space-around}
+.about-fact{display:flex;align-items:baseline;min-height:44px;align-items:center}
+.about-fact .k{width:180px;flex:none;color:var(--muted)}
+.about-fact .v{font-size:16px}
+.about-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ok);margin-right:8px;vertical-align:1px}
+.about-never{font-size:13px;color:var(--ink3);margin-top:8px}
+.about-dbg{display:flex;align-items:center;gap:12px}
+.about-dbg .about-dt{font-size:17px;font-weight:600}
+.about-dbg .about-ds{font-size:13px;color:var(--muted);margin-top:2px}
+.about-fold{color:var(--muted)}
+.about-fold::before{content:"\25B8";font-size:13px}
+/* dialogs (about-dlg-*) */
+.about-kofi{width:470px;text-align:center}
+.about-kofi h3{margin-bottom:4px}
+.about-kofi .qr{width:280px;height:280px;border-radius:14px;display:block;margin:18px auto 0}
+.about-mockqr{font-size:12px;color:var(--ink3);margin-top:6px}
+.about-kurl{font-size:20px;font-weight:600;margin-top:14px}
+.about-knote{font-size:13px;color:var(--muted);margin-top:4px}
+.about-kofi .acts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.about-lic{width:900px}
+.about-lic-cols{display:grid;grid-template-columns:270px 1fr;gap:20px;margin-top:18px}
+.about-lic-list{display:flex;flex-direction:column;gap:6px}
+.about-lic-it{min-height:64px;padding:10px 14px;border-radius:12px;display:flex;flex-direction:column;justify-content:center}
+.about-lic-it.on{background:var(--raised);box-shadow:inset 3px 0 0 var(--accent)}
+.about-lic-it .t{font-size:15px}
+.about-lic-it .s{font-size:13px;color:var(--muted)}
+.about-lic-text{height:372px;overflow:hidden;position:relative;background:var(--inset);border:1px solid var(--line);border-radius:12px;padding:16px 18px;font-family:Consolas,"Cascadia Mono",monospace;font-size:13px;line-height:1.55;color:var(--text);white-space:pre-wrap}
+.about-lic-text::after{content:"";position:absolute;left:0;right:0;bottom:0;height:56px;background:linear-gradient(transparent,var(--inset))}
+.about-lic .acts{justify-content:space-between;align-items:center}
+</style></head><body>
+<div class="screen" style="position:relative">
+<main class="main">
+  <div class="ph"><h1>About</h1><span class="status">Read-only: nothing on this page changes the car</span><span class="sp"></span></div>
+
+  <div class="about-body">
+    <section class="about-id">
+      <svg class="about-logo" viewBox="0 0 64 64" role="img" aria-label="EX5 Dev Tool logo"><rect x=".5" y=".5" width="63" height="63" rx="14" fill="#131312" stroke="#2c2c28"/><path d="M14 44 A20 20 0 1 1 50 44" fill="none" stroke="#ecebe5" stroke-width="4" stroke-linecap="round"/><path d="M44 18 A20 20 0 0 1 50 44" fill="none" stroke="#5aa2ff" stroke-width="4" stroke-linecap="round"/><text x="32" y="40" text-anchor="middle" font-family="Segoe UI,Arial" font-weight="800" font-size="17" fill="#ecebe5">Dev</text></svg>
+      <div class="about-name">EX5 Dev Tool</div>
+      <div class="about-ver">Version 0.1.0 <span class="muted">(code 1)</span></div>
+      <div class="about-meta">Commit 5c42258 · built 4 Dec 2026, 22:10</div>
+      <div class="about-meta">Debug key · GPL-3.0</div>
+      <div class="about-src">
+        <svg viewBox="-2 -2 29 29" class="qr" role="img" aria-label="Mock QR, does not scan"><rect x="-2" y="-2" width="29" height="29" fill="#ecebe5"/><path fill="#131312" d="M0 0h7v1h-7zM8 0h1v1h-1zM11 0h1v1h-1zM14 0h1v1h-1zM18 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM9 1h3v1h-3zM14 1h1v1h-1zM18 1h1v1h-1zM24 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM10 2h2v1h-2zM13 2h4v1h-4zM18 2h1v1h-1zM20 2h3v1h-3zM24 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM8 3h2v1h-2zM15 3h2v1h-2zM18 3h1v1h-1zM20 3h3v1h-3zM24 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM12 4h4v1h-4zM18 4h1v1h-1zM20 4h3v1h-3zM24 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM10 5h1v1h-1zM13 5h2v1h-2zM16 5h1v1h-1zM18 5h1v1h-1zM24 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h7v1h-7zM9 7h2v1h-2zM13 7h3v1h-3zM1 8h4v1h-4zM6 8h2v1h-2zM9 8h2v1h-2zM12 8h1v1h-1zM14 8h4v1h-4zM20 8h1v1h-1zM22 8h2v1h-2zM1 9h1v1h-1zM3 9h2v1h-2zM7 9h4v1h-4zM12 9h1v1h-1zM14 9h2v1h-2zM20 9h2v1h-2zM24 9h1v1h-1zM0 10h1v1h-1zM3 10h1v1h-1zM6 10h1v1h-1zM8 10h3v1h-3zM12 10h1v1h-1zM14 10h1v1h-1zM17 10h2v1h-2zM20 10h2v1h-2zM0 11h1v1h-1zM2 11h4v1h-4zM7 11h3v1h-3zM11 11h2v1h-2zM18 11h3v1h-3zM24 11h1v1h-1zM3 12h1v1h-1zM5 12h2v1h-2zM14 12h1v1h-1zM18 12h1v1h-1zM23 12h1v1h-1zM1 13h1v1h-1zM7 13h1v1h-1zM10 13h1v1h-1zM12 13h1v1h-1zM14 13h1v1h-1zM17 13h1v1h-1zM22 13h3v1h-3zM1 14h2v1h-2zM5 14h2v1h-2zM8 14h1v1h-1zM10 14h2v1h-2zM14 14h5v1h-5zM20 14h1v1h-1zM22 14h2v1h-2zM4 15h2v1h-2zM7 15h4v1h-4zM13 15h2v1h-2zM18 15h1v1h-1zM21 15h3v1h-3zM0 16h1v1h-1zM3 16h1v1h-1zM5 16h5v1h-5zM11 16h4v1h-4zM16 16h1v1h-1zM18 16h1v1h-1zM20 16h1v1h-1zM9 17h6v1h-6zM18 17h1v1h-1zM20 17h3v1h-3zM0 18h7v1h-7zM10 18h1v1h-1zM13 18h6v1h-6zM21 18h2v1h-2zM0 19h1v1h-1zM6 19h1v1h-1zM8 19h1v1h-1zM13 19h1v1h-1zM15 19h1v1h-1zM20 19h1v1h-1zM0 20h1v1h-1zM2 20h3v1h-3zM6 20h1v1h-1zM9 20h1v1h-1zM12 20h3v1h-3zM18 20h1v1h-1zM20 20h1v1h-1zM22 20h2v1h-2zM0 21h1v1h-1zM2 21h3v1h-3zM6 21h1v1h-1zM8 21h2v1h-2zM17 21h2v1h-2zM20 21h1v1h-1zM0 22h1v1h-1zM2 22h3v1h-3zM6 22h1v1h-1zM9 22h2v1h-2zM13 22h1v1h-1zM18 22h1v1h-1zM22 22h1v1h-1zM0 23h1v1h-1zM6 23h1v1h-1zM8 23h1v1h-1zM13 23h1v1h-1zM15 23h1v1h-1zM18 23h4v1h-4zM24 23h1v1h-1zM0 24h7v1h-7zM8 24h2v1h-2zM12 24h1v1h-1zM14 24h3v1h-3zM18 24h2v1h-2zM21 24h1v1h-1zM23 24h1v1h-1z"/></svg>
+        <div class="about-url">github.com/Antony-12s/ex5-dev-tool</div>
+      </div>
+      <div class="about-btns">
+        <span class="btn"><svg viewBox="0 0 24 24"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M9 3.5c-.6.8-.6 1.7 0 2.5M12.5 3.5c-.6.8-.6 1.7 0 2.5"/></svg>Support on Ko-fi</span>
+        <span class="btn">Licenses</span>
+      </div>
+    </section>
+
+    <div class="about-right">
+      <div class="card about-car">
+        <h2>This car</h2>
+        <div class="about-facts">
+          <div class="about-fact"><span class="k">Model</span><span class="v">Geely EX5</span></div>
+          <div class="about-fact"><span class="k">Android</span><span class="v">11 (SDK 30) · userdebug</span></div>
+          <div class="about-fact"><span class="k">Product</span><span class="v">antora1000_e245_plus_car</span></div>
+          <div class="about-fact"><span class="k">Active slot</span><span class="v">A</span></div>
+          <div class="about-fact"><span class="k">This app runs as</span><span class="v">User 11</span></div>
+          <div class="about-fact"><span class="k">Root helper (GMW)</span><span class="v ok"><span class="about-dot"></span>Ready</span></div>
+          <div class="about-fact"><span class="k">SELinux</span><span class="v">Permissive</span></div>
+          <div class="about-fact"><span class="k">Wireless ADB</span><span class="v">On · port 5566 · stays on after reboot</span></div>
+        </div>
+        <div class="about-never">Never shown here: VIN, GPS, Wi-Fi names, IP addresses.</div>
+      </div>
+
+      <div class="card about-dbg">
+        <div class="grow">
+          <div class="about-dt">Debug info</div>
+          <div class="about-ds">Masked text to paste into a bug report</div>
+        </div>
+        <span class="btn ghost about-fold">Show</span>
+        <span class="btn">Save .txt</span>
+        <span class="btn pri">Copy</span>
+      </div>
+    </div>
+  </div>
+</main>
+<!-- page above is dimmed by the scrim -->
+<nav class="rail"><div class="brand">EX5 Dev Tool</div><div class="grp">Connect</div><a class="">ADB<span class="dot"></span></a><a class="">Remote</a><div class="grp">Look</div><a class="">System</a><a class="">Tasks</a><a class="">Signals</a><a class="">Log</a><div class="grp">Manage</div><a class="">Apps</a><a class="">Files</a><a class="">Risky actions</a><div style="height:10px"></div><a class="on">About</a><div class="foot">Offline · sends no data out</div></nav>
+<div class="scrim"><div class="dlg about-lic">
+  <h3>Licenses</h3>
+  <div class="muted" style="font-size:13px">Open-source parts inside this app. Tap one to read its license.</div>
+  <div class="about-lic-cols">
+    <div class="about-lic-list">
+      <div class="about-lic-it on"><span class="t">tailcat 0.8.0</span><span class="s">BSD-3-Clause · Remote tunnel</span></div>
+      <div class="about-lic-it"><span class="t">ZXing core 3.5.3</span><span class="s">Apache-2.0 · QR codes</span></div>
+      <div class="about-lic-it"><span class="t">EX5 Dev Tool</span><span class="s">GPL-3.0 · this app</span></div>
+      <div class="about-lic-it"><span class="t">Thanks</span><span class="s">Custom Profiles, EVCC · ideas only</span></div>
+    </div>
+    <div class="about-lic-text">[copyright line from tailcat's LICENSE file]
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.</div>
+  </div>
+  <div class="acts"><span class="dim" style="font-size:13px">Texts ship inside the APK and are read from there.</span><span class="btn">Close</span></div>
+</div></div>
+</div></body></html>

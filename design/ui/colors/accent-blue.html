@@ -1,0 +1,135 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>apps A</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:800px;overflow:hidden;background:#131312;color:#ecebe5;font-family:"Segoe UI",system-ui,sans-serif}
+.app{display:flex;height:800px}
+.main{flex:1;padding:22px 24px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.rail{width:250px;background:#1b1b19;border-left:1px solid #2c2c28;padding:18px 14px;display:flex;flex-direction:column}
+.brand{font-weight:600;font-size:18px;margin:4px 8px 18px}
+.nav{padding:11px 14px;border-radius:10px;color:#aeaba1;font-size:15px;margin-bottom:2px}
+.nav.on{background:#262622;color:#ecebe5;border:1px solid #2c2c28}
+.foot{margin-top:auto;color:#aeaba1;font-size:12px;padding:8px}
+.cap{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#aeaba1}
+.card{background:#1b1b19;border:1px solid #2c2c28;border-radius:16px;padding:20px}
+.mono{font-family:Consolas,"Courier New",monospace}
+.muted{color:#aeaba1}
+.btn{display:inline-block;padding:12px 18px;border-radius:12px;font-size:15px;border:1px solid #2c2c28;background:#262622;color:#ecebe5;text-align:center}
+.btn.acc{background:#5aa2ff;border-color:#5aa2ff;color:#131312;font-weight:600}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#5aa2ff;margin-right:8px}
+.sw{width:46px;height:26px;border-radius:13px;background:#2c2c28;position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#aeaba1}
+.sw.on{background:#5aa2ff}.sw.on::after{left:23px;background:#131312}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.perm{padding:18px 0;border-bottom:1px solid #2c2c28}
+.perm:last-child{border-bottom:0}
+.pname{font-size:17px;font-weight:600}
+.pdesc{font-size:13px;color:#aeaba1;margin-top:4px}
+.note{font-size:12px;color:#aeaba1;margin-top:12px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;flex:1;min-height:0}
+.ringwrap{position:relative;width:250px;height:250px;margin:14px auto 0}
+.ringwrap svg{width:250px;height:250px;transform:rotate(-90deg)}
+.ringtxt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+
+.idbig{font-family:Consolas,monospace;font-size:44px;font-weight:600;letter-spacing:.08em;color:#ecebe5}
+.idchip{display:inline-flex;align-items:center;gap:12px;background:#131312;border:1px solid #2c2c28;border-radius:14px;padding:12px 20px}
+.step{display:inline-flex;width:24px;height:24px;border-radius:50%;background:#5aa2ff;color:#131312;font-weight:700;font-size:13px;align-items:center;justify-content:center;margin-right:10px}
+.c{text-align:center}
+.icb{width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid #2c2c28;background:#131312}
+.icb.on{border-color:#5aa2ff}.icb svg{width:26px;height:26px}
+.line{flex:1;height:2px;background:#2c2c28;margin-top:28px}.line.on{background:#5aa2ff}
+.ic{display:flex;flex-direction:column;align-items:center;gap:8px;width:96px;font-size:13px;color:#aeaba1}
+.ic b{color:#ecebe5;font-weight:600}
+
+.pr{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #2c2c28}
+.pr:last-child{border-bottom:0}
+.pn{font-size:16px;font-weight:600;display:flex;align-items:center;gap:8px}
+.pd{font-size:12px;color:#aeaba1;margin-top:3px}
+.pin{font-size:10px;letter-spacing:.08em;color:#5aa2ff;border:1px solid #5aa2ff55;border-radius:6px;padding:1px 6px;font-weight:600}
+.grp{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#aeaba1;margin-top:14px}
+.seg{display:flex;background:#131312;border:1px solid #2c2c28;border-radius:12px;padding:4px;margin-top:10px}
+.seg span{flex:1;text-align:center;padding:9px 0;border-radius:9px;font-size:14px;color:#aeaba1}
+.seg span.on{background:#5aa2ff;color:#131312;font-weight:600}
+.mini{display:flex;background:#131312;border:1px solid #2c2c28;border-radius:10px;padding:3px;flex:none}
+.mini span{min-width:44px;text-align:center;padding:5px 8px;border-radius:7px;font-size:13px;color:#aeaba1;font-weight:600}
+.mini span.on{background:#2c2c28;color:#ecebe5}
+
+.tile{background:#131312;border:1px solid #2c2c28;border-radius:14px;padding:14px 16px}
+.k{font-size:12px;color:#aeaba1}.v{font-family:Consolas,monospace;font-size:22px;font-weight:600;margin-top:6px}
+.sub{font-size:12px;color:#aeaba1;margin-top:4px;font-family:Consolas,monospace}
+.barw{height:8px;background:#2c2c28;border-radius:4px;margin-top:10px;overflow:hidden}.barw i{display:block;height:100%;background:#5aa2ff;border-radius:4px}
+.g{display:grid;gap:12px}
+.spark{display:flex;align-items:flex-end;gap:3px;height:40px;margin-top:10px}.spark i{flex:1;background:#5aa2ff99;border-radius:2px}
+.cores{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-top:10px}.cores div{background:#131312;border:1px solid #2c2c28;border-radius:8px;padding:6px 0;text-align:center;font-family:Consolas,monospace;font-size:11px;color:#aeaba1}
+.cores b{display:block;color:#ecebe5;font-size:13px}
+.li{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #2c2c28;font-size:14px}.li span:first-child{color:#aeaba1}.li span:last-child{font-family:Consolas,monospace}
+.ip{font-family:Consolas,monospace;font-size:14px;line-height:1.9}
+.ip b{color:#aeaba1;font-weight:400;display:inline-block;width:90px}
+
+.seg2{display:flex;background:#131312;border:1px solid #2c2c28;border-radius:12px;padding:4px}
+.seg2 span{padding:8px 16px;border-radius:9px;font-size:14px;color:#aeaba1}.seg2 span.on{background:#262622;color:#ecebe5;font-weight:600}
+.th,.tr{display:grid;grid-template-columns:2.4fr .8fr .9fr 1.4fr 1fr 1fr;align-items:center;gap:10px;padding:0 16px}
+.th{white-space:nowrap;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#aeaba1;padding-bottom:8px}
+.tr{padding:11px 16px;border-top:1px solid #1f1f1c;font-size:14px}
+.tr .n{font-weight:600}.tr .p{font-family:Consolas,monospace;font-size:11px;color:#aeaba1;margin-top:2px}
+.num{font-family:Consolas,monospace;text-align:right}
+.mb{display:flex;align-items:center;gap:8px}.mb i{display:block;height:6px;border-radius:3px;background:#5aa2ff}
+.ub{font-size:11px;font-weight:700;border-radius:6px;padding:2px 7px;font-family:Consolas,monospace}
+.u0{background:#26303a;color:#9cc3ea}.u11{background:#2d2a1f;color:#e8c77a}.us{background:#3a2222;color:#f08a84}
+.stop{border:1px solid #2c2c28;background:#262622;border-radius:10px;padding:7px 0;text-align:center;font-size:13px}
+.stop.sys{border-color:#e5534b88;color:#f08a84}
+.grp{display:flex;align-items:center;gap:10px;padding:12px 16px 6px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#aeaba1}
+
+.wt{display:flex;flex-direction:column;flex:1;min-height:0;background:#1b1b19;border:1px solid #2c2c28;border-radius:16px;overflow:hidden}
+.tb{display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid #2c2c28;font-size:14px}
+.tb .t{font-size:18px;font-weight:600;margin-right:auto}
+.pill{padding:6px 12px;border-radius:8px;color:#aeaba1;font-size:13px}.pill.on{background:#262622;color:#ecebe5}
+.hd{display:grid;grid-template-columns:3.2fr 1fr 1fr 1fr 1fr 1.25fr;padding:0 18px}
+.hd .big{font-size:22px;font-weight:600;font-family:Consolas,monospace;text-align:right;padding-top:12px;color:#ecebe5}
+.hd .lb{font-size:13px;color:#aeaba1;text-align:right;padding:4px 0 10px}
+.hd .lb.l{text-align:left}
+.gr{display:grid;grid-template-columns:3.2fr 1fr 1fr 1fr 1fr 1.25fr;align-items:center;padding:0 18px;border-bottom:1px solid #1f1f1c;min-height:44px}
+.gr.child{background:#151514;min-height:38px}
+.gr.sec{background:#131312;min-height:34px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#aeaba1}
+.nm{display:flex;align-items:center;gap:10px;font-size:14px}
+.nm.c{padding-left:34px;color:#aeaba1}
+.chev{width:14px;color:#aeaba1;font-size:12px}
+.badge{font-size:10px;font-weight:700;border-radius:5px;padding:2px 6px;font-family:Consolas,monospace}
+.u0{background:#26303a;color:#9cc3ea}.u11{background:#2d2a1f;color:#e8c77a}
+.cell{height:100%;display:flex;align-items:center;justify-content:flex-end;padding:0 10px;font-family:Consolas,monospace;font-size:14px;color:#ecebe5}
+.stat{font-size:13px;color:#aeaba1}
+.fs{justify-self:end;border:1px solid #2c2c28;background:#262622;border-radius:8px;padding:6px 12px;font-size:13px}
+.fs.sys{border-color:#e5534b88;color:#f08a84}
+.none{font-size:12px;color:#6b6a63;justify-self:end}
+
+.ov{position:absolute;inset:0;background:#0009}
+.drawer{position:absolute;top:16px;right:18px;bottom:16px;width:400px;background:#1b1b19;border:1px solid #3a3a35;border-radius:16px;box-shadow:-18px 0 40px #000a;padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.dlg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:760px;background:#1b1b19;border:1px solid #3a3a35;border-radius:16px;padding:22px 24px;box-shadow:0 20px 60px #000c}
+.ah{display:flex;align-items:center;gap:12px}
+.ai{width:44px;height:44px;border-radius:12px;background:#2d2a1f;color:#e8c77a;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px}
+.at{font-size:18px;font-weight:600}.ap{font-family:Consolas,monospace;font-size:12px;color:#aeaba1;margin-top:2px}
+.x{margin-left:auto;color:#aeaba1;font-size:20px}
+.kv{display:grid;grid-template-columns:110px 1fr;row-gap:7px;font-size:13px}.kv span:nth-child(odd){color:#aeaba1}.kv span:nth-child(even){font-family:Consolas,monospace}
+.ptab{display:flex;gap:6px}.ptab span{padding:5px 11px;border-radius:8px;font-size:12px;color:#aeaba1;border:1px solid #2c2c28}.ptab span.on{background:#262622;color:#ecebe5}
+.pl{background:#131312;border:1px solid #2c2c28;border-radius:12px;padding:4px 12px;flex:1;min-height:0;overflow:hidden}
+.plr{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid #1f1f1c;font-size:12px;font-family:Consolas,monospace}
+.plr:last-child{border-bottom:0}
+.ok{color:#5bc27a}.bad{color:#f08a84}.dim{color:#6b6a63}
+.acts{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.ab{border:1px solid #2c2c28;background:#262622;border-radius:10px;padding:10px 0;text-align:center;font-size:13px}
+.ab.red{border-color:#e5534b88;color:#f08a84}
+.hint{font-size:11px;color:#aeaba1;line-height:1.5}
+.sel{background:#262622 !important;outline:1px solid #5aa2ff66}
+</style></head><body><div class="app"><main class="main" style="padding:16px 18px;position:relative"><section class="wt"><div class="tb"><div class="t">Apps</div><div class="pill on">All 42</div><div class="pill">User 0</div><div class="pill">User 11</div><div class="pill">System</div><div class="pill">Disabled 1</div></div>
+<div style="padding:14px 18px;border-bottom:1px solid #2c2c28;display:flex;flex-direction:column;gap:8px">
+<div class="row"><div><div class="k" style="font-size:13px">Internal Storage</div><div style="font-size:26px;font-weight:700;margin-top:2px">95% <span style="font-size:15px;font-weight:600;color:#aeaba1">used</span></div></div>
+<div style="text-align:right"><div class="btn acc" style="padding:10px 26px">Manage</div></div></div>
+<div class="row" style="font-size:12px;color:#aeaba1;margin-top:-2px"><span>16.3 GB used</span><span>17.2 GB</span></div>
+<div style="display:flex;height:16px;margin-top:-4px"><div style="flex:22;background:#8a8780;border-radius:7px 0 0 7px;margin-right:2px"></div><div style="flex:3;background:#a05cc0;margin-right:2px"></div><div style="flex:20;background:#e0a040;margin-right:2px"></div><div style="flex:14;background:#d0453d;margin-right:2px"></div><div style="flex:30;background:#7fe0a0;margin-right:2px"></div><div style="flex:4;background:#5b8def;margin-right:2px"></div><div style="flex:7;background:#3a3a35;border-radius:0 7px 7px 0;margin-right:2px"></div></div><div><span style="display:inline-flex;align-items:center;gap:6px;margin-right:16px;font-size:12px;color:#aeaba1"><i style="width:9px;height:9px;border-radius:3px;background:#8a8780;display:inline-block"></i>System</span><span style="display:inline-flex;align-items:center;gap:6px;margin-right:16px;font-size:12px;color:#aeaba1"><i style="width:9px;height:9px;border-radius:3px;background:#a05cc0;display:inline-block"></i>Dev Tool</span><span style="display:inline-flex;align-items:center;gap:6px;margin-right:16px;font-size:12px;color:#aeaba1"><i style="width:9px;height:9px;border-radius:3px;background:#e0a040;display:inline-block"></i>Apps</span><span style="display:inline-flex;align-items:center;gap:6px;margin-right:16px;font-size:12px;color:#aeaba1"><i style="width:9px;height:9px;border-radius:3px;background:#d0453d;display:inline-block"></i>App data</span><span style="display:inline-flex;align-items:center;gap:6px;margin-right:16px;font-size:12px;color:#aeaba1"><i style="width:9px;height:9px;border-radius:3px;background:#7fe0a0;display:inline-block"></i>Media & files</span><span style="display:inline-flex;align-items:center;gap:6px;margin-right:16px;font-size:12px;color:#aeaba1"><i style="width:9px;height:9px;border-radius:3px;background:#5b8def;display:inline-block"></i>Logs</span><span style="display:inline-flex;align-items:center;gap:6px;margin-right:16px;font-size:12px;color:#aeaba1"><i style="width:9px;height:9px;border-radius:3px;background:#3a3a35;display:inline-block"></i>Free</span></div></div><div style="display:grid;grid-template-columns:380px 1fr;flex:1;min-height:0">
+<div style="border-right:1px solid #2c2c28;display:flex;flex-direction:column;min-height:0"><div style="padding:10px 14px"><div style="background:#131312;border:1px solid #2c2c28;border-radius:10px;padding:9px 12px;font-size:13px;color:#6b6a63">⌕ Search name or package</div></div><div style="overflow:hidden"><div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #1f1f1c;background:#262622;border-left:3px solid #5aa2ff;"><div class="ai" style="width:30px;height:30px;font-size:13px;border-radius:8px">C</div><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Catfish Battery</div><div class="ap" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">com.catfish.battery</div></div><span class="badge u11">U11</span><span class="dim mono" style="font-size:11px">1.6.4</span></div><div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #1f1f1c;"><div class="ai" style="width:30px;height:30px;font-size:13px;border-radius:8px">E</div><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">EX5 Dev Tool</div><div class="ap" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">com.ex5.devtool</div></div><span class="dim" style="font-size:11px">this app</span><span class="badge u11">U11</span><span class="dim mono" style="font-size:11px">0.1</span></div><div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #1f1f1c;"><div class="ai" style="width:30px;height:30px;font-size:13px;border-radius:8px">Y</div><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Yandex Auth</div><div class="ap" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">com.yandex.auth</div></div><span class="badge u0">U0</span><span class="badge u11">U11</span><span class="dim mono" style="font-size:11px">7.42</span></div><div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #1f1f1c;"><div class="ai" style="width:30px;height:30px;font-size:13px;border-radius:8px">Y</div><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Yandex Music</div><div class="ap" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">ru.yandex.music</div></div><span class="bad" style="font-size:11px">Disabled</span><span class="badge u11">U11</span><span class="dim mono" style="font-size:11px">2026.11</span></div><div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #1f1f1c;"><div class="ai" style="width:30px;height:30px;font-size:13px;border-radius:8px">G</div><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Geely Custom Profiles</div><div class="ap" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">com.yahooeu2k.ex5.profilesu</div></div><span class="badge u11">U11</span><span class="dim mono" style="font-size:11px">3.2.0</span></div><div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #1f1f1c;"><div class="ai" style="width:30px;height:30px;font-size:13px;border-radius:8px">D</div><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Duo</div><div class="ap" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">com.yahooeu2k.ex5.split</div></div><span class="badge u11">U11</span><span class="dim mono" style="font-size:11px">1.4</span></div><div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #1f1f1c;"><div class="ai" style="width:30px;height:30px;font-size:13px;border-radius:8px">Y</div><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">YT-Mod</div><div class="ap" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">app.catfish.youtube</div></div><span class="badge u11">U11</span><span class="dim mono" style="font-size:11px">19.44</span></div><div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #1f1f1c;"><div class="ai" style="width:30px;height:30px;font-size:13px;border-radius:8px">H</div><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">HUD Cluster</div><div class="ap" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">com.ex5.hud</div></div><span class="badge u11">U11</span><span class="dim mono" style="font-size:11px">2.1.3</span></div><div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #1f1f1c;"><div class="ai" style="width:30px;height:30px;font-size:13px;border-radius:8px">m</div><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">microG</div><div class="ap" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">com.google.android.gms</div></div><span class="badge u0">U0</span><span class="dim mono" style="font-size:11px">0.3.6</span></div></div></div>
+<div style="padding:16px 20px;display:flex;flex-direction:column;gap:12px;min-height:0">
+<div class="ah"><div class="ai">C</div><div><div class="at">Catfish Battery <span class="badge u11">U11</span></div><div class="ap">com.catfish.battery · signer 77ed0ffb…a91c</div></div></div>
+<div class="g" style="grid-template-columns:repeat(4,1fr)"><div class="tile" style="padding:10px 14px"><div class="k">Version</div><div class="v" style="font-size:17px">1.6.4</div><div class="sub">code 164</div></div><div class="tile" style="padding:10px 14px"><div class="k">Updated</div><div class="v" style="font-size:17px">Nov 30</div><div class="sub">since Nov 21</div></div><div class="tile" style="padding:10px 14px"><div class="k">Storage</div><div class="v" style="font-size:17px">22 MB</div><div class="sub">incl. cache 4 MB</div></div><div class="tile" style="padding:10px 14px"><div class="k">State</div><div class="v" style="font-size:17px">Running</div><div class="sub">enabled · U11</div></div></div>
+<div class="row"><div class="cap">Permissions</div><div class="ptab"><span class="on">All 8</span><span>Granted 6</span><span>Denied 2</span></div></div>
+<div class="pl"><div class="plr"><span>android.car.permission.CAR_ENERGY</span><span class="ok">granted</span></div><div class="plr"><span>android.car.permission.CAR_POWERTRAIN</span><span class="ok">granted</span></div><div class="plr"><span>android.car.permission.CAR_SPEED</span><span class="ok">granted</span></div><div class="plr"><span>android.permission.FOREGROUND_SERVICE</span><span class="ok">granted</span></div><div class="plr"><span>android.permission.RECEIVE_BOOT_COMPLETED</span><span class="ok">granted</span></div><div class="plr"><span>SYSTEM_ALERT_WINDOW (app-op)</span><span class="ok">allow</span></div><div class="plr"><span>android.permission.POST_NOTIFICATIONS</span><span class="bad">denied</span></div><div class="plr"><span>android.permission.ACCESS_FINE_LOCATION</span><span class="bad">denied</span></div></div>
+<div style="display:flex;gap:10px;align-items:center"><div class="ab" style="flex:1">Force stop</div><div class="ab red" style="flex:1">Clear data…</div><div class="ab red" style="flex:1">Disable…</div></div>
+<div class="hint">Clear data and Disable: confirm + PIN, gear P only. Tasks rows get an "App info" link that opens this page.</div>
+</div></div></section></main><aside class="rail"><div class="brand">EX5 Dev Tool</div><div class="nav">ADB</div><div class="nav">System</div><div class="nav">Tasks</div><div class="nav on">Apps</div><div class="nav">Signals</div><div class="nav">Files</div><div class="nav">Log</div><div class="nav">Remote</div><div class="nav">Risky actions</div><div class="foot">Offline · sends no data out<br>v0.1</div></aside></div></body></html>

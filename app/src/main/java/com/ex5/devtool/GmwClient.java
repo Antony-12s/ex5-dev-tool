@@ -37,6 +37,51 @@ public final class GmwClient {
         return send(HOST, PORT, command, 8000);
     }
 
+    /**
+     * For commands that are safe to run twice (reports, stats, listings). The car's GMW sometimes runs a command but
+     * never sends the ACK (about 1 in 6 sends, measured); an immediate retry then answers in under a second. A
+     * command that changes things must use send() instead: a timeout there may mean it already ran.
+     */
+    public static boolean sendRead(String host, int port, String command, int timeoutMs, int tries) throws IOException {
+        IOException last = null;
+        for (int i = 0; i < tries; i++) {
+            try {
+                return send(host, port, command, timeoutMs);
+            } catch (java.net.SocketTimeoutException e) {
+                last = e;
+            }
+        }
+        throw last;
+    }
+
+    public static boolean sendRead(String command) throws IOException {
+        return sendRead(HOST, PORT, command, 4000, 3);
+    }
+
+    /**
+     * For a command that changes things and leaves a trace as soon as it starts (e.g. creates its report file).
+     * On a missing ACK it waits settleMs and asks ran(): if the trace is there the command ran, otherwise GMW never
+     * ran it (seen on the car) and it is sent again. Never resends a command that already started.
+     */
+    public static boolean sendChecked(String host, int port, String command, int timeoutMs,
+                                      java.util.function.BooleanSupplier ran, long settleMs, int tries) throws IOException {
+        IOException last = null;
+        for (int i = 0; i < tries; i++) {
+            try {
+                return send(host, port, command, timeoutMs);
+            } catch (java.net.SocketTimeoutException e) {
+                last = e;
+                try { Thread.sleep(settleMs); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); throw e; }
+                if (ran.getAsBoolean()) return true;
+            }
+        }
+        throw last;
+    }
+
+    public static boolean sendChecked(String command, java.util.function.BooleanSupplier ran) throws IOException {
+        return sendChecked(HOST, PORT, command, 6000, ran, 1500, 3);
+    }
+
     /** One plain TCP connect, no protocol: is something listening? */
     public static boolean isListening(String host, int port, int timeoutMs) {
         try (Socket socket = new Socket()) {

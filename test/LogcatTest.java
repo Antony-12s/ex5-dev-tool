@@ -152,6 +152,29 @@ public final class LogcatTest {
         check("pid file and a fresh file = recording", Logcat.recording(logs, now));
         check("stale file (after a reboot) = not recording", !Logcat.recording(logs, now + 120_000));
 
+        // ---- v4 words: filter summary, header sentence, gutter time
+        Logcat.Filter fs = new Logcat.Filter();
+        check("summary: default = Debug to Error, all tags", Logcat.filterSummary(fs).equals("Debug to Error \u00b7 all tags"));
+        fs.levels[0] = true;
+        check("summary: every level", Logcat.filterSummary(fs).equals("All levels \u00b7 all tags"));
+        for (int i = 0; i < 4; i++) fs.levels[i] = false;
+        check("summary: one level", Logcat.filterSummary(fs).startsWith("Error only"));
+        fs.levels[1] = true;
+        check("summary: gaps list the names", Logcat.filterSummary(fs).startsWith("Debug, Error \u00b7"));
+        fs.levels[1] = false; fs.levels[4] = false;
+        check("summary: no level", Logcat.filterSummary(fs).startsWith("No levels"));
+        fs.tags.add("adbd");
+        check("summary: one tag by name", Logcat.filterSummary(fs).endsWith("\u00b7 adbd"));
+        fs.tags.clear(); fs.tags.add("averyveryverylongtagname");
+        check("summary: a long tag counts", Logcat.filterSummary(fs).endsWith("\u00b7 1 tag"));
+        fs.tags.add("CarService");
+        check("summary: several tags count", Logcat.filterSummary(fs).endsWith("\u00b7 2 tags"));
+        check("headline: live, all lines", Logcat.headline(false, false, 4084, 4084).equals("Live \u00b7 4,084 lines \u00b7 recording off"));
+        check("headline: filtered", Logcat.headline(false, false, 1516, 4084).equals("Live \u00b7 1,516 of 4,084 lines"));
+        check("headline: paused", Logcat.headline(true, false, 1, 1).equals("Paused \u00b7 1 line \u00b7 recording off"));
+        check("headline: from the recording", Logcat.headline(false, true, 10, 10).equals("Live from the recording \u00b7 10 lines"));
+        check("gutter: seconds only", Logcat.gutterTime(a).equals("10:42:07") && Logcat.gutterTime(sep).isEmpty());
+
         if (failures > 0) {
             System.out.println(failures + " FAILED");
             System.exit(1);
