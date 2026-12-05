@@ -16,7 +16,7 @@ h1{font-size:24px;font-weight:600}
 .center{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:0 20px}
 /* "slow" escalation: after 8 s the sentence changes and one action appears (BRIEF rule 9) */
 .fast{transition:opacity .25s}.slow-only{opacity:0;transition:opacity .25s;pointer-events:none;position:absolute;left:0;right:0;bottom:16px;text-align:center}
-.is-slow .fast-only{opacity:0}.center.up{transition:transform .25s}.is-slow .center.up{transform:translateY(-34px)}.fast-only{transition:opacity .25s}
+.is-slow .fast-only{opacity:0}.center.up{transition:transform .25s}.is-slow .center.up{transform:translateY(-34px)}.is-slow .scope{transform:translateY(-9px) scale(.7)}.fast-only{transition:opacity .25s}
 .is-slow .slow-only{opacity:1;pointer-events:auto}
 .btn{display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line2);background:var(--raised);color:var(--text);font-size:15px}
 .tag{font-size:12px;color:var(--ink3);margin-top:10px}
@@ -53,11 +53,21 @@ h1{font-size:24px;font-weight:600}
 .tile .k{font-size:12px;color:var(--muted)}.tile .v{font-size:17px;font-weight:600;margin-top:4px;opacity:0;transform:translateY(4px);transition:opacity .3s,transform .3s}
 .tile .ph{position:absolute;left:12px;top:36px;height:14px;width:60%}.tile .s{font-size:12px;color:var(--muted);margin-top:2px;opacity:0;transition:opacity .3s}
 .tile.on .v{opacity:1;transform:none}.tile.on .s{opacity:1}.tile.on .ph{display:none}
-/* 6 bars */
-.bars{display:flex;gap:7px;align-items:flex-end;height:90px}.bars i{width:12px;height:100%;border-radius:4px;background:var(--accent);transform-origin:bottom;animation:eq var(--d,1.2s) ease-in-out infinite;animation-delay:var(--l,0s);opacity:.9}
-/* 7 radar */
-.radar{position:relative;width:150px;height:150px}.radar i{position:absolute;inset:0;border-radius:50%;border:2px solid var(--usb);animation:ping 2.4s ease-out infinite}.radar i:nth-child(2){animation-delay:.8s}.radar i:nth-child(3){animation-delay:1.6s}
-.radar b{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:12px;background:var(--raised);border:1px solid var(--usb);display:flex;align-items:center;justify-content:center;color:var(--usb);font-size:11px;letter-spacing:.04em}
+/* 6 trace: a graph that is waiting for its first samples draws itself, left to right */
+.trace{position:relative;width:260px;height:110px;transform:scale(1.2);margin:11px 0}.trace svg{position:absolute;inset:0;width:260px;height:110px;overflow:visible}
+.trace .grid line{stroke:var(--line);stroke-width:1}.trace .ln{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:draw 3.6s linear infinite}
+.trace .head{position:absolute;left:0;top:0;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px rgba(90,162,255,.22),0 0 14px rgba(90,162,255,.7);offset-path:path("M0.0,55.2 L6.0,50.1 L12.1,53.9 L18.1,47.8 L24.2,50.2 L30.2,49.5 L36.3,43.9 L42.3,46.6 L48.4,41.2 L54.4,43.2 L60.5,39.0 L66.5,35.9 L72.6,38.6 L78.6,47.4 L84.7,43.2 L90.7,41.5 L96.7,46.5 L102.8,55.7 L108.8,57.4 L114.9,55.8 L120.9,63.8 L127.0,55.5 L133.0,61.7 L139.1,57.7 L145.1,52.0 L151.2,47.0 L157.2,45.9 L163.3,53.1 L169.3,48.9 L175.3,51.9 L181.4,55.2 L187.4,53.6 L193.5,55.2 L199.5,48.7 L205.6,43.3 L211.6,41.3 L217.7,47.2 L223.7,48.0 L229.8,46.8 L235.8,50.2 L241.9,50.8 L247.9,48.9 L254.0,55.3 L260.0,58.9");offset-rotate:0deg;animation:head 3.6s linear infinite}
+@keyframes draw{0%{stroke-dashoffset:1;opacity:1}80%{stroke-dashoffset:0;opacity:1}92%{stroke-dashoffset:0;opacity:0}100%{stroke-dashoffset:1;opacity:0}}
+@keyframes head{0%{offset-distance:0%;opacity:1}80%{offset-distance:100%;opacity:1}86%{offset-distance:100%;opacity:0}100%{offset-distance:0%;opacity:0}}
+.gh{position:absolute;left:18px;top:14px;display:flex;gap:10px;align-items:center;font-size:13px;color:var(--muted)}.gh .ph{width:54px;height:16px}
+/* 7 radar: a scope that sweeps while it waits for a drive */
+.scope{position:relative;width:132px;height:132px;transform-origin:top center;transition:transform .25s;border-radius:50%;border:1px solid var(--line2);background:radial-gradient(circle,rgba(127,224,160,.07),transparent 70%)}
+.scope .rg{position:absolute;border-radius:50%;border:1px solid var(--line)}.scope .r1{inset:22px}.scope .r2{inset:44px}
+.scope .cx,.scope .cy{position:absolute;background:var(--line)}.scope .cx{left:0;right:0;top:50%;height:1px}.scope .cy{top:0;bottom:0;left:50%;width:1px}
+.scope .sweep{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,rgba(127,224,160,0) 0deg,rgba(127,224,160,0) 240deg,rgba(127,224,160,.38) 359deg,rgba(127,224,160,0) 360deg);animation:spin 2.4s linear infinite}
+.scope .sweep::after{content:"";position:absolute;left:50%;top:0;width:2px;height:50%;margin-left:-1px;background:var(--usb);border-radius:1px}
+.scope .pulse{position:absolute;inset:0;border-radius:50%;border:2px solid var(--usb);animation:ping 2.4s ease-out infinite}
+.scope .plug{position:absolute;left:50%;top:50%;width:42px;height:42px;margin:-21px 0 0 -21px;border-radius:12px;background:var(--raised);border:1px solid var(--usb);display:flex;align-items:center;justify-content:center}
 /* 8 steps */
 .steps{width:80%;display:flex;flex-direction:column;gap:12px}
 .st{display:flex;gap:12px;align-items:center;color:var(--ink3);transition:color .25s}.st .m{width:22px;height:22px;border-radius:50%;border:2px solid var(--line2);flex:none;display:flex;align-items:center;justify-content:center;font-size:13px;transition:all .25s}
@@ -77,8 +87,8 @@ h1{font-size:24px;font-weight:600}
 /* reduced motion: content and state stay, movement goes (the app honours prefers-reduced-motion the same way) */
 .rm *,.rm *::before,.rm *::after{animation:none!important;transition:none!important}
 .rm .sk::after{display:none}.rm .ring{border-top-color:var(--accent);border-right-color:var(--accent)}
-.rm .topline i{width:38%;left:31%}.rm .dots i{opacity:1}.rm .radar i{opacity:.35}.rm .radar i:nth-child(1){transform:scale(.45)}.rm .radar i:nth-child(2){transform:scale(.7)}.rm .radar i:nth-child(3){transform:scale(.95)}
-.rm .bars i{transform:scaleY(.6)}.rm .cd .fg{stroke-dashoffset:150}.rm .caret{opacity:1}.rm .live i{opacity:1}
+.rm .topline i{width:38%;left:31%}.rm .dots i{opacity:1}
+.rm .trace .ln{stroke-dashoffset:0;opacity:1}.rm .trace .head{offset-distance:100%;opacity:1}.rm .scope .sweep{transform:rotate(300deg)}.rm .scope .pulse{display:none}.rm .cd .fg{stroke-dashoffset:150}.rm .caret{opacity:1}.rm .live i{opacity:1}
 @media (prefers-reduced-motion:reduce){body:not(.force-motion) *,body:not(.force-motion) *::before,body:not(.force-motion) *::after{animation:none!important;transition:none!important}}
 @media (max-width:760px){.grid{grid-template-columns:1fr}}
 </style></head><body>
@@ -118,15 +128,16 @@ h1{font-size:24px;font-weight:600}
 <div class="tile"><div class="k">State</div><div class="ph sk"></div><div class="v">Enabled</div><div class="s">user app</div></div>
 <div class="tile"><div class="k">Users</div><div class="ph sk"></div><div class="v">0 + 11</div><div class="s">both installed</div></div></div><div class="slow-only" style="bottom:auto;top:8px;left:18px;right:18px;text-align:left"><span style="color:var(--warn);font-size:13px">Some values are not available yet</span> &nbsp;<span class="btn" style="height:30px;padding:0 12px;font-size:13px">Retry</span></div></div></div>
 
-<div class="card" data-k="6"><h2><b>6</b>Live bars</h2><p class="use">Use for: graphs waiting for the first reading (CPU, GPU, network).</p>
-<div class="stage"><div class="center"><div class="bars"><i style="--d:1.1s;--l:0s"></i><i style="--d:1.4s;--l:.15s"></i><i style="--d:.9s;--l:.3s"></i><i style="--d:1.3s;--l:.05s"></i><i style="--d:1s;--l:.4s"></i><i style="--d:1.5s;--l:.2s"></i><i style="--d:1.2s;--l:.1s"></i><i style="--d:.95s;--l:.35s"></i></div>
-<div class="fast-only"><div class="msg">Starting the CPU graph</div></div></div>
+<div class="card" data-k="6"><h2><b>6</b>Trace</h2><p class="use">Use for: graphs waiting for their first samples (CPU, GPU, network). The real line takes over where this one is drawn.</p>
+<div class="stage"><div class="gh">CPU <span class="ph sk"></span></div><div class="center" style="margin-top:34px"><div class="trace"><svg viewBox="0 0 260 110"><g class="grid"><line x1="0" y1="20" x2="260" y2="20"/><line x1="0" y1="55" x2="260" y2="55"/><line x1="0" y1="90" x2="260" y2="90"/><line x1="65" y1="8" x2="65" y2="102"/><line x1="130" y1="8" x2="130" y2="102"/><line x1="195" y1="8" x2="195" y2="102"/></g><path class="ln" pathLength="1" d="M0.0,55.2 L6.0,50.1 L12.1,53.9 L18.1,47.8 L24.2,50.2 L30.2,49.5 L36.3,43.9 L42.3,46.6 L48.4,41.2 L54.4,43.2 L60.5,39.0 L66.5,35.9 L72.6,38.6 L78.6,47.4 L84.7,43.2 L90.7,41.5 L96.7,46.5 L102.8,55.7 L108.8,57.4 L114.9,55.8 L120.9,63.8 L127.0,55.5 L133.0,61.7 L139.1,57.7 L145.1,52.0 L151.2,47.0 L157.2,45.9 L163.3,53.1 L169.3,48.9 L175.3,51.9 L181.4,55.2 L187.4,53.6 L193.5,55.2 L199.5,48.7 L205.6,43.3 L211.6,41.3 L217.7,47.2 L223.7,48.0 L229.8,46.8 L235.8,50.2 L241.9,50.8 L247.9,48.9 L254.0,55.3 L260.0,58.9"/></svg><div class="head"></div></div>
+<div class="fast-only"><div class="msg">Waiting for the first CPU sample</div></div></div>
 <div class="slow-only"><div class="msg">Root stats not ready · retrying every second</div></div></div></div>
 
 <div class="card" data-k="7"><h2><b>7</b>Radar</h2><p class="use">Use for: waiting for something to appear (USB drive, a PC to pair).</p>
-<div class="stage"><div class="center"><div class="radar"><i></i><i></i><i></i><b>USB</b></div>
-<div class="fast-only"><div class="msg">Looking for a USB drive</div></div></div>
-<div class="slow-only"><div class="msg">No drive found</div><div class="sub">Check the cable, then tap Retry</div></div></div></div>
+<div class="stage"><div class="center"><div class="scope"><i class="rg r1"></i><i class="rg r2"></i><i class="cx"></i><i class="cy"></i><i class="pulse"></i><i class="sweep"></i>
+<div class="plug"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#7fe0a0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="9" width="11" height="9" rx="2"/><path d="M9.5 9V5M14.5 9V5M12 18v3"/></svg></div></div>
+<div class="fast-only"><div class="msg">Looking for a USB drive</div><div class="sub">Plug it into the car's USB port</div></div></div>
+<div class="slow-only" style="bottom:12px"><div class="msg">No drive found</div><div class="sub">Check the cable, then tap Retry</div><div style="margin-top:8px"><span class="btn" style="height:36px">Retry</span></div></div></div></div>
 
 <div class="card" data-k="8"><h2><b>8</b>Steps</h2><p class="use">Use for: a cold start with several reads (Apps page opening).</p>
 <div class="stage"><div class="steps" id="steps">
