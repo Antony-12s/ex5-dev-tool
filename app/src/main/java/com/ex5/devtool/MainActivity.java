@@ -186,6 +186,7 @@ public class MainActivity extends Activity {
         super.onResume();
         resumed = true;
         startGraphFrames();
+        resumePageLoaders();
         refresh();
     }
 
@@ -193,6 +194,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         resumed = false;   // graph glide and ring sweep stop drawing frames; short animations jump to their end
+        pausePageLoaders();
         for (View v : pageViews()) { v.animate().cancel(); v.setAlpha(1f); v.setTranslationY(0f); }
         remoteCodeText.animate().cancel();
         remoteCodeText.setText(codeTarget);
@@ -4395,11 +4397,17 @@ public class MainActivity extends Activity {
         final TextView pct = label("n/a", 20, TEXT, true);
         final BarView bar = new BarView(MainActivity.this);
         final TextView ghz = label("", 12, INK3, false);
+        final LoadSkeleton chip = valueChip(56, 20);   // until the first root stats of a visit
 
         CoreCell(String name) {
             box.addView(label(name, 13, MUTED, false));
             pct.setSingleLine(true);
             box.addView(pct, topMargin(2));
+            chip.setVisibility(View.GONE);
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(dp(56), dp(20));
+            cl.topMargin = dp(5);
+            cl.bottomMargin = dp(2);
+            box.addView(chip, cl);
             bar.fill = MUTED;
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(6));
             bp.topMargin = dp(6);
@@ -4457,6 +4465,11 @@ public class MainActivity extends Activity {
         LinearLayout big = row();
         cpuBig = label("n/a", 40, TEXT, true);
         big.addView(cpuBig);
+        cpuBigChip = valueChip(96, 36);   // until the first root stats
+        cpuBigChip.setVisibility(View.GONE);
+        LinearLayout.LayoutParams cbl = new LinearLayout.LayoutParams(dp(96), dp(36));
+        cbl.topMargin = dp(10);
+        big.addView(cpuBigChip, cbl);
         cpuSub = label("in use", 15, MUTED, false);
         big.addView(cpuSub, marginLeft(14));
         cpu.addView(big, topMargin(4));
@@ -4471,6 +4484,14 @@ public class MainActivity extends Activity {
         cpuPerCore.addView(coreCaption, topMargin(6));
         cpuPerCore.setVisibility(View.GONE);
         area.addView(cpuPerCore, new FrameLayout.LayoutParams(-1, -1));
+        sysTrace = new LoadTrace(this, ACCENT, LINE);   // draws itself in the graph area until the first root stats
+        sysTrace.setContentDescription("Waiting for the first processor sample");
+        sysTrace.setVisibility(View.GONE);
+        area.addView(sysTrace, new FrameLayout.LayoutParams(-1, -1));
+        sysSlow = slowNote("Root stats are slow \u00b7 still trying", false, this::sysRetry);
+        sysSlow.setBackgroundColor(PANEL);
+        sysSlow.setVisibility(View.GONE);
+        area.addView(sysSlow, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, 0, 1f);
         al.topMargin = dp(8);
         cpu.addView(area, al);
@@ -4537,6 +4558,11 @@ public class MainActivity extends Activity {
         LinearLayout gv = row();
         gpuBig = label("n/a", 26, TEXT, true);
         gv.addView(gpuBig);
+        gpuBigChip = valueChip(64, 24);
+        gpuBigChip.setVisibility(View.GONE);
+        LinearLayout.LayoutParams gbl = new LinearLayout.LayoutParams(dp(64), dp(24));
+        gbl.topMargin = dp(6);
+        gv.addView(gpuBigChip, gbl);
         gv.addView(label("in use", 15, MUTED, false), marginLeft(8));
         gn.addView(gv);
         gpuGraph = new GraphView(this);
@@ -4609,9 +4635,59 @@ public class MainActivity extends Activity {
         return lp;
     }
 
+    private LoadTrace sysTrace;
+    private LoadSkeleton cpuBigChip, gpuBigChip;
+    private LinearLayout sysSlow;
+    private boolean sysGotFirst, corePlaceholders;   // first root report of this visit; placeholder core cells shown
+    private final SlowWatch sysWatch = new SlowWatch(this::paintSysLoad);
+
+    /** Until the first root stats: trace in the CPU graph, chips in the root-fed numbers and core cells; 8 s note. */
+    private void paintSysLoad() {
+        if (sysTrace == null) return;
+        String err = sysRunner == null ? null : sysRunner.error;
+        boolean wait = cpuRing != null && !sysGotFirst && err == null;
+        showLoader(sysTrace, wait && !cpuDetailsOn);
+        if (!cpuDetailsOn) cpuGraph.setVisibility(wait ? View.INVISIBLE : View.VISIBLE);
+        sysSlow.setVisibility(wait && sysWatch.slow() ? View.VISIBLE : View.GONE);
+        cpuBig.setVisibility(wait ? View.GONE : View.VISIBLE);
+        showLoader(cpuBigChip, wait);
+        gpuBig.setVisibility(wait ? View.GONE : View.VISIBLE);
+        showLoader(gpuBigChip, wait);
+        if (wait && coreCellViews.isEmpty() && !corePlaceholders) {
+            // first visit: the cells are built from the report; until then one chip cell per core the system reports
+            int n = Math.max(1, Math.min(12, Runtime.getRuntime().availableProcessors()));
+            coreCells.removeAllViews();
+            for (int i = 0; i < n; i++) {
+                LinearLayout b = column();
+                b.addView(valueChip(44, 12), new LinearLayout.LayoutParams(dp(44), dp(12)));
+                LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(dp(56), dp(20));
+                vl.topMargin = dp(8);
+                b.addView(valueChip(56, 20), vl);
+                coreCells.addView(b, withMarginLeft(0, -2, 1f, i == 0 ? 0 : 12));
+            }
+            corePlaceholders = true;
+        } else if (!wait && corePlaceholders) {
+            if (coreCellViews.isEmpty()) coreCells.removeAllViews();   // real cells replaced them already otherwise
+            corePlaceholders = false;
+        }
+        for (CoreCell c : coreCellViews.values()) {
+            c.pct.setVisibility(wait ? View.GONE : View.VISIBLE);
+            showLoader(c.chip, wait);
+        }
+    }
+
+    /** Retry: a fresh runner sends the root stats script on the next 1 s beat (the old one waits 8 s between starts). */
+    private void sysRetry() {
+        sysRunner = null;
+        sysWatch.start();
+        paintSysLoad();
+    }
+
     /** Page shown: fresh in-memory history (nothing is kept while the page is hidden). */
     private void sysOpen() {
         if (cpuRing != null) return;
+        sysGotFirst = false;
+        sysWatch.start();
         cpuRing = new SysStats.Ring(); gpuRing = new SysStats.Ring(); gpuCompRing = new SysStats.Ring();
         ramRing = new SysStats.Ring(); rxRing = new SysStats.Ring(); txRing = new SysStats.Ring();
         coreRings.clear();
@@ -4623,6 +4699,15 @@ public class MainActivity extends Activity {
     /** Page hidden: drop the history and stop touching the heartbeat (the root script exits by itself). */
     private void sysClose() {
         if (cpuRing == null) return;
+        sysWatch.stop();
+        sysSlow.setVisibility(View.GONE);
+        showLoader(sysTrace, false);
+        showLoader(cpuBigChip, false);
+        showLoader(gpuBigChip, false);
+        cpuBig.setVisibility(View.VISIBLE);
+        gpuBig.setVisibility(View.VISIBLE);
+        for (CoreCell c : coreCellViews.values()) { c.pct.setVisibility(View.VISIBLE); showLoader(c.chip, false); }
+        if (corePlaceholders) { if (coreCellViews.isEmpty()) coreCells.removeAllViews(); corePlaceholders = false; }
         cpuRing = gpuRing = gpuCompRing = ramRing = rxRing = txRing = null;
         coreRings.clear();
         sysPrev = sysReport = null;
@@ -4663,6 +4748,7 @@ public class MainActivity extends Activity {
     }
 
     private void applySysReport(SysStats.Report r) {
+        if (!sysGotFirst) { sysGotFirst = true; sysWatch.stop(); }
         cpuPct = SysStats.busyPct(sysPrev == null ? null : sysPrev.cpuTotal, r.cpuTotal);
         corePct = SysStats.corePcts(sysPrev, r);
         cpuRing.add(cpuPct);
@@ -4811,6 +4897,7 @@ public class MainActivity extends Activity {
         double scale = SysStats.rateScale(rxs, txs);
         netGraph.set(rxs, txs, (float) scale);
         netDetail.setText("Interface " + (iface == null ? "not found" : iface) + " \u00b7 graph scale " + SysStats.rate(scale));
+        paintSysLoad();
     }
 
     /** "━ first  ┅ second" in the graph's line colours (neutral grey: blue is kept for actions). */
@@ -4964,7 +5051,21 @@ public class MainActivity extends Activity {
             }
         };
         list.setAdapter(taskAdapter);
-        card.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+        // before the first root stats: skeleton rows over the (empty) list; the 8 s note pins to the bottom
+        FrameLayout listFrame = new FrameLayout(this);
+        listFrame.addView(list, new FrameLayout.LayoutParams(-1, -1));
+        taskSkeleton = listSkeleton(6);
+        FrameLayout.LayoutParams skl = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+        skl.leftMargin = dp(12);
+        skl.rightMargin = dp(12);
+        skl.topMargin = dp(14);
+        listFrame.addView(taskSkeleton, skl);
+        taskSlow = slowNote("Root stats are slow \u00b7 still trying", false, this::tasksRetry);
+        taskSlow.setBackgroundColor(PANEL);
+        taskSlow.setPadding(dp(12), dp(6), dp(12), dp(6));
+        taskSlow.setVisibility(View.GONE);
+        listFrame.addView(taskSlow, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        card.addView(listFrame, new LinearLayout.LayoutParams(-1, 0, 1f));
         paintTasks();
     }
 
@@ -5278,9 +5379,32 @@ public class MainActivity extends Activity {
     private long taskOpenMs;
     private String taskDuTag, taskDuError;   // this visit's du report tag; why it could not be requested
 
+    private LoadSkeleton taskSkeleton;
+    private LinearLayout taskSlow;
+    private boolean taskGotFirst;                  // a root sample arrived since the page opened
+    private final SlowWatch taskWatch = new SlowWatch(this::paintTasksLoad);
+
+    /** Skeleton rows until the first root stats of this visit; the 8 s note with one Retry (read-only). */
+    private void paintTasksLoad() {
+        if (taskSkeleton == null) return;
+        String err = taskRunner == null ? null : taskRunner.error;
+        boolean wait = tasksVisible && taskCur == null && !taskGotFirst && err == null;
+        showLoader(taskSkeleton, wait);
+        taskSlow.setVisibility(wait && taskWatch.slow() ? View.VISIBLE : View.GONE);
+    }
+
+    /** Retry: a fresh runner sends the root stats script on the next 1 s beat (the old one waits 8 s between starts). */
+    private void tasksRetry() {
+        taskRunner = null;
+        taskWatch.start();
+        paintTasksLoad();
+    }
+
     private void tasksOpen() {
         if (tasksVisible) return;
         tasksVisible = true;
+        taskGotFirst = false;
+        taskWatch.start();
         taskActionMsg = false;
         appInfoCache.clear();
         taskDu = null;
@@ -5317,6 +5441,9 @@ public class MainActivity extends Activity {
     private void tasksClose() {
         if (!tasksVisible) return;
         tasksVisible = false;
+        taskWatch.stop();
+        showLoader(taskSkeleton, false);
+        if (taskSlow != null) taskSlow.setVisibility(View.GONE);
         for (PendingStop p : pendingStops) History.add(this, "? force-stop " + p.pkg + " u" + p.user + " · sent, not verified (page closed)");
         pendingStops.clear();
         stoppingTasks.clear();
@@ -5367,6 +5494,7 @@ public class MainActivity extends Activity {
 
     private void applyTaskSample(TaskStats.Sample s) {
         if (taskNames != null) TaskStats.enrich(s, taskNames);
+        if (!taskGotFirst) { taskGotFirst = true; taskWatch.stop(); }
         taskPcts = TaskStats.cpuPcts(taskCur, s);
         taskCur = s;
         taskReportMs = SystemClock.elapsedRealtime();
@@ -5456,6 +5584,7 @@ public class MainActivity extends Activity {
             setTaskHead(err != null ? "No process list" : "Starting root stats\u2026");
             statusSay(err != null ? "Root stats: " + err + " \u00b7 no process list" : "", err != null ? WARN : MUTED);
             taskAdapter.notifyDataSetChanged();
+            paintTasksLoad();
             return;
         }
         // rows keep their place while the numbers update: the first order is frozen and new apps join at the end
@@ -5489,6 +5618,7 @@ public class MainActivity extends Activity {
         else if (System.currentTimeMillis() - taskOpenMs > 30000) statusSay("No app data sizes from the car in 30 s", WARN);
         else statusSay("Measuring app data sizes\u2026", MUTED);
         taskAdapter.notifyDataSetChanged();
+        paintTasksLoad();
     }
 
     /** A click on a header sorts once, now: names A to Z, numbers biggest first. The order then stays until the next click. */
@@ -5662,6 +5792,162 @@ public class MainActivity extends Activity {
         confirmReboot();
     };
 
+    // ---- Loaders (design/ui/v4/loading): shared helpers -------------------------------------
+    // Loader views drive one animator each and stop by themselves when detached or hidden; the page also stops them
+    // when the data arrives, when it is left, and in onPause. The 8 s rule is one postDelayed per load (SlowWatch).
+
+    /** One 8 s timer per load (LoadTiming): a single postDelayed, cancelled when the data arrives or the page leaves. */
+    private final class SlowWatch {
+        private final Runnable onSlow;
+        private long startedAt = -1;   // SystemClock.elapsedRealtime() when the load began; -1 = no load
+        private final Runnable fire = new Runnable() {
+            @Override public void run() { if (startedAt >= 0) onSlow.run(); }
+        };
+
+        SlowWatch(Runnable onSlow) { this.onSlow = onSlow; }
+
+        void start() { startAt(SystemClock.elapsedRealtime()); }
+
+        /** Arms the timer for a load that began at {@code t}; a load already past 8 s turns slow at once. */
+        void startAt(long t) {
+            ticker.removeCallbacks(fire);
+            startedAt = t;
+            ticker.postDelayed(fire, LoadTiming.msUntilSlow(elapsed()));
+        }
+
+        void stop() { ticker.removeCallbacks(fire); startedAt = -1; }
+
+        /** Page left while the job goes on (a USB move): no callback, the start time stays for {@link #startAt}. */
+        void pause() { ticker.removeCallbacks(fire); }
+
+        long elapsed() { return startedAt < 0 ? 0 : LoadTiming.elapsed(startedAt, SystemClock.elapsedRealtime()); }
+
+        boolean slow() { return startedAt >= 0 && LoadTiming.isSlow(elapsed()); }
+    }
+
+    /** Shows or hides a loader view and starts or stops its animation (only while the activity is resumed). */
+    private void showLoader(View v, boolean on) {
+        if (v == null) return;
+        int vis = on ? View.VISIBLE : View.GONE;
+        if (v.getVisibility() != vis) v.setVisibility(vis);
+        runLoader(v, on && resumed);
+    }
+
+    private static void runLoader(View v, boolean run) {
+        if (v instanceof LoadSpinner) { if (run) ((LoadSpinner) v).start(); else ((LoadSpinner) v).stop(); }
+        else if (v instanceof LoadSkeleton) { if (run) ((LoadSkeleton) v).start(); else ((LoadSkeleton) v).stop(); }
+        else if (v instanceof LoadLine) { if (run) ((LoadLine) v).start(); else ((LoadLine) v).stop(); }
+        else if (v instanceof LoadTrace) { if (run) ((LoadTrace) v).start(); else ((LoadTrace) v).stop(); }
+        else if (v instanceof LoadRadar) { if (run) ((LoadRadar) v).start(); else ((LoadRadar) v).stop(); }
+        else if (v instanceof LoadCountdown) { if (run) ((LoadCountdown) v).start(); else ((LoadCountdown) v).stop(); }
+        else if (v instanceof LoadSteps) { if (run) ((LoadSteps) v).start(); else ((LoadSteps) v).stop(); }
+    }
+
+    /** The long-lived loaders of the Apps, Tasks and System pages (value chips inside tiles are rebuilt per paint). */
+    private List<View> pageLoaders() {
+        List<View> l = new ArrayList<>();
+        View[] base = {appsSteps, appsSkeleton, appsLine, appsIntSpin, appsUsbSpin, appsMove == null ? null : appsMove.ring,
+                usbDialogMove == null ? null : usbDialogMove.ring, usbRadar, taskSkeleton, sysTrace, cpuBigChip, gpuBigChip};
+        for (View v : base) if (v != null) l.add(v);
+        for (CoreCell c : coreCellViews.values()) l.add(c.chip);
+        return l;
+    }
+
+    private void pausePageLoaders() { for (View v : pageLoaders()) runLoader(v, false); }
+
+    private void resumePageLoaders() { for (View v : pageLoaders()) runLoader(v, v.getVisibility() == View.VISIBLE); }
+
+    private static void detach(View v) {
+        if (v != null && v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+    }
+
+    /** Value placeholder (LoadSkeleton chip) in the app's dp. */
+    private LoadSkeleton valueChip(int wDp, int hDp) {
+        LoadSkeleton c = LoadSkeleton.chip(this, dp(wDp), dp(hDp), RAISED);
+        c.setCornerRadius(dp(6));
+        return c;
+    }
+
+    /** Small ring spinner in place of a header number. */
+    private LoadSpinner smallSpinner(int color) {
+        LoadSpinner sp = LoadSpinner.ring(this);
+        sp.setRingSize(dp(18), dp(3));
+        sp.setColors(color, RAISED_LINE);
+        sp.setContentDescription("Reading");
+        sp.setVisibility(View.GONE);
+        return sp;
+    }
+
+    private LoadSkeleton listSkeleton(int rows) {
+        LoadSkeleton sk = new LoadSkeleton(this, RAISED);
+        sk.setRows(rows);
+        sk.setRowSizes(dp(36), dp(12), dp(11), dp(7), dp(9), dp(46), dp(11), dp(14));
+        sk.setCornerRadius(dp(8));
+        sk.setVisibility(View.GONE);
+        return sk;
+    }
+
+    /**
+     * The 8 s note: a sentence in the warning colour and, only for a read-only load, one Retry that re-runs the load.
+     * A state-changing send never gets one (LoadTiming.mayRetry).
+     */
+    private LinearLayout slowNote(String text, boolean changesState, Runnable retry) {
+        LinearLayout r = row();
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = label(text, 13, WARN, false);
+        t.setMaxLines(2);
+        r.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (retry != null && LoadTiming.mayRetry(changesState)) {
+            TextView b = button("Retry", false);
+            b.setOnClickListener(v -> retry.run());
+            r.addView(b, marginLeft(10));
+        }
+        return r;
+    }
+
+    /** USB move in progress: countdown ring (90 s limit, USB green) and the sentence, where the result line appears. */
+    private final class MoveRow {
+        final LinearLayout box = row();
+        final LoadCountdown ring = new LoadCountdown(MainActivity.this, dp(56));
+        final TextView text = label("", 15, TEXT, false);
+        final TextView sub = label("", 13, MUTED, false);
+
+        MoveRow() {
+            box.setGravity(Gravity.CENTER_VERTICAL);
+            box.setPadding(0, dp(8), 0, 0);
+            ring.setLimitMs(USB_MOVE_WAIT_MS);
+            ring.setColors(RAISED_LINE, USB_OK, TEXT);
+            ring.setVisibility(View.GONE);
+            box.addView(ring, new LinearLayout.LayoutParams(dp(56), dp(56)));
+            LinearLayout col = column();
+            text.setMaxLines(2);
+            text.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            sub.setMaxLines(2);
+            col.addView(text);
+            col.addView(sub);
+            box.addView(col, withMarginLeft(0, -2, 1f, 14));
+            box.setVisibility(View.GONE);
+        }
+    }
+
+    // Apps page loaders
+    private boolean appsLoading;                     // reloadApps runs until the list arrives or fails
+    private boolean appsLoadHelper, appsLoadUsbStarted, appsLoadUsbDone;   // real progress points of that load
+    private LoadSteps appsSteps;
+    private LoadSkeleton appsSkeleton;
+    private LoadLine appsLine;                       // refresh with old rows on screen
+    private LinearLayout appsRefreshSlow;
+    private LoadSpinner appsIntSpin, appsUsbSpin;
+    private boolean usbReading;                      // a USB status read runs
+    private MoveRow appsMove, usbDialogMove;
+    private long usbMoveStartedAt = -1;              // elapsedRealtime of the running move; -1 = none
+    private String usbMoveText = "";
+    private LoadRadar usbRadar;
+    private final SlowWatch appsListWatch = new SlowWatch(() -> { if (appsAll.isEmpty()) paintApps(); else paintAppsLoad(); });
+    private final SlowWatch appsDetailWatch = new SlowWatch(this::paintAppsDetail);
+    private final SlowWatch usbStatusWatch = new SlowWatch(() -> { paintAppsDetail(); usbPaintDialog(); });
+    private final SlowWatch usbMoveWatch = new SlowWatch(this::paintMoveRows);
+
     private void buildAppsPage(LinearLayout main) {
         main.setPadding(dp(24), dp(16), dp(24), dp(20));
         appsHeadStatus = label("", 15, MUTED, false);
@@ -5669,12 +5955,14 @@ public class MainActivity extends Activity {
         // storage as two header buttons (design/ui/v4/apps.html): the breakdown and the USB tools open on tap
         appsIntPct = label("\u2026", 17, TEXT, true);
         appsIntMini = miniBar();
-        LinearLayout intBtn = storeButton("Internal", appsIntPct, appsIntMini, RAISED_LINE);
+        appsIntSpin = smallSpinner(ACCENT);
+        LinearLayout intBtn = storeButton("Internal", appsIntPct, appsIntSpin, appsIntMini, RAISED_LINE);
         intBtn.setOnClickListener(v -> showStorageDialog());
         head.addView(intBtn, marginLeft(12));
         appsUsbVal = label("\u2026", 17, MUTED, true);
         appsUsbMini = miniBar();
-        LinearLayout usbBtn = storeButton("USB drive", appsUsbVal, appsUsbMini, alpha(USB_OK, 0x55));
+        appsUsbSpin = smallSpinner(USB_OK);
+        LinearLayout usbBtn = storeButton("USB drive", appsUsbVal, appsUsbSpin, appsUsbMini, alpha(USB_OK, 0x55));
         usbBtn.setOnClickListener(v -> usbShowDialog());
         head.addView(usbBtn, marginLeft(12));
         main.addView(head);
@@ -5688,6 +5976,23 @@ public class MainActivity extends Activity {
         LinearLayout list = column();
         list.setBackground(rounded(PANEL, LINE, 16));
         list.setPadding(dp(14), dp(16), dp(14), dp(8));
+        appsLine = new LoadLine(this, LINE, ACCENT, dp(3));
+        appsLine.setVisibility(View.GONE);
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-1, dp(3));
+        ll.topMargin = -dp(10);   // sits in the card's top padding: nothing below moves when it shows
+        ll.bottomMargin = dp(7);
+        list.addView(appsLine, ll);
+        appsRefreshSlow = slowNote("Refresh is taking long \u00b7 values may be old", false, this::appsRetryLoad);
+        appsRefreshSlow.setVisibility(View.GONE);
+        LinearLayout.LayoutParams rsl = new LinearLayout.LayoutParams(-1, -2);
+        rsl.bottomMargin = dp(8);
+        list.addView(appsRefreshSlow, rsl);
+        appsSteps = new LoadSteps(this);
+        appsSteps.setSteps(LoadPlan.APPS_STEPS);
+        appsSteps.setSizes(dp(22), dp(2), dp(12), dp(12));
+        appsSteps.setTextSizePx(15 * density);
+        appsSteps.setVisibility(View.GONE);
+        appsSkeleton = listSkeleton(5);
         appsSearch = new EditText(this);
         appsSearch.setSingleLine(true);
         appsSearch.setHint("Search name or package");
@@ -5737,6 +6042,8 @@ public class MainActivity extends Activity {
         appsMsg.setEllipsize(android.text.TextUtils.TruncateAt.END);
         appsMsg.setPadding(0, dp(8), 0, 0);
         appsMsg.setVisibility(View.GONE);
+        appsMove = new MoveRow();
+        detail.addView(appsMove.box, new LinearLayout.LayoutParams(-1, -2));
         detail.addView(appsMsg);
         appsActionsBox = column();
         detail.addView(appsActionsBox, new LinearLayout.LayoutParams(-1, -2));
@@ -5744,7 +6051,7 @@ public class MainActivity extends Activity {
     }
 
     /** Header storage button: name, percent, a 64 dp mini bar and a chevron; 48 dp tall. */
-    private LinearLayout storeButton(String name, TextView value, LinearLayout mini, int edge) {
+    private LinearLayout storeButton(String name, TextView value, LoadSpinner spin, LinearLayout mini, int edge) {
         LinearLayout b = row();
         b.setGravity(Gravity.CENTER_VERTICAL);
         b.setPadding(dp(16), 0, dp(14), 0);
@@ -5753,6 +6060,7 @@ public class MainActivity extends Activity {
         b.addView(label(name, 13, MUTED, false));
         value.setSingleLine(true);
         b.addView(value, marginLeft(10));
+        b.addView(spin, marginLeft(10));   // while the number is still being read
         b.addView(mini, withMarginLeft(dp(64), dp(8), 0f, 10));
         b.addView(label("\u25b8", 13, INK3, false), marginLeft(10));
         b.setClickable(true);
@@ -5995,9 +6303,54 @@ public class MainActivity extends Activity {
 
     /** The list could not be read: the message line says why and an empty list offers Retry. */
     private void appsListFailed(String why, int color) {
+        appsLoading = false;
+        appsListWatch.stop();
         appsLoadSay(why, color);
         appsLoadError = why;
         paintApps();
+        paintStorage();
+    }
+
+    /** Retry of a slow or failed list read (read-only): the same load again. */
+    private void appsRetryLoad() {
+        appsLoadError = null;
+        appsSay("", MUTED);
+        reloadApps();
+    }
+
+    /** Apps cold-open checklist from the real progress points of the running load. */
+    private void paintAppsSteps() {
+        if (appsSteps == null) return;
+        int[] st = LoadPlan.appsSteps(appsLoadHelper, false, false, appsLoadUsbStarted, appsLoadUsbDone);
+        for (int i = 0; i < st.length; i++) appsSteps.setState(i, st[i]);
+    }
+
+    /** Refresh with rows on screen: the top line (and the 8 s note); without rows the list shows steps + skeleton. */
+    private void paintAppsLoad() {
+        if (appsLine == null) return;
+        boolean refresh = appsLoading && !appsAll.isEmpty();
+        showLoader(appsLine, refresh);
+        appsRefreshSlow.setVisibility(refresh && appsListWatch.slow() ? View.VISIBLE : View.GONE);
+        if (!LoadPlan.usePlaceholders(!appsAll.isEmpty(), appsLoading)) {
+            showLoader(appsSteps, false);
+            showLoader(appsSkeleton, false);
+        }
+    }
+
+    /** Cold open (no rows yet): the 8 s note, the four steps and skeleton rows in the list area. */
+    private View appsColdLoad() {
+        LinearLayout box = column();
+        box.setPadding(dp(6), dp(10), dp(6), 0);
+        boolean slow = appsListWatch.slow();
+        if (slow) box.addView(slowNote("Still reading \u00b7 the car is slow", false, this::appsRetryLoad), topMargin(0));
+        paintAppsSteps();
+        detach(appsSteps);
+        box.addView(appsSteps, topMargin(slow ? 8 : 0));
+        detach(appsSkeleton);
+        box.addView(appsSkeleton, topMargin(22));
+        showLoader(appsSteps, true);
+        showLoader(appsSkeleton, true);
+        return box;
     }
 
     // ---- Apps page: open, reports, storage ---------------------------------------------------
@@ -6039,6 +6392,8 @@ public class MainActivity extends Activity {
         appsSay("", MUTED);   // a message from the last visit is stale now
         paintApps();
         reloadApps();
+        if (usbMoveStartedAt >= 0) usbMoveWatch.startAt(usbMoveStartedAt);   // a move still runs: same clock as before
+        paintMoveRows();
     }
 
     private void appsClose() {
@@ -6046,6 +6401,13 @@ public class MainActivity extends Activity {
         appsVisible = false;
         appsGen++;
         appsDetailGen++;
+        appsLoading = false;
+        appsListWatch.stop();
+        appsDetailWatch.stop();
+        usbStatusWatch.stop();
+        usbMoveWatch.pause();   // the move goes on; its result still lands in the message line
+        for (View v : new View[] {appsLine, appsSteps, appsSkeleton, appsIntSpin, appsUsbSpin, appsMove == null ? null : appsMove.ring})
+            if (v != null) runLoader(v, false);
     }
 
     /** Asks root for the package list and the sizes; each report is read once it is newer than the request. The list shows as soon as it arrives. */
@@ -6053,6 +6415,11 @@ public class MainActivity extends Activity {
         final int gen = ++appsGen;
         final String dir = rootFilesDir();
         final String tag = newReportTag();
+        appsLoading = appsVisible;   // a reload while the page is hidden is thrown away on arrival: no loader for it
+        appsLoadHelper = appsLoadUsbStarted = appsLoadUsbDone = false;
+        if (appsVisible) appsListWatch.start(); else appsListWatch.stop();
+        paintApps();
+        paintStorage();
         new Thread(() -> {
             boolean sentList = false, sentDu = false;
             String error = null;
@@ -6068,7 +6435,12 @@ public class MainActivity extends Activity {
                 return;
             }
             // The USB status goes after list and du: two GMW sends at the same moment timed out on the car.
-            runOnUiThread(() -> { if (gen == appsGen) usbRefresh(null); });
+            runOnUiThread(() -> {
+                if (gen != appsGen) return;
+                appsLoadHelper = true;   // GMW took both root reads
+                usbRefresh(null);
+                paintAppsSteps();
+            });
             final long[] storage = storageNow();
             List<AppList.Entry> list = null;
             for (int i = 0; i < APPS_LIST_WAIT_MS / 200 && list == null && gen == appsGen; i++) {
@@ -6089,6 +6461,8 @@ public class MainActivity extends Activity {
 
     private void applyAppList(int gen, List<AppList.Entry> list, long[] storage) {
         if (gen != appsGen || !appsVisible) return;
+        appsLoading = false;   // rows (or the failure) replace the steps, skeleton and top line
+        appsListWatch.stop();
         if (storage != null) appsStorage = storage;
         if (list == null) {
             appsListFailed("No app list from the car in 8 s. Is GMW running?", WARN);
@@ -6148,6 +6522,9 @@ public class MainActivity extends Activity {
         usbPaintRow();
         appsIntMini.removeAllViews();
         List<AppAdmin.Seg> segs = storageSegs();
+        boolean intWait = segs == null && appsLoading;   // /data is measured by the running list load
+        appsIntPct.setVisibility(intWait ? View.GONE : View.VISIBLE);
+        showLoader(appsIntSpin, intWait);
         if (segs == null) {
             appsIntPct.setText("\u2026");
         } else {
@@ -6288,6 +6665,7 @@ public class MainActivity extends Activity {
     private void paintApps() {
         if (appsRows == null) return;
         paintAppsHead();
+        paintAppsLoad();
         appsFilterButton.setText(APPS_FILTER_NAMES[appsFilter.ordinal()]
                 + (appsAll.isEmpty() ? "" : " \u00b7 " + AppList.countPackages(appsAll, appsFilter)) + "  \u25be");
         appsSortToggle.setText(appsSort == AppList.Sort.SIZE ? "Biggest first \u2195" : "A\u2013Z \u2195");
@@ -6300,6 +6678,8 @@ public class MainActivity extends Activity {
                 TextView retry = button("Retry", false);
                 retry.setOnClickListener(v -> { appsLoadError = null; appsSay("", MUTED); paintApps(); reloadApps(); });
                 appsRows.addView(retry, wrapTop(10));
+            } else if (LoadPlan.usePlaceholders(!appsAll.isEmpty(), appsLoading)) {
+                appsRows.addView(appsColdLoad(), new LinearLayout.LayoutParams(-1, -2));
             } else {
                 appsRows.addView(label(appsAll.isEmpty() ? "Reading the app list\u2026" : "No app matches", 15, MUTED, false), topMargin(8));
             }
@@ -6396,6 +6776,7 @@ public class MainActivity extends Activity {
             paintApps();
             return;
         }
+        appsDetailWatch.start();
         new Thread(() -> {
             String signer = signerFor(e.pkg);
             boolean sent = false;
@@ -6420,6 +6801,7 @@ public class MainActivity extends Activity {
                     : info == null ? "No details from the car in 10 s" : null;
             runOnUiThread(() -> {
                 if (gen != appsDetailGen) return;
+                appsDetailWatch.stop();
                 appsDetail = info;
                 appsSigner = sig;
                 appsDetailError = why;
@@ -6496,7 +6878,17 @@ public class MainActivity extends Activity {
         TextView kind = label((e.system ? "System app" : "User app") + version, 15, MUTED, false);
         kind.setSingleLine(true);
         kind.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        nameCol.addView(kind);
+        final boolean detailWaiting = info == null && appsDetailError == null;   // the detail report is still on its way
+        final boolean usbWaiting = usbReport == null && usbReading;
+        if (detailWaiting) {   // the version comes with the report
+            LinearLayout kindLine = row();
+            kindLine.setGravity(Gravity.CENTER_VERTICAL);
+            kindLine.addView(kind);
+            kindLine.addView(valueChip(84, 14), marginLeft(10));
+            nameCol.addView(kindLine);
+        } else {
+            nameCol.addView(kind);
+        }
         head.addView(nameCol, withMarginLeft(0, -2, 1f, 14));
         TextView copyBtn = button("\u29c9 Copy", false);
         copyBtn.setOnClickListener(v -> copyAppInfo(e));
@@ -6534,15 +6926,25 @@ public class MainActivity extends Activity {
         final boolean onUsb = usbOnDrive(e.pkg);
         final UsbStorage.Verdict usbV = usbVerdict(e.pkg, e.system, onUsb, true);   // what the app allows; the gear comes on top
         LinearLayout facts = row();
+        // a value still on its way is a shimmering chip (null); one that will not come is a dash
         facts.addView(fact("Size", AppList.size(e.bytes), TEXT,
-                info == null || info.dataBytes < 0 ? "" : "data " + AppList.size(info.dataBytes)), new LinearLayout.LayoutParams(0, -2, 1f));
-        facts.addView(fact("Location", usbReport == null ? "\u2026" : onUsb ? "USB drive" : "Internal", onUsb ? USB_OK : TEXT,
+                info == null ? (detailWaiting ? null : "") : info.dataBytes < 0 ? "" : "data " + AppList.size(info.dataBytes)),
+                new LinearLayout.LayoutParams(0, -2, 1f));
+        facts.addView(fact("Location", usbReport == null ? (usbWaiting ? null : "\u2014") : onUsb ? "USB drive" : "Internal", onUsb ? USB_OK : TEXT,
                 usbReport == null ? "" : usbReason(usbV == UsbStorage.Verdict.OK && !drive.parked() ? UsbStorage.Verdict.DENY_NOT_PARKED : usbV, onUsb)),
                 withMarginLeft(0, -2, 1f, 16));
-        facts.addView(fact("Updated", info == null ? "\u2026" : AppList.day(info.lastUpdate), TEXT,
+        facts.addView(fact("Updated", info == null ? (detailWaiting ? null : "\u2014") : AppList.day(info.lastUpdate), TEXT,
                 info == null || info.firstInstall.isEmpty() ? "" : "installed " + AppList.dayShort(info.firstInstall)), withMarginLeft(0, -2, 1f, 16));
-        facts.addView(fact("State", info == null ? "\u2026" : info.disabled ? "Disabled" : "Enabled", info == null ? TEXT : info.disabled ? BAD : OK,
+        facts.addView(fact("State", info == null ? (detailWaiting ? null : "\u2014") : info.disabled ? "Disabled" : "Enabled", info == null ? TEXT : info.disabled ? BAD : OK,
                 info == null ? "" : info.disabled ? "turned off" : "runs normally"), withMarginLeft(0, -2, 1f, 16));
+        final boolean detailSlow = detailWaiting && appsDetailWatch.slow();
+        final boolean usbSlow = usbWaiting && usbStatusWatch.slow();
+        if (detailSlow || usbSlow) {   // 8 s rule: both reads are read-only, Retry runs them again
+            appsDetailBox.addView(slowNote("Some values are not available yet", false, () -> {
+                if (detailSlow && appsSelected != null) selectApp(appsSelected);
+                if (usbSlow) usbRefresh(null);
+            }), topMargin(14));
+        }
         appsDetailBox.addView(facts, topMargin(18));
         if (appsDetailError != null) appsDetailBox.addView(label(appsDetailError, 13, WARN, false), topMargin(10));
         if (info != null && !info.found) appsDetailBox.addView(label("Not installed for user " + e.user + ".", 13, WARN, false), topMargin(10));
@@ -6611,7 +7013,7 @@ public class MainActivity extends Activity {
         if (appsInfoOpen) {
             appsKv("Package", e.pkg);
             appsKv("User", String.valueOf(e.user));
-            appsKv("Signer SHA-256", appsSigner.isEmpty() ? "\u2026" : appsSigner);
+            appsKv("Signer SHA-256", appsSigner.isEmpty() ? null : appsSigner);   // null: chip until the report is back
             if (info != null) {
                 appsKv("Version code", info.versionCode >= 0 ? String.valueOf(info.versionCode) : "\u2014");
                 appsKv("APK path", info.codePath.isEmpty() ? "unknown" : info.codePath);
@@ -6698,12 +7100,25 @@ public class MainActivity extends Activity {
     private View fact(String key, String value, int valueColor, String sub) {
         LinearLayout t = column();
         t.addView(label(key, 13, MUTED, false));
-        TextView v = label(value, 20, valueColor, true);
-        v.setMaxLines(2);
-        t.addView(v, topMargin(2));
-        TextView s = label(sub, 13, MUTED, false);
-        s.setMaxLines(2);
-        t.addView(s);
+        if (value == null) {   // still being read: a value placeholder chip, swapped for the text on the next paint
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(dp(84), dp(22));
+            cl.topMargin = dp(5);
+            cl.bottomMargin = dp(1);
+            t.addView(valueChip(84, 22), cl);
+        } else {
+            TextView v = label(value, 20, valueColor, true);
+            v.setMaxLines(2);
+            t.addView(v, topMargin(2));
+        }
+        if (sub == null) {
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(dp(64), dp(12));
+            sl.topMargin = dp(4);
+            t.addView(valueChip(64, 12), sl);
+        } else {
+            TextView s = label(sub, 13, MUTED, false);
+            s.setMaxLines(2);
+            t.addView(s);
+        }
         return t;
     }
 
@@ -6712,9 +7127,14 @@ public class MainActivity extends Activity {
         LinearLayout line = row();
         line.setPadding(0, dp(4), 0, dp(4));
         line.addView(label(key, 13, MUTED, false), new LinearLayout.LayoutParams(dp(130), -2));
-        TextView v = label(value, 13, TEXT, false);
-        v.setTypeface(Typeface.MONOSPACE);
-        line.addView(v, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (value == null) {   // still being read
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.addView(valueChip(180, 12), new LinearLayout.LayoutParams(dp(180), dp(12)));
+        } else {
+            TextView v = label(value, 13, TEXT, false);
+            v.setTypeface(Typeface.MONOSPACE);
+            line.addView(v, new LinearLayout.LayoutParams(0, -2, 1f));
+        }
         appsDetailBox.addView(line, new LinearLayout.LayoutParams(-1, -2));
     }
 
@@ -6787,6 +7207,9 @@ public class MainActivity extends Activity {
         appsUsbVal.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, (bar ? 17 : 14) * density);
         appsUsbVal.setTypeface(bar ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
         appsUsbMini.setVisibility(bar ? View.VISIBLE : View.GONE);
+        boolean usbWait = r == null && usbReading;   // first read still running: spinner instead of the number
+        appsUsbVal.setVisibility(usbWait ? View.GONE : View.VISIBLE);
+        showLoader(appsUsbSpin, usbWait);
     }
 
     /** Asks root for usb_<tag>.txt and repaints the card, list, detail and dialog. Never while a USB job runs. */
@@ -6794,10 +7217,19 @@ public class MainActivity extends Activity {
         if (usbBusy) return;
         final int gen = ++usbGen;
         final String dir = rootFilesDir();
+        usbReading = true;
+        if (appsLoading) appsLoadUsbStarted = true;
+        if (appsVisible) usbStatusWatch.start();
+        paintStorage();
+        usbPaintDialog();
+        if (appsSelected != null && usbReport == null) paintAppsDetail();
         new Thread(() -> {
             final UsbStorage.Report r = usbFetch(dir);
             runOnUiThread(() -> {
                 if (gen != usbGen) return;
+                usbReading = false;
+                usbStatusWatch.stop();
+                if (appsLoading && appsLoadUsbStarted) appsLoadUsbDone = true;
                 if (r != null) usbReport = r;
                 paintStorage();
                 paintApps();
@@ -6933,7 +7365,11 @@ public class MainActivity extends Activity {
         final String what = (onUsb ? "move to internal " : "move to USB ") + pkg;
         usbBusy = true;
         History.add(this, "→ " + what + " sent");
-        usbSay("Moving " + pkg + "… up to 90 s", MUTED);
+        usbSay("", MUTED);   // the countdown row says it while the move runs; the result goes back on this line
+        usbMoveText = "Moving " + pkg + "\u2026 up to 90 s";
+        usbMoveStartedAt = SystemClock.elapsedRealtime();
+        usbMoveWatch.startAt(usbMoveStartedAt);   // 8 s rule: a sent move is never offered again
+        paintMoveRows();
         new Thread(() -> {
             boolean sent = false;
             String error = null;
@@ -6955,6 +7391,9 @@ public class MainActivity extends Activity {
             final String why = error == null ? "GMW refused" : "GMW " + error;
             runOnUiThread(() -> {
                 usbBusy = false;
+                usbMoveStartedAt = -1;
+                usbMoveWatch.stop();
+                paintMoveRows();
                 if (!fSent) {
                     usbSay("Could not send " + what + ": " + why, BAD);
                     History.add(this, "✗ " + what + " · " + why);
@@ -6972,6 +7411,26 @@ public class MainActivity extends Activity {
                 reloadApps();   // list and USB status (badges, Location, dialog)
             });
         }).start();
+    }
+
+    /** Countdown rows (detail card and USB dialog) while a move runs; after 8 s the sentence says it is checking. */
+    private void paintMoveRows() {
+        boolean on = usbMoveStartedAt >= 0;
+        long el = on ? LoadTiming.elapsed(usbMoveStartedAt, SystemClock.elapsedRealtime()) : 0;
+        boolean slow = on && LoadTiming.isSlow(el);
+        String text = LoadPlan.sentence(el, true, usbMoveText, null);
+        String sub = slow ? LoadPlan.SLOW_SEND_SUB + " \u00b7 do not unplug the drive" : "Do not unplug the drive";
+        for (MoveRow m : new MoveRow[] {appsMove, usbDialogMove}) {
+            if (m == null) continue;
+            boolean show = on && (m != appsMove || appsVisible);
+            m.box.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (show) {
+                m.ring.setStartedAt(usbMoveStartedAt);
+                if (!text.contentEquals(m.text.getText())) m.text.setText(text);
+                if (!sub.contentEquals(m.sub.getText())) m.sub.setText(sub);
+            }
+            showLoader(m.ring, show);
+        }
     }
 
     /**
@@ -6992,7 +7451,13 @@ public class MainActivity extends Activity {
         usbDialogMsg = label("", 13, MUTED, false);
         usbDialogMsg.setPadding(0, dp(10), 0, 0);
         usbDialogMsg.setVisibility(View.GONE);
+        usbDialogMove = new MoveRow();
+        box.addView(usbDialogMove.box, new LinearLayout.LayoutParams(-1, -2));
         box.addView(usbDialogMsg);
+        usbRadar = new LoadRadar(this, dp(112));
+        usbRadar.setIcon(LoadRadarMath.Kind.USB);
+        usbRadar.setContentDescription("Looking for a USB drive");
+        usbRadar.setVisibility(View.GONE);
         LinearLayout acts = row();
         acts.setGravity(Gravity.CENTER_VERTICAL);
         usbDialogActs = row();
@@ -7003,10 +7468,16 @@ public class MainActivity extends Activity {
         acts.addView(close, marginLeft(10));
         box.addView(acts, topMargin(16));
         d.setOnDismissListener(x -> {
-            if (usbDialog == d) { usbDialog = null; usbDialogBody = null; usbDialogMsg = null; usbDialogActs = null; }
+            if (usbDialog == d) {
+                usbDialog = null; usbDialogBody = null; usbDialogMsg = null; usbDialogActs = null;
+                if (usbRadar != null) usbRadar.stop();
+                if (usbDialogMove != null) usbDialogMove.ring.stop();
+                usbRadar = null; usbDialogMove = null;
+            }
         });
         usbDialog = d;
         usbPaintDialog();
+        paintMoveRows();
         showDialog(d, box, 700);
         usbRefresh(null);   // a fresh read each time it opens
     }
@@ -7029,8 +7500,18 @@ public class MainActivity extends Activity {
         dot.setBackground(dd);
         status.addView(dot, new LinearLayout.LayoutParams(dp(10), dp(10)));
         String text;
+        // scanning: nothing found yet and a read runs; the radar sits above the dialog's own sentence
+        boolean scanning = usbReading && (r == null || st == UsbStorage.State.NO_DRIVE);
+        if (scanning && usbRadar != null) {
+            detach(usbRadar);
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(dp(112), dp(112));
+            rl.gravity = Gravity.CENTER_HORIZONTAL;
+            rl.topMargin = dp(12);
+            body.addView(usbRadar, rl);
+        }
+        showLoader(usbRadar, scanning);
         if (r == null) {
-            text = "Reading the drive\u2026";
+            text = usbReading ? "Reading the drive\u2026" : "Could not read the drive.";
         } else {
             switch (st) {
                 case NO_DRIVE: text = "No USB drive found. Plug one into the car's USB port, then open this again."; break;
@@ -7042,6 +7523,13 @@ public class MainActivity extends Activity {
         }
         status.addView(label(text, 15, TEXT, false), withMarginLeft(0, -2, 1f, 10));
         body.addView(status, topMargin(10));
+        if (scanning && usbStatusWatch.slow()) {   // 8 s rule: a status read is read-only, Retry reads again
+            body.addView(slowNote("Still reading the drive \u00b7 the car is slow", false, () -> usbRefresh(null)), topMargin(10));
+        } else if (r == null && !usbReading) {
+            TextView retry = button("Retry", false);
+            retry.setOnClickListener(v -> usbRefresh(null));
+            body.addView(retry, wrapTop(10));
+        }
         if (r == null || st == UsbStorage.State.NO_DRIVE) return;
         boolean plain = st == UsbStorage.State.PLAIN_DRIVE || st == UsbStorage.State.ADOPTABLE_OFF;
 
