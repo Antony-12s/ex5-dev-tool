@@ -138,7 +138,7 @@ public class MainActivity extends Activity {
         @Override public void run() {
             updateCountdown();
             // every 5 s re-read ADB state: a watchdog revive or a drop elsewhere must show up without a tap
-            if (++tickCount % 5 == 0 && !busy) refresh();
+            if (++tickCount % 5 == 0 && !busy) refresh(false);   // background re-read: no loader
             if (tickCount % 10 == 0 && gmwUp) new Thread(() -> MonitorRunner.sample(MainActivity.this)).start();
             if (currentPage == P_SYS) tickSystem();
             if (currentPage == P_TASKS) tickTasks();
@@ -152,8 +152,9 @@ public class MainActivity extends Activity {
             ticker.postDelayed(this, 1000);
         }
     };
-    private VhalStream vhal;
+    private volatile VhalStream vhal;
     private volatile boolean vhalConnected;
+    private volatile boolean vhalOpen, vhalSubscribed;   // stream progress points (Signals cursor)
     private String persistValue;
     private boolean gmwUp;
     private long autoOffKickedUntil;
@@ -230,21 +231,39 @@ public class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
-        vhal = new VhalStream(VhalStream.HOST, VhalStream.PORT, new VhalStream.Listener() {
+        startVhal();
+        if (apvpMode && apvpConfig != null) startApvp();
+        if (adaptMode && currentPage == P_SIGNALS) startAdapt();
+        ticker.post(tick);
+    }
+
+    /**
+     * Opens the VHAL :40004 stream (onStart, or Retry on the Signals page). Events from a stream that was replaced are
+     * ignored, so an old thread's late "lost" cannot overwrite the new stream's state.
+     */
+    private void startVhal() {
+        final VhalStream[] self = new VhalStream[1];
+        self[0] = new VhalStream(VhalStream.HOST, VhalStream.PORT, new VhalStream.Listener() {
             @Override public void onValue(VhalCodec.Value value) {
+                if (self[0] != vhal) return;
                 signals.update(value, System.currentTimeMillis());
                 drive.onValue(value);
             }
             @Override public void onConnected(boolean connected) {
+                if (self[0] != vhal) return;
                 if (connected != vhalConnected) History.add(MainActivity.this, connected ? "VHAL :40004 connected" : "VHAL :40004 lost / not found");
                 vhalConnected = connected;
                 drive.onConnected(connected);
+                if (!connected) { vhalOpen = false; vhalSubscribed = false; }
+                signalProgressChanged();
             }
         });
+        self[0].setProgress(new VhalStream.Progress() {
+            @Override public void onOpen() { if (self[0] == vhal) { vhalOpen = true; signalProgressChanged(); } }
+            @Override public void onSubscribed() { if (self[0] == vhal) { vhalSubscribed = true; signalProgressChanged(); } }
+        });
+        vhal = self[0];
         vhal.start();
-        if (apvpMode && apvpConfig != null) startApvp();
-        if (adaptMode && currentPage == P_SIGNALS) startAdapt();
-        ticker.post(tick);
     }
 
     @Override
@@ -260,8 +279,11 @@ public class MainActivity extends Activity {
         ticker.removeCallbacks(tick);
         if (vhal != null) vhal.stop();
         vhalConnected = false;
+        drive.onConnected(false);   // the stopped stream's own "lost" may come after a new stream replaced it
+        vhalOpen = vhalSubscribed = false;
         if (apvp != null) { apvp.stop(); apvp = null; }
         apvpConnected = false;
+        apvpOpen = apvpSubscribed = false;
         stopAdapt();
     }
 
@@ -406,16 +428,31 @@ public class MainActivity extends Activity {
         LinearLayout c = column();
         c.setBackground(rounded(PANEL, LINE, 16));
         c.setPadding(dp(22), dp(16), dp(22), dp(18));
+        adbLine = new LoadLine(this, LINE, ACCENT, dp(3));
+        adbLine.setVisibility(View.GONE);
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, dp(3));
+        al.topMargin = -dp(10);   // sits in the card's top padding: nothing below moves when it shows
+        al.bottomMargin = dp(7);
+        c.addView(adbLine, al);
+        adbSlow = slowNote("Refresh is taking long \u00b7 values may be old", false, this::refresh);
+        adbSlow.setVisibility(View.GONE);
+        LinearLayout.LayoutParams asl = new LinearLayout.LayoutParams(-1, -2);
+        asl.bottomMargin = dp(8);
+        c.addView(adbSlow, asl);
         LinearLayout top = row();
         top.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout state = column();
         state.addView(cap("WIRELESS ADB"));
         LinearLayout big = row();
         big.setGravity(Gravity.CENTER_VERTICAL);
+        big.setMinimumHeight(dp(54));   // the 40 sp state word: the placeholder chip keeps the same row height
         adbDot = new View(this);
         big.addView(adbDot, new LinearLayout.LayoutParams(dp(18), dp(18)));
         statAdb = label("\u2026", 40, TEXT, true);
         big.addView(statAdb, marginLeft(12));
+        adbStateChip = valueChip(96, 40);   // until the first status read
+        adbStateChip.setVisibility(View.GONE);
+        big.addView(adbStateChip, withMarginLeft(dp(96), dp(40), 0f, 12));
         state.addView(big, topMargin(2));
         bandSub = label("", 13, MUTED, false);
         state.addView(bandSub);
@@ -467,6 +504,11 @@ public class MainActivity extends Activity {
         connectAddress = label("-", 26, TEXT, true);
         connectAddress.setSingleLine(true);
         t.addView(connectAddress, topMargin(4));
+        adbAddrChip = valueChip(240, 30);   // until the first status read
+        adbAddrChip.setVisibility(View.GONE);
+        LinearLayout.LayoutParams acl = new LinearLayout.LayoutParams(dp(240), dp(30));
+        acl.topMargin = dp(6);
+        t.addView(adbAddrChip, acl);
         connectCommand = label("adb connect -", 12, INK3, false);
         connectCommand.setTypeface(Typeface.MONOSPACE);
         connectCommand.setSingleLine(true);
@@ -812,12 +854,7 @@ public class MainActivity extends Activity {
         logErrorRow.addView(logErrorText, new LinearLayout.LayoutParams(0, -2, 1f));
         TextView retry = ghostButton("Retry");
         retry.setTextColor(TEXT);
-        retry.setOnClickListener(v -> {
-            logError = null;
-            statsExec.execute(() -> { logTail = null; logStartMs = 0; });
-            paintLog();
-            tickLog();
-        });
+        retry.setOnClickListener(v -> logRetry());
         logErrorRow.addView(retry);
         logErrorRow.setVisibility(View.GONE);
         c.addView(logErrorRow, topMargin(10));
@@ -848,7 +885,22 @@ public class MainActivity extends Activity {
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1f);
         lp.topMargin = dp(10);
-        c.addView(logList, lp);
+        FrameLayout logFrame = new FrameLayout(this);
+        logFrame.addView(logList, new FrameLayout.LayoutParams(-1, -1));
+        // first open, before the first line: terminal cursor (design/ui/v4/loading, mock 10) and the 8 s note
+        logWaitBox = column();
+        logWaitBox.setPadding(dp(8), dp(12), dp(8), 0);
+        logCursor = new LoadCursor(this);
+        logCursor.setColors(MUTED, OK, ACCENT);
+        logCursor.setLiveText(LoadPlan.LOG_LIVE);
+        logCursor.setVisibility(View.GONE);
+        logWaitBox.addView(logCursor, new LinearLayout.LayoutParams(-1, -2));
+        logSlow = slowNote("No log lines yet \u00b7 still trying", false, this::logRetry);
+        logSlow.setVisibility(View.GONE);
+        logWaitBox.addView(logSlow, topMargin(12));
+        logWaitBox.setVisibility(View.GONE);
+        logFrame.addView(logWaitBox, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+        c.addView(logFrame, lp);
         logHint = label("", 13, INK3, false);
         logHint.setGravity(Gravity.END);
         logHint.setSingleLine(true);
@@ -1007,6 +1059,44 @@ public class MainActivity extends Activity {
         logHint.setText(logPaused ? "Paused \u00b7 new lines wait until you resume \u00b7 tap a line to see it whole"
                 : "Following new lines \u00b7 tap a line to see it whole");
         paintLogRec();
+        paintLogCursor();
+    }
+
+    // Log loader: cursor lines from the real progress points of this visit (LoadPlan.logLines)
+    private LoadCursor logCursor;
+    private LinearLayout logWaitBox, logSlow;
+    private final List<String> logCursorShown = new ArrayList<>();
+    private boolean logGotFirst, logLoadLook, logLoadAlive, logLoadStarted, logLoadRec, logWaiting;
+    private final SlowWatch logWatch = new SlowWatch(() -> paintLogCursor());
+
+    /** Cursor until the first line of this visit; removed on the first line, an error, Pause, or page leave. */
+    private void paintLogCursor() {
+        if (logCursor == null) return;
+        boolean wait = logVisible && !logGotFirst && logError == null && !logPaused;
+        if (wait) {
+            List<String> want = LoadPlan.logLines(logLoadRec, logLoadAlive, logLoadStarted);
+            int from = LoadPlan.cursorAddFrom(logCursorShown, want);
+            if (from < 0) { logCursor.clear(); logCursorShown.clear(); from = 0; }
+            for (int i = from; i < want.size(); i++) { logCursor.addOk(want.get(i)); logCursorShown.add(want.get(i)); }
+            if (!logWaiting) { logWaiting = true; logWatch.start(); }
+        } else if (logWaiting || logCursor.getLineCount() > 0) {
+            logWaiting = false;
+            logWatch.stop();
+            logCursor.clear();
+            logCursorShown.clear();
+        }
+        logWaitBox.setVisibility(wait ? View.VISIBLE : View.GONE);
+        logSlow.setVisibility(wait && logWatch.slow() ? View.VISIBLE : View.GONE);
+        showLoader(logCursor, wait);
+    }
+
+    /** Retry (error row, or the 8 s note): a fresh tail and an immediate start check, as before. */
+    private void logRetry() {
+        logError = null;
+        statsExec.execute(() -> { logTail = null; logStartMs = 0; });
+        if (logWaiting) logWatch.start();
+        paintLog();
+        tickLog();
     }
 
     private void paintLogRec() {
@@ -1038,6 +1128,8 @@ public class MainActivity extends Activity {
         logLines.clear();
         logError = null;
         logNote = null;
+        logGotFirst = logLoadLook = logLoadAlive = logLoadStarted = false;
+        logLoadRec = logRecOn;
         statsExec.execute(() -> logTail = null);
         paintLog();
         tickLog();
@@ -1046,6 +1138,7 @@ public class MainActivity extends Activity {
     private void logClose() {
         if (!logVisible) return;
         logVisible = false;
+        paintLogCursor();   // the cursor and its timer stop
         statsExec.execute(() -> logTail = null);   // the live script stops by itself without the heartbeat
     }
 
@@ -1056,7 +1149,7 @@ public class MainActivity extends Activity {
         final File files = getExternalFilesDir(null);
         statsExec.execute(() -> {
             String err = null;
-            boolean switched = false;
+            boolean switched = false, aliveSeen = false, startedNow = false;
             List<String> got = new ArrayList<>();
             try {
                 File logs = new File(files, Logcat.DIR);
@@ -1069,11 +1162,13 @@ public class MainActivity extends Activity {
                     }
                     File mark = new File(logs, Logcat.LIVE_ALIVE);
                     alive = mark.isFile() && now - mark.lastModified() <= 4000;
+                    aliveSeen = alive;
                     if (!alive && now - logStartMs > 8000) {
                         logStartMs = now;
                         String cmd = Logcat.liveCommand(rootDir);
                         if (cmd == null) err = "unsafe path";
                         else if (!GmwClient.send(cmd)) err = "GMW refused";
+                        else startedNow = true;
                     }
                 }
                 if (logTail == null || logTailRec != rec) {
@@ -1091,11 +1186,16 @@ public class MainActivity extends Activity {
             final List<Logcat.Line> parsed = new ArrayList<>(got.size());
             for (String s : got) if (!s.isEmpty()) parsed.add(Logcat.parse(s));
             final String fe = err;
-            final boolean fs = switched;
+            final boolean fs = switched, fAlive = aliveSeen, fStarted = startedNow;
             runOnUiThread(() -> {
                 if (!logVisible) return;
+                // progress points for the cursor: what the first look found, and whether this visit started logcat
+                logLoadRec = rec;
+                if (!logLoadLook) { logLoadLook = true; logLoadAlive = fAlive; }
+                if (fStarted) logLoadStarted = true;
                 if (fs) logLines.clear();
                 logLines.addAll(parsed);
+                if (!logLines.isEmpty()) logGotFirst = true;
                 while (logLines.size() > LOG_KEEP) logLines.pollFirst();
                 // a GMW hiccup while lines still arrive is not worth a warning
                 logError = fe != null && parsed.isEmpty() && logLines.isEmpty() ? fe : null;
@@ -1397,7 +1497,9 @@ public class MainActivity extends Activity {
             in.setTranslationY(dp(10));
             in.animate().alpha(1f).translationY(0f).setDuration(180).setInterpolator(EASE).start();
         }
-        if (page != P_REMOTE) { dismissPair(); setCodeText(""); } else paintRemote();
+        if (page != P_REMOTE) { dismissPair(); setCodeText(""); remoteLeave(); }
+        else { if (remoteStartAt >= 0) remoteStartWatch.startAt(remoteStartAt); paintRemote(); }   // back: same start clock
+        if (page != P_ADB && adbReadShown >= 0) { adbReadShown = -1; adbWatch.stop(); paintAdbLoad(); }   // left: line and timer stop
         if (page == P_FILES) openFilesPage();
         for (int i = 0; i < navs.length; i++) styleNav(navs[i], i == page);
         if (page == P_SYS) sysOpen(); else sysClose();
@@ -1406,7 +1508,7 @@ public class MainActivity extends Activity {
         if (page == P_APPS) appsOpen(); else appsClose();
         if (page == P_RISKY) riskyOpen();
         if (page == P_ABOUT) aboutOpen();
-        if (page == P_SIGNALS) updateSignalPage();
+        if (page == P_SIGNALS) updateSignalPage(); else paintSignalCursor();   // left: the cursor and its timer stop
         if (page == P_SIGNALS && adaptMode) startAdapt(); else stopAdapt();
     }
 
@@ -2048,7 +2150,8 @@ public class MainActivity extends Activity {
     private final SignalStore signals = new SignalStore();
     private final SignalStore apvpSignals = new SignalStore();
     private volatile ApvpConfig apvpConfig;
-    private ApvpStream apvp;
+    private volatile ApvpStream apvp;
+    private volatile boolean apvpOpen, apvpSubscribed;   // stream progress points (Signals cursor)
     private volatile boolean apvpConnected;
     private volatile String apvpError;
     private boolean apvpMode, apvpLoading, adaptMode;
@@ -2243,7 +2346,22 @@ public class MainActivity extends Activity {
             Object o = signalItems.get(position);
             if (o instanceof SignalStore.Row) showSignalDetail((SignalStore.Row) o);
         });
-        card.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+        FrameLayout listFrame = new FrameLayout(this);
+        listFrame.addView(list, new FrameLayout.LayoutParams(-1, -1));
+        // empty list while the stream is open: terminal cursor (design/ui/v4/loading, mock 10) and the 8 s note
+        sigWaitBox = column();
+        sigWaitBox.setPadding(dp(52), dp(16), dp(16), 0);
+        sigCursor = new LoadCursor(this);
+        sigCursor.setColors(MUTED, OK, ACCENT);
+        sigCursor.setLiveText(LoadPlan.SIGNALS_LIVE);
+        sigCursor.setVisibility(View.GONE);
+        sigWaitBox.addView(sigCursor, new LinearLayout.LayoutParams(-1, -2));
+        sigSlow = slowNote("No signal yet \u00b7 the stream is open but quiet", false, this::signalRetry);
+        sigSlow.setVisibility(View.GONE);
+        sigWaitBox.addView(sigSlow, topMargin(12));
+        sigWaitBox.setVisibility(View.GONE);
+        listFrame.addView(sigWaitBox, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+        card.addView(listFrame, new LinearLayout.LayoutParams(-1, 0, 1f));
         applySignalCols();
         setSource(0);
     }
@@ -3150,6 +3268,11 @@ public class MainActivity extends Activity {
         state.setGravity(Gravity.CENTER_VERTICAL);
         remoteStateDot = new View(this);
         state.addView(remoteStateDot, new LinearLayout.LayoutParams(dp(12), dp(12)));
+        remoteRadar = new LoadRadar(this, dp(56));   // in place of the dot while waiting for a PC (mock 7, PC icon)
+        remoteRadar.setIcon(LoadRadarMath.Kind.PC);
+        remoteRadar.setContentDescription("Waiting for a PC to pair");
+        remoteRadar.setVisibility(View.GONE);
+        state.addView(remoteRadar, new LinearLayout.LayoutParams(dp(56), dp(56)));
         remoteStateLine = label("", 26, TEXT, true);
         remoteStateLine.setSingleLine(true);
         remoteStateLine.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -3194,6 +3317,12 @@ public class MainActivity extends Activity {
         buttons.setGravity(Gravity.CENTER);
         remoteStartBtn = tagButton("Start Remote", "PIN", BTN_PRIMARY, false);
         remoteStartBtn.setOnClickListener(v -> requirePin(this::startRemote, remoteSink));
+        remoteDots = LoadSpinner.dots(this);   // in the pressed button while Remote starts (mock 4)
+        remoteDots.setDotSize(dp(6), dp(4), dp(5));
+        remoteDots.setColors(ON_ACCENT, 0);
+        remoteDots.setContentDescription("Starting Remote");
+        remoteDots.setVisibility(View.GONE);
+        remoteStartBtn.addView(remoteDots, 1, marginLeft(10));
         buttons.addView(remoteStartBtn);
         remotePairBtn = tagButton("Pair a new PC", "PIN", BTN_PRIMARY, false);
         remotePairBtn.setOnClickListener(v -> requirePin(this::showPairQr, remoteSink));
@@ -3501,9 +3630,27 @@ public class MainActivity extends Activity {
         }
     };
 
+    // Remote loaders: dots in Start while the service and tunnel come up; radar while waiting for a PC
+    private LoadSpinner remoteDots;
+    private LoadRadar remoteRadar;
+    private boolean remoteStarting;            // startRemote's thread runs
+    private long remoteStartAt = -1;           // elapsedRealtime of the Start press; -1 = not starting
+    private final SlowWatch remoteStartWatch = new SlowWatch(this::paintRemote);
+
+    /** Page left: loaders stop; a start in progress keeps its clock for the slow sentence when the page comes back. */
+    private void remoteLeave() {
+        if (remoteDots == null) return;
+        showLoader(remoteDots, false);
+        showLoader(remoteRadar, false);
+        remoteStartWatch.pause();
+    }
+
     private void startRemote() {
         if (remoteHost != null || busy) return;
         busy = true;
+        remoteStarting = true;
+        remoteStartAt = SystemClock.elapsedRealtime();
+        remoteStartWatch.startAt(remoteStartAt);   // 8 s: "No answer yet" (a start is never sent again)
         remoteSay("Starting\u2026", MUTED);
         new Thread(() -> {
             String err = null;
@@ -3514,6 +3661,7 @@ public class MainActivity extends Activity {
             final String fe = err;
             runOnUiThread(() -> {
                 busy = false;
+                remoteStarting = false;
                 if (fe != null) { remoteSay(fe, BAD); return; }
                 remoteHost = h;
                 remoteCode = rc;
@@ -3586,11 +3734,25 @@ public class MainActivity extends Activity {
         if (!noteOn) remoteNote = null;
         String level = connected ? h.sessionLevel().label : "";
         String sinceText = connected ? new SimpleDateFormat("HH:mm", Locale.US).format(new Date(session.sinceMs)) : "";
-        remoteSub.setText(noteOn ? remoteNote : RemoteText.subLine(st, level, sinceText, (lockLeft + 999) / 1000));
-        remoteSub.setTextColor(noteOn ? remoteNoteColor : MUTED);
+        // starting: the start thread waits for the service and the tunnel address (RemoteHost.start blocks until then)
+        boolean starting = remoteStarting;
+        if (!starting && remoteStartAt >= 0) { remoteStartAt = -1; remoteStartWatch.stop(); }
+        boolean here = currentPage == P_REMOTE;
+        boolean slowStart = starting && remoteStartAt >= 0
+                && LoadTiming.isSlow(LoadTiming.elapsed(remoteStartAt, SystemClock.elapsedRealtime()));
+        String sub = noteOn ? remoteNote : RemoteText.subLine(st, level, sinceText, (lockLeft + 999) / 1000);
+        int subColor = noteOn ? remoteNoteColor : MUTED;
+        if (slowStart) { sub = LoadPlan.SLOW_SEND; subColor = WARN; }   // a start is never sent again
+        remoteSub.setText(sub);
+        remoteSub.setTextColor(subColor);
         boolean waiting = on && !connected;
         remoteStartBtn.setVisibility(on ? View.GONE : View.VISIBLE);
-        setUsable(remoteStartBtn, !busy);
+        if (starting) { remoteStartBtn.setEnabled(false); remoteStartBtn.setAlpha(1f); }   // dots show it is working
+        else setUsable(remoteStartBtn, !busy);
+        showLoader(remoteDots, starting && here);
+        boolean pcWait = st == RemoteText.State.WAITING && here;
+        remoteStateDot.setVisibility(pcWait ? View.GONE : View.VISIBLE);
+        showLoader(remoteRadar, pcWait);
         remotePairBtn.setVisibility(waiting && st != RemoteText.State.ADB_OFF ? View.VISIBLE : View.GONE);
         remoteAdbBtn.setVisibility(st == RemoteText.State.ADB_OFF ? View.VISIBLE : View.GONE);
         remoteOffBtn.setVisibility(waiting ? View.VISIBLE : View.GONE);
@@ -4191,17 +4353,90 @@ public class MainActivity extends Activity {
 
     private void startApvp() {
         if (apvp != null || apvpConfig == null) return;
-        apvp = new ApvpStream(ApvpStream.HOST, ApvpStream.PORT, apvpConfig, new ApvpStream.Listener() {
+        final ApvpStream[] self = new ApvpStream[1];
+        self[0] = new ApvpStream(ApvpStream.HOST, ApvpStream.PORT, apvpConfig, new ApvpStream.Listener() {
             @Override public void onReadings(List<ApvpCodec.Reading> readings) {
+                if (self[0] != apvp) return;
                 long now = System.currentTimeMillis();
                 for (ApvpCodec.Reading r : readings) apvpSignals.update(r.id, r.id, 0, 0, r.display, now);
             }
             @Override public void onConnected(boolean connected) {
+                if (self[0] != apvp) return;
                 if (connected != apvpConnected) History.add(MainActivity.this, connected ? "APVP :40005 connected" : "APVP :40005 lost / not found");
                 apvpConnected = connected;
+                if (!connected) { apvpOpen = false; apvpSubscribed = false; }
+                signalProgressChanged();
             }
         });
+        self[0].setProgress(new ApvpStream.Progress() {
+            @Override public void onOpen() { if (self[0] == apvp) { apvpOpen = true; signalProgressChanged(); } }
+            @Override public void onSubscribed() { if (self[0] == apvp) { apvpSubscribed = true; signalProgressChanged(); } }
+        });
+        apvp = self[0];
         apvp.start();
+    }
+
+    // ---- Signals loader: terminal cursor while the stream is open and no signal has arrived yet --------------------
+
+    private LoadCursor sigCursor;
+    private LinearLayout sigWaitBox, sigSlow;
+    private final List<String> sigCursorShown = new ArrayList<>();
+    private boolean sigWaiting, sigErrShown;
+    private final SlowWatch sigWatch = new SlowWatch(() -> paintSignalCursor());
+
+    /** Stream thread: a progress point changed; the cursor follows on the UI thread (the 1 s tick would too). */
+    private void signalProgressChanged() {
+        ticker.post(() -> { if (currentPage == P_SIGNALS) paintSignalCursor(); });
+    }
+
+    /**
+     * Cursor lines from the real progress points (LoadPlan.signalLines), appended without rebuilding; removed on the
+     * first row, an error sentence, ADAPT, or page leave. One 8 s timer; Retry re-opens the same stream (read-only).
+     */
+    private void paintSignalCursor() {
+        if (sigCursor == null) return;
+        boolean open = apvpMode ? apvpOpen : vhalOpen;
+        boolean subscribed = apvpMode ? apvpSubscribed : vhalSubscribed;
+        ApvpConfig cfg = apvpConfig;
+        boolean wait = currentPage == P_SIGNALS && !adaptMode && open && store().size() == 0 && !sigErrShown;
+        if (wait) {
+            List<String> want = LoadPlan.signalLines(apvpMode, apvpMode && cfg != null ? cfg.signals.size() : 0, open, subscribed);
+            int from = LoadPlan.cursorAddFrom(sigCursorShown, want);
+            if (from < 0) { sigCursor.clear(); sigCursorShown.clear(); from = 0; }
+            for (int i = from; i < want.size(); i++) { sigCursor.addOk(want.get(i)); sigCursorShown.add(want.get(i)); }
+            if (!sigWaiting) { sigWaiting = true; sigWatch.start(); }
+        } else if (sigWaiting || sigCursor.getLineCount() > 0) {
+            sigWaiting = false;
+            sigWatch.stop();
+            sigCursor.clear();
+            sigCursorShown.clear();
+        }
+        sigWaitBox.setVisibility(wait ? View.VISIBLE : View.GONE);
+        sigSlow.setVisibility(wait && sigWatch.slow() ? View.VISIBLE : View.GONE);
+        showLoader(sigCursor, wait);
+    }
+
+    /** Retry after 8 s with no signal: re-opens the stream of the current source (the same read-only load). */
+    private void signalRetry() {
+        if (apvpMode) {
+            ApvpStream old = apvp;
+            apvp = null;
+            if (old != null) old.stop();
+            apvpConnected = false;
+            apvpOpen = apvpSubscribed = false;
+            startApvp();
+        } else {
+            VhalStream old = vhal;
+            vhal = null;
+            if (old != null) old.stop();
+            vhalConnected = false;
+            drive.onConnected(false);   // the replaced stream's own "lost" is ignored
+            vhalOpen = vhalSubscribed = false;
+            startVhal();
+        }
+        sigWaiting = false;
+        sigWatch.stop();
+        updateSignalPage();
     }
 
     private void updateSignalPage() {
@@ -4254,7 +4489,7 @@ public class MainActivity extends Activity {
             err = ar.permissionDenied ? AdaptSource.PERMISSION_DENIED : ar.status;
             errColor = unsupported ? MUTED : BAD;
             retry = () -> { stopAdapt(); if (currentPage == P_SIGNALS) startAdapt(); updateSignalPage(); };
-        } else if (!adaptMode && !apvpMode && !vhalConnected && st.size() == 0) {
+        } else if (!adaptMode && !apvpMode && !vhalConnected && !vhalOpen && st.size() == 0) {   // open: the cursor shows it
             err = "No VHAL values: the car's VHAL service (:40004) is not reachable here. It reconnects by itself.";
         }
         signalErrorBox.setVisibility(err == null ? View.GONE : View.VISIBLE);
@@ -4264,6 +4499,8 @@ public class MainActivity extends Activity {
         }
         signalErrorRetry = retry;
         signalErrorAction.setVisibility(retry == null ? View.GONE : View.VISIBLE);
+        sigErrShown = err != null;
+        paintSignalCursor();
 
         int changed = snap ? st.changedSinceSnapshot() : st.rows(names, "", true, null).size();
         String a = String.format(Locale.US, "All  %,d", st.size()), c = String.format(Locale.US, "Changed  %,d", changed);
@@ -5848,13 +6085,15 @@ public class MainActivity extends Activity {
         else if (v instanceof LoadRadar) { if (run) ((LoadRadar) v).start(); else ((LoadRadar) v).stop(); }
         else if (v instanceof LoadCountdown) { if (run) ((LoadCountdown) v).start(); else ((LoadCountdown) v).stop(); }
         else if (v instanceof LoadSteps) { if (run) ((LoadSteps) v).start(); else ((LoadSteps) v).stop(); }
+        else if (v instanceof LoadCursor) { if (run) ((LoadCursor) v).start(); else ((LoadCursor) v).stop(); }
     }
 
-    /** The long-lived loaders of the Apps, Tasks and System pages (value chips inside tiles are rebuilt per paint). */
+    /** The long-lived loaders of every page (value chips inside tiles are rebuilt per paint). */
     private List<View> pageLoaders() {
         List<View> l = new ArrayList<>();
         View[] base = {appsSteps, appsSkeleton, appsLine, appsIntSpin, appsUsbSpin, appsMove == null ? null : appsMove.ring,
-                usbDialogMove == null ? null : usbDialogMove.ring, usbRadar, taskSkeleton, sysTrace, cpuBigChip, gpuBigChip};
+                usbDialogMove == null ? null : usbDialogMove.ring, usbRadar, taskSkeleton, sysTrace, cpuBigChip, gpuBigChip,
+                sigCursor, logCursor, adbLine, adbStateChip, adbAddrChip, remoteDots, remoteRadar};
         for (View v : base) if (v != null) l.add(v);
         for (CoreCell c : coreCellViews.values()) l.add(c.chip);
         return l;
@@ -8318,8 +8557,39 @@ public class MainActivity extends Activity {
 
     // ---- behaviour ---------------------------------------------------------------------
 
-    /** Reads adb, GMW and IP state off the UI thread, then repaints. */
-    private void refresh() {
+    /** Reads adb, GMW and IP state off the UI thread, then repaints (with the ADB page loader). */
+    private void refresh() { refresh(true); }
+
+    // ADB page loader: top line while old values stay, chips before the first read, one 8 s timer per shown read
+    private LoadLine adbLine;
+    private LoadSkeleton adbStateChip, adbAddrChip;
+    private LinearLayout adbSlow;
+    private boolean adbGotFirst;
+    private int adbReadSeq, adbReadShown = -1;   // seq of the shown read in flight; -1 = none
+    private final SlowWatch adbWatch = new SlowWatch(() -> paintAdbLoad());
+
+    private void paintAdbLoad() {
+        if (adbLine == null) return;
+        boolean reading = adbReadShown >= 0 && currentPage == P_ADB;
+        boolean chips = !adbGotFirst;   // nothing read yet: placeholders instead of the values
+        showLoader(adbLine, reading && adbGotFirst);
+        statAdb.setVisibility(chips ? View.GONE : View.VISIBLE);
+        showLoader(adbStateChip, chips);
+        connectAddress.setVisibility(chips ? View.GONE : View.VISIBLE);
+        showLoader(adbAddrChip, chips);
+        boolean slow = reading && adbWatch.slow();
+        if (slow) {
+            String text = adbGotFirst ? "Refresh is taking long \u00b7 values may be old" : "Still reading \u00b7 the car is slow";
+            TextView t = (TextView) adbSlow.getChildAt(0);
+            if (!text.contentEquals(t.getText())) t.setText(text);
+        }
+        adbSlow.setVisibility(slow ? View.VISIBLE : View.GONE);
+    }
+
+    /** @param shown false for the quiet 5 s re-read of the tick: no line, no timer. */
+    private void refresh(boolean shown) {
+        final int seq = ++adbReadSeq;
+        if (shown && currentPage == P_ADB) { adbReadShown = seq; adbWatch.start(); paintAdbLoad(); }
         new Thread(() -> {
             boolean adbOn = GmwClient.isListening(GmwClient.HOST, WirelessAdb.PORT, 600);
             boolean gmwUp = GmwClient.isListening(GmwClient.HOST, GmwClient.PORT, 600);
@@ -8330,6 +8600,9 @@ public class MainActivity extends Activity {
                 persistValue = persist;
                 verifierValue = verifier;
                 paint(adbOn, gmwUp, ips);
+                adbGotFirst = true;
+                if (adbReadShown >= 0 && seq >= adbReadShown) { adbReadShown = -1; adbWatch.stop(); }   // fresh values
+                paintAdbLoad();
             });
         }).start();
     }

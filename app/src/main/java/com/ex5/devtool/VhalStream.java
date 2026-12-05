@@ -37,6 +37,17 @@ public final class VhalStream {
     private volatile Socket socket;
     private Thread thread;
 
+    /** Optional progress points for the loading screen: socket open, subscription sent. Called on the stream thread. */
+    public interface Progress {
+        void onOpen();
+        void onSubscribed();
+    }
+
+    private volatile Progress progress;
+
+    /** Set before {@link #start()}; null removes it. */
+    public void setProgress(Progress p) { progress = p; }
+
     public VhalStream(String host, int port, Listener listener) {
         this.host = host;
         this.port = port;
@@ -79,6 +90,8 @@ public final class VhalStream {
         socket = s;
         s.connect(new InetSocketAddress(host, port), 2000);
         s.setTcpNoDelay(true);
+        Progress p = progress;
+        if (p != null) p.onOpen();
         String session = UUID.randomUUID().toString();
         String client = "ex5_devtool_" + Long.toHexString(System.nanoTime());
         OutputStream out = s.getOutputStream();
@@ -89,6 +102,7 @@ public final class VhalStream {
         out.write(frame(1, 4, 3, headers("SendAllPropertyValuesToStream", session, client)));
         out.write(frame(0, 1, 3, EMPTY_MESSAGE));
         out.flush();
+        if (p != null) p.onSubscribed();
 
         DataInputStream in = new DataInputStream(new BufferedInputStream(s.getInputStream()));
         ByteArrayOutputStream pending = new ByteArrayOutputStream();
