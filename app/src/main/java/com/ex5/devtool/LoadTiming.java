@@ -15,7 +15,21 @@ public final class LoadTiming {
 
     /** True once the load has run for at least 8 s. A negative elapsed time (clock stepped back) is never slow. */
     public static boolean isSlow(long elapsedMs) {
-        return elapsedMs >= SLOW_AFTER_MS;
+        return isSlow(elapsedMs, SLOW_AFTER_MS);
+    }
+
+    /**
+     * When a load counts as slow. A job that shows a visible countdown with its own limit (a USB move) already shows
+     * that it is alive, so its "still working" text waits for that limit; every other load uses 8 s.
+     * @param visibleLimitMs the limit the visible countdown runs to; 0 or less when no countdown is shown
+     */
+    public static long slowAfterMs(long visibleLimitMs) {
+        return visibleLimitMs > 0 ? visibleLimitMs : SLOW_AFTER_MS;
+    }
+
+    /** True once the load has run for at least {@code slowAfterMs} (see {@link #slowAfterMs}). */
+    public static boolean isSlow(long elapsedMs, long slowAfterMs) {
+        return elapsedMs >= slowAfterMs;
     }
 
     /** Elapsed time between two clock readings (use SystemClock.uptimeMillis()), never negative. */
@@ -25,8 +39,13 @@ public final class LoadTiming {
 
     /** Delay to post a single "turn slow" callback for; 0 when already slow. */
     public static long msUntilSlow(long elapsedMs) {
-        if (elapsedMs < 0) return SLOW_AFTER_MS;
-        return elapsedMs >= SLOW_AFTER_MS ? 0L : SLOW_AFTER_MS - elapsedMs;
+        return msUntilSlow(elapsedMs, SLOW_AFTER_MS);
+    }
+
+    /** Delay to post the single "turn slow" callback for, against a threshold from {@link #slowAfterMs}. */
+    public static long msUntilSlow(long elapsedMs, long slowAfterMs) {
+        if (elapsedMs < 0) return slowAfterMs;
+        return elapsedMs >= slowAfterMs ? 0L : slowAfterMs - elapsedMs;
     }
 
     /** Whether the send may ever be retried: read-only loads yes, state-changing sends never. */

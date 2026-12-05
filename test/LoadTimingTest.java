@@ -24,6 +24,17 @@ public final class LoadTimingTest {
         check("no wait once slow", LoadTiming.msUntilSlow(9_000) == 0);
         check("full wait for a negative elapsed", LoadTiming.msUntilSlow(-5) == 8000);
 
+        check("no countdown: slow after 8 s", LoadTiming.slowAfterMs(0) == 8000L);
+        check("negative limit: slow after 8 s", LoadTiming.slowAfterMs(-1) == 8000L);
+        check("countdown limit replaces 8 s", LoadTiming.slowAfterMs(90_000) == 90_000L);
+        check("short countdown limit is kept", LoadTiming.slowAfterMs(3_000) == 3_000L);
+        check("not slow at 8 s with a 90 s limit", !LoadTiming.isSlow(8_000, 90_000));
+        check("slow at the 90 s limit", LoadTiming.isSlow(90_000, 90_000));
+        check("negative elapsed never slow with a limit", !LoadTiming.isSlow(-1, 90_000));
+        check("wait to the countdown limit", LoadTiming.msUntilSlow(10_000, 90_000) == 80_000);
+        check("no wait past the countdown limit", LoadTiming.msUntilSlow(95_000, 90_000) == 0);
+        check("full limit wait for a negative elapsed", LoadTiming.msUntilSlow(-5, 90_000) == 90_000);
+
         check("read-only load may be retried", LoadTiming.mayRetry(false));
         check("state-changing send is never retried", !LoadTiming.mayRetry(true));
         check("no Retry before 8 s on a read", !LoadTiming.showRetry(7_999, false));

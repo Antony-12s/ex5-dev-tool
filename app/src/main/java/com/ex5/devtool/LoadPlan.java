@@ -38,8 +38,57 @@ public final class LoadPlan {
      * {@link #SLOW_SEND} for a state-changing send (it is never retried).
      */
     public static String sentence(long elapsedMs, boolean changesState, String normal, String slowRead) {
-        if (!LoadTiming.isSlow(elapsedMs)) return normal;
+        return sentence(elapsedMs, changesState, normal, slowRead, 0L);
+    }
+
+    /**
+     * Same, for a job with a visible countdown: the slow sentence waits for the countdown's own limit
+     * ({@link LoadTiming#slowAfterMs}), because the moving ring already shows the job is alive.
+     */
+    public static String sentence(long elapsedMs, boolean changesState, String normal, String slowRead, long visibleLimitMs) {
+        if (!LoadTiming.isSlow(elapsedMs, LoadTiming.slowAfterMs(visibleLimitMs))) return normal;
         return LoadTiming.mayRetry(changesState) ? slowRead : SLOW_SEND;
+    }
+
+    // ---- Terminal cursor lines (Signals and Log while nothing has arrived yet) ----
+
+    public static final String SIGNALS_LIVE = "Waiting for the first signal";
+    public static final String LOG_LIVE = "Waiting for the first log line";
+
+    /**
+     * Lines for the Signals cursor from the stream's real progress points, oldest first.
+     * apvp: the APVP source (table read first); tableSignals: signals in the APVP table (0 = not read);
+     * open: the socket to the service is connected; subscribed: the subscription request went out.
+     */
+    public static java.util.List<String> signalLines(boolean apvp, int tableSignals, boolean open, boolean subscribed) {
+        java.util.List<String> l = new java.util.ArrayList<>();
+        if (apvp && tableSignals > 0) l.add("Read the APVP table \u00b7 " + tableSignals + " signals");
+        if (!open) return l;
+        l.add(apvp ? "Connected to APVP :40005" : "Connected to VHAL :40004");
+        if (subscribed) l.add(apvp && tableSignals > 0 ? "Subscribed to " + tableSignals + " signals" : "Subscribed to all properties");
+        return l;
+    }
+
+    /**
+     * Lines for the Log cursor. recording: the page reads the background recording file; alreadyRunning: the live
+     * script was found running at the first look; started: this visit sent the start command.
+     */
+    public static java.util.List<String> logLines(boolean recording, boolean alreadyRunning, boolean started) {
+        java.util.List<String> l = new java.util.ArrayList<>();
+        if (recording) l.add("Reading the background recording");
+        else if (alreadyRunning) l.add("Logcat already running");
+        else if (started) l.add("Started logcat");
+        return l;
+    }
+
+    /**
+     * How to bring a cursor showing {@code shown} to {@code want}: the index of the first line to add when
+     * {@code shown} is the start of {@code want}; -1 when the cursor must be cleared and rebuilt.
+     */
+    public static int cursorAddFrom(java.util.List<String> shown, java.util.List<String> want) {
+        if (shown.size() > want.size()) return -1;
+        for (int i = 0; i < shown.size(); i++) if (!shown.get(i).equals(want.get(i))) return -1;
+        return shown.size();
     }
 
     /** Old data stays on screen during a refresh (top line); only an empty card gets placeholders. */

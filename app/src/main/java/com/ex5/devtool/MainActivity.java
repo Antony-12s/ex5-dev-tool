@@ -5799,12 +5799,19 @@ public class MainActivity extends Activity {
     /** One 8 s timer per load (LoadTiming): a single postDelayed, cancelled when the data arrives or the page leaves. */
     private final class SlowWatch {
         private final Runnable onSlow;
+        private final long slowAfter;   // LoadTiming.slowAfterMs: 8 s, or the limit of a visible countdown
         private long startedAt = -1;   // SystemClock.elapsedRealtime() when the load began; -1 = no load
         private final Runnable fire = new Runnable() {
             @Override public void run() { if (startedAt >= 0) onSlow.run(); }
         };
 
-        SlowWatch(Runnable onSlow) { this.onSlow = onSlow; }
+        SlowWatch(Runnable onSlow) { this(onSlow, 0L); }
+
+        /** For a job with a visible countdown that runs to {@code visibleLimitMs}: slow only after that limit. */
+        SlowWatch(Runnable onSlow, long visibleLimitMs) {
+            this.onSlow = onSlow;
+            this.slowAfter = LoadTiming.slowAfterMs(visibleLimitMs);
+        }
 
         void start() { startAt(SystemClock.elapsedRealtime()); }
 
@@ -5812,7 +5819,7 @@ public class MainActivity extends Activity {
         void startAt(long t) {
             ticker.removeCallbacks(fire);
             startedAt = t;
-            ticker.postDelayed(fire, LoadTiming.msUntilSlow(elapsed()));
+            ticker.postDelayed(fire, LoadTiming.msUntilSlow(elapsed(), slowAfter));
         }
 
         void stop() { ticker.removeCallbacks(fire); startedAt = -1; }
@@ -5822,7 +5829,7 @@ public class MainActivity extends Activity {
 
         long elapsed() { return startedAt < 0 ? 0 : LoadTiming.elapsed(startedAt, SystemClock.elapsedRealtime()); }
 
-        boolean slow() { return startedAt >= 0 && LoadTiming.isSlow(elapsed()); }
+        boolean slow() { return startedAt >= 0 && LoadTiming.isSlow(elapsed(), slowAfter); }
     }
 
     /** Shows or hides a loader view and starts or stops its animation (only while the activity is resumed). */
@@ -5946,7 +5953,7 @@ public class MainActivity extends Activity {
     private final SlowWatch appsListWatch = new SlowWatch(() -> { if (appsAll.isEmpty()) paintApps(); else paintAppsLoad(); });
     private final SlowWatch appsDetailWatch = new SlowWatch(this::paintAppsDetail);
     private final SlowWatch usbStatusWatch = new SlowWatch(() -> { paintAppsDetail(); usbPaintDialog(); });
-    private final SlowWatch usbMoveWatch = new SlowWatch(this::paintMoveRows);
+    private final SlowWatch usbMoveWatch = new SlowWatch(this::paintMoveRows, USB_MOVE_WAIT_MS);
 
     private void buildAppsPage(LinearLayout main) {
         main.setPadding(dp(24), dp(16), dp(24), dp(20));
@@ -7368,7 +7375,7 @@ public class MainActivity extends Activity {
         usbSay("", MUTED);   // the countdown row says it while the move runs; the result goes back on this line
         usbMoveText = "Moving " + pkg + "\u2026 up to 90 s";
         usbMoveStartedAt = SystemClock.elapsedRealtime();
-        usbMoveWatch.startAt(usbMoveStartedAt);   // 8 s rule: a sent move is never offered again
+        usbMoveWatch.startAt(usbMoveStartedAt);   // slow text after the countdown limit; a sent move is never offered again
         paintMoveRows();
         new Thread(() -> {
             boolean sent = false;
@@ -7413,12 +7420,15 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    /** Countdown rows (detail card and USB dialog) while a move runs; after 8 s the sentence says it is checking. */
+    /**
+     * Countdown rows (detail card and USB dialog) while a move runs. The moving ring already shows the move is alive,
+     * so the "checking the result" sentence waits for the countdown limit (USB_MOVE_WAIT_MS), not for 8 s.
+     */
     private void paintMoveRows() {
         boolean on = usbMoveStartedAt >= 0;
         long el = on ? LoadTiming.elapsed(usbMoveStartedAt, SystemClock.elapsedRealtime()) : 0;
-        boolean slow = on && LoadTiming.isSlow(el);
-        String text = LoadPlan.sentence(el, true, usbMoveText, null);
+        boolean slow = on && LoadTiming.isSlow(el, LoadTiming.slowAfterMs(USB_MOVE_WAIT_MS));
+        String text = LoadPlan.sentence(el, true, usbMoveText, null, USB_MOVE_WAIT_MS);
         String sub = slow ? LoadPlan.SLOW_SEND_SUB + " \u00b7 do not unplug the drive" : "Do not unplug the drive";
         for (MoveRow m : new MoveRow[] {appsMove, usbDialogMove}) {
             if (m == null) continue;

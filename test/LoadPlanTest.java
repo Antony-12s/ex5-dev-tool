@@ -37,6 +37,44 @@ public final class LoadPlanTest {
         check("slow send text", LoadPlan.SLOW_SEND.equals("No answer yet \u00b7 checking the result"));
         check("negative elapsed is not slow", LoadPlan.sentence(-5, false, "Reading", "Slow").equals("Reading"));
 
+        check("countdown: send keeps its sentence at 8 s",
+                LoadPlan.sentence(8_000, true, "Moving", "Slow", 90_000).equals("Moving"));
+        check("countdown: slow send text at the limit",
+                LoadPlan.sentence(90_000, true, "Moving", "Slow", 90_000).equals(LoadPlan.SLOW_SEND));
+        check("no countdown limit falls back to 8 s",
+                LoadPlan.sentence(8_000, true, "Moving", "Slow", 0).equals(LoadPlan.SLOW_SEND));
+        check("countdown read gets the slow read sentence at the limit",
+                LoadPlan.sentence(90_000, false, "Reading", "Slow", 90_000).equals("Slow"));
+
+        check("signals: nothing yet", LoadPlan.signalLines(false, 0, false, false).isEmpty());
+        check("signals: VHAL connected",
+                LoadPlan.signalLines(false, 0, true, false).equals(Arrays.asList("Connected to VHAL :40004")));
+        check("signals: VHAL subscribed",
+                LoadPlan.signalLines(false, 0, true, true).equals(Arrays.asList("Connected to VHAL :40004", "Subscribed to all properties")));
+        check("signals: APVP table read, not connected",
+                LoadPlan.signalLines(true, 412, false, false).equals(Arrays.asList("Read the APVP table \u00b7 412 signals")));
+        check("signals: APVP subscribed with count",
+                LoadPlan.signalLines(true, 412, true, true).equals(Arrays.asList(
+                        "Read the APVP table \u00b7 412 signals", "Connected to APVP :40005", "Subscribed to 412 signals")));
+        check("signals: APVP without table subscribes to all",
+                LoadPlan.signalLines(true, 0, true, true).equals(Arrays.asList("Connected to APVP :40005", "Subscribed to all properties")));
+        check("signals: subscribed without open shows no subscribe line",
+                LoadPlan.signalLines(false, 0, false, true).isEmpty());
+        check("signals live text", LoadPlan.SIGNALS_LIVE.equals("Waiting for the first signal"));
+
+        check("log: nothing known yet", LoadPlan.logLines(false, false, false).isEmpty());
+        check("log: recording", LoadPlan.logLines(true, true, true).equals(Arrays.asList("Reading the background recording")));
+        check("log: already running", LoadPlan.logLines(false, true, false).equals(Arrays.asList("Logcat already running")));
+        check("log: started", LoadPlan.logLines(false, false, true).equals(Arrays.asList("Started logcat")));
+        check("log live text", LoadPlan.LOG_LIVE.equals("Waiting for the first log line"));
+
+        java.util.List<String> none = Arrays.asList();
+        check("cursor: empty to lines adds from 0", LoadPlan.cursorAddFrom(none, Arrays.asList("a", "b")) == 0);
+        check("cursor: prefix adds the rest", LoadPlan.cursorAddFrom(Arrays.asList("a"), Arrays.asList("a", "b")) == 1);
+        check("cursor: same lines adds nothing", LoadPlan.cursorAddFrom(Arrays.asList("a", "b"), Arrays.asList("a", "b")) == 2);
+        check("cursor: changed line rebuilds", LoadPlan.cursorAddFrom(Arrays.asList("x"), Arrays.asList("a", "b")) == -1);
+        check("cursor: fewer lines rebuilds", LoadPlan.cursorAddFrom(Arrays.asList("a", "b"), Arrays.asList("a")) == -1);
+
         check("empty card while loading gets placeholders", LoadPlan.usePlaceholders(false, true));
         check("old data while loading keeps the data", !LoadPlan.usePlaceholders(true, true));
         check("no placeholders when not loading", !LoadPlan.usePlaceholders(false, false));
