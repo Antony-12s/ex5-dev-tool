@@ -74,8 +74,8 @@ hidden.
 
 There is no Gradle: `build.sh` uses the Android SDK tools directly.
 
-Needs: Git Bash on Windows, JDK 17, an Android SDK with `platforms/android-33` and `build-tools/37.0.0` (the SDK path is set at the top
-of `build.sh`), and the tailcat binary.
+Needs: Git Bash on Windows, JDK 17, an Android SDK with `platforms/android-33` and `build-tools/37.0.0` (set `ANDROID_SDK` to its folder in
+Git Bash style, for example `/c/Users/<you>/tools/android-sdk`; the default is `$HOME/tools/android-sdk`), and the tailcat binary.
 
 ```sh
 bash build.sh        # JVM tests first, then out/devtool-debug.apk

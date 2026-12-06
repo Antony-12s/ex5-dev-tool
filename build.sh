@@ -2,7 +2,8 @@
 # Build EX5 Dev Tool with the SDK tools only (no Gradle). Usage: sh build.sh
 set -euo pipefail
 cd "$(dirname "$0")"
-SDK=/c/Users/wasak/tools/android-sdk
+# Android SDK location: set ANDROID_SDK (Git Bash style path, e.g. /c/Users/<you>/tools/android-sdk), default below.
+SDK=${ANDROID_SDK:-$HOME/tools/android-sdk}
 # Native Windows tools need C:/ style paths, not /c/ paths.
 PLATFORM=$(cygpath -m $SDK/platforms/android-33/android.jar)
 BT=$SDK/build-tools/37.0.0
