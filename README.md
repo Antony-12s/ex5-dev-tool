@@ -4,7 +4,7 @@ A developer toolbox that runs **on the head unit** of a Geely EX5 (Android 11, p
 shows live system data, lists and stops running apps, explores the car's signal streams, browses files, records logcat and offers a
 PIN-protected remote channel to a PC.
 
-> Unofficial. Not affiliated with Geely or ECARX. Built and tested only on an EX5 head unit; use it at your own risk.
+> Unofficial. Not affiliated with Geely or ECARX. Built and tested only on an EX5 head unit; use it at your own risk. See [Disclaimer](#disclaimer).
 > Turning wireless ADB on lets anyone on the same Wi-Fi reach the head unit, so the app asks for a PIN, switches ADB off on a timer
 > and shows a clear indicator while it is on.
 
@@ -97,6 +97,29 @@ The tailcat binary (about 65 MB) is not committed. Build it from tailscale/tailc
 | `design/ui/` | HTML mockups for every page. |
 | `docs/screenshots/` | The screenshots above. |
 | `PLAN.md`, `DECISIONS.md` | What was checked on the car, and why things are the way they are. |
+
+## Disclaimer
+
+This is an unofficial, independent project. It is not made, endorsed or supported by Geely, ECARX, Zeekr, Flyme or any other
+company. All names and trademarks belong to their owners.
+
+**You use this software entirely at your own risk.** It is built for developers and works with root access on the head unit.
+It can change settings in the car, restart or switch off ADB, reboot the head unit, move or stop apps, and (with Keep car awake)
+write the car's Parking Comfort timer. Things that can go wrong include, among others:
+
+- apps or the head unit stop working, or need a factory reset or a workshop visit;
+- loss of data, loss of settings, or a head unit that does not start again;
+- the 12 V battery runs flat because the car was kept awake;
+- someone on the same network reaches the car while wireless ADB is on;
+- changes to the car may void the warranty or break your local rules or insurance terms.
+
+It was built and tested on one EX5 only. Other models, regions and firmware versions may behave differently. Never use it while
+driving, and do not use it on a car you do not own or have no permission to change.
+
+The software is provided "as is", without warranty of any kind. To the extent allowed by law, the authors and contributors are not
+liable for any damage, loss or claim that comes from using it or from the information in this repository. This is in addition to
+sections 15 and 16 of the GPL-3.0 licence that covers the code (see the [LICENSE](LICENSE) file). Nothing here is professional,
+legal or safety advice.
 
 ## Privacy
 
