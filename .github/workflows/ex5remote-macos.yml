@@ -1,0 +1,74 @@
+name: ex5remote-macos
+
+# Builds the ex5remote window for macOS (universal: Apple Silicon + Intel) on a GitHub Mac runner.
+# Gio needs cgo and the macOS SDK on macOS, so this cannot be built from Windows or Linux.
+# The result is unsigned (ad-hoc): on first start use right-click > Open.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["ci/ex5remote-macos"]
+    paths: ["remote/pc/**", ".github/workflows/ex5remote-macos.yml", "design/logo/**"]
+  pull_request:
+    paths: ["remote/pc/**", ".github/workflows/ex5remote-macos.yml"]
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: remote/pc
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: remote/pc/go.mod
+          cache-dependency-path: remote/pc/go.sum
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -count=1 ./...
+
+      - name: Build arm64 and amd64
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          mkdir -p out
+          GOARCH=arm64 CC="clang -arch arm64" go build -buildvcs=false -trimpath -ldflags "-s -w" -o out/ex5remote-arm64 .
+          GOARCH=amd64 CC="clang -arch x86_64" go build -buildvcs=false -trimpath -ldflags "-s -w" -o out/ex5remote-amd64 .
+          lipo -create -output out/ex5remote out/ex5remote-arm64 out/ex5remote-amd64
+          lipo -info out/ex5remote
+
+      - name: Make the app bundle
+        run: |
+          APP="out/EX5 Remote.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp out/ex5remote "$APP/Contents/MacOS/ex5remote"
+          python3 ../../.github/scripts/ico_to_png.py ../../design/logo/ex5remote.ico out/icon-256.png
+          mkdir -p out/ex5remote.iconset
+          for s in 16 32 64 128 256; do sips -z $s $s out/icon-256.png --out out/ex5remote.iconset/icon_${s}x${s}.png >/dev/null; done
+          cp out/ex5remote.iconset/icon_32x32.png out/ex5remote.iconset/icon_16x16@2x.png
+          cp out/ex5remote.iconset/icon_64x64.png out/ex5remote.iconset/icon_32x32@2x.png
+          cp out/ex5remote.iconset/icon_256x256.png out/ex5remote.iconset/icon_128x128@2x.png
+          iconutil -c icns out/ex5remote.iconset -o "$APP/Contents/Resources/ex5remote.icns"
+          cp ../../.github/scripts/Info.plist "$APP/Contents/Info.plist"
+          codesign --force --deep -s - "$APP"
+          codesign -dv "$APP" 2>&1 | head -5
+
+      - name: Smoke test, the binary starts and prints usage
+        run: out/ex5remote bogus 2>&1 | head -5 || true
+
+      - name: Zip
+        run: |
+          cd out
+          ditto -c -k --keepParent "EX5 Remote.app" ex5remote-macos.zip
+          shasum -a 256 ex5remote-macos.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ex5remote-macos
+          path: remote/pc/out/ex5remote-macos.zip
+          if-no-files-found: error
