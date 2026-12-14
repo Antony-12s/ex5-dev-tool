@@ -77,7 +77,16 @@ func (c *controller) setAdbPort(text string) (int, error) {
 	return port, nil
 }
 
-func tailcatDial(addr string) dialer { return tailcat.NewClient(tailcat.Addr(addr)) }
+func tailcatDial(addr string) dialer { return tcClient{tailcat.NewClient(tailcat.Addr(addr))} }
+
+// tcClient is the tailcat client plus a liveness check: a disco ping needs a fresh pong from the
+// car's tailcat each time (Client.Ping returns at once after its first success, so it cannot tell).
+type tcClient struct{ *tailcat.Client }
+
+func (c tcClient) alive(ctx context.Context) error {
+	_, err := c.DiscoPing(ctx)
+	return err
+}
 
 // cars lists the paired cars sorted by ID.
 func (c *controller) cars() ([]carView, error) {

@@ -9,8 +9,6 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
-
-	"github.com/tailscale/tailcat"
 )
 
 const usage = `usage:
@@ -122,7 +120,7 @@ func connect(rawID string, port int) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	s, err := startSession(ctx, tailcat.NewClient(tailcat.Addr(dev.Address)), code, "127.0.0.1:"+strconv.Itoa(port))
+	s, err := startSession(ctx, tailcatDial(dev.Address), code, "127.0.0.1:"+strconv.Itoa(port))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
