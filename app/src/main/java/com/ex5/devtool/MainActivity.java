@@ -71,23 +71,23 @@ import java.util.Locale;
 
 /** ADB Center, System, Tasks, Signals, Files and Remote pages. Built entirely in code: no resource files. */
 public class MainActivity extends Activity {
-    private static final int BG = Color.parseColor("#131312");
-    private static final int PANEL = Color.parseColor("#1b1b19");
-    private static final int LINE = Color.parseColor("#2c2c28");
-    private static final int TEXT = Color.parseColor("#ecebe5");
-    private static final int MUTED = Color.parseColor("#aeaba1");
-    private static final int OK = Color.parseColor("#8fbf8a");
-    private static final int BAD = Color.parseColor("#e5484d");
-    private static final int WARN = Color.parseColor("#d29922");
-    private static final int ACCENT = Color.parseColor("#5aa2ff");
-    private static final int RAISED_LINE = Color.parseColor("#3a3a34");
-    private static final int ON_ACCENT = Color.parseColor("#131312");   // same dark text as the blue mock
+    private static final int BG = Color.parseColor("#0B121C");
+    private static final int PANEL = Color.parseColor("#15202F");
+    private static final int LINE = Color.parseColor("#29394B");
+    private static final int TEXT = Color.parseColor("#F1F6FD");
+    private static final int MUTED = Color.parseColor("#B6C6D8");
+    private static final int OK = Color.parseColor("#65D9B1");
+    private static final int BAD = Color.parseColor("#FF8589");
+    private static final int WARN = Color.parseColor("#FFC673");
+    private static final int ACCENT = Color.parseColor("#83C7FF");
+    private static final int RAISED_LINE = Color.parseColor("#40556C");
+    private static final int ON_ACCENT = Color.parseColor("#0B121C");   // dark ink for bright controls
     /** Rail pages, top to bottom. */
     private static final int P_ADB = 0, P_SYS = 1, P_TASKS = 2, P_SIGNALS = 3, P_FILES = 4, P_LOG = 5, P_REMOTE = 6, P_APPS = 7, P_RISKY = 8, P_ABOUT = 9;
-    private static final int INSET = Color.parseColor("#0d0d0c");
-    private static final int RAISED = Color.parseColor("#24241f");
-    private static final int INK3 = Color.parseColor("#77746b");
-    private static final int INK4 = Color.parseColor("#4d4b45");
+    private static final int INSET = Color.parseColor("#0D1724");
+    private static final int RAISED = Color.parseColor("#223449");
+    private static final int INK3 = Color.parseColor("#94A9C0");
+    private static final int INK4 = Color.parseColor("#647B95");
     private static final int USB_OK = Color.parseColor("#7fe0a0");   // USB drive: used space, badge, move button
     /** Motion (design/ui/motion/motion-v1.html): ease-out curve shared by every UI animation. */
     private static final TimeInterpolator EASE = new PathInterpolator(0.2f, 0.8f, 0.2f, 1f);
@@ -293,7 +293,7 @@ public class MainActivity extends Activity {
 
     private View buildScreen() {
         LinearLayout screen = row();
-        screen.setBackgroundColor(BG);
+        screen.setBackground(wash(0xff13263a, BG, 0));
 
         FrameLayout pages = new FrameLayout(this);
         screen.addView(pages, new LinearLayout.LayoutParams(0, -1, 1f));
@@ -351,7 +351,7 @@ public class MainActivity extends Activity {
         // driver side (right-hand drive): the rail sits on the right, grouped as in design/ui/v4/_rail.html.
         // Height at the car's 668 dp window: 26 padding + 36 brand + 3 captions (~64) + 10 x 48 items + 8 gap + footer.
         LinearLayout rail = column();
-        rail.setBackgroundColor(PANEL);
+        rail.setBackground(wash(0xff1a2c40, 0xff101b29, 0));
         rail.setPadding(dp(12), dp(14), dp(12), dp(12));
         LinearLayout brandRow = row();
         brandRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -372,6 +372,9 @@ public class MainActivity extends Activity {
         navs[P_RISKY] = navItem("Risky actions", false, null);
         navs[P_ABOUT] = navItem("About", false, null);
         // groups Connect / Look / Manage, then About; the page ids stay as they are, only the order on screen changes
+        int[] icons = {R.drawable.nav_adb, R.drawable.nav_sys, R.drawable.nav_tasks,
+                R.drawable.nav_signals, R.drawable.nav_files, R.drawable.nav_log, R.drawable.nav_remote,
+                R.drawable.nav_apps, R.drawable.nav_risky, R.drawable.nav_about};
         int[] railOrder = {P_ADB, P_REMOTE, P_SYS, P_TASKS, P_SIGNALS, P_LOG, P_APPS, P_FILES, P_RISKY, P_ABOUT};
         for (int i : railOrder) {
             if (i == P_ADB) rail.addView(railCaption("Connect"), railCaptionLp(2));
@@ -379,6 +382,11 @@ public class MainActivity extends Activity {
             else if (i == P_APPS) rail.addView(railCaption("Manage"), railCaptionLp(8));
             else if (i == P_ABOUT) rail.addView(new View(this), new LinearLayout.LayoutParams(1, dp(8)));
             final int page = i;
+            android.graphics.drawable.Drawable icon = getDrawable(icons[i]).mutate();
+            icon.setBounds(0, 0, dp(21), dp(21));
+            navs[i].setCompoundDrawablePadding(dp(12));
+            navs[i].setCompoundDrawables(icon, null, null, null);
+            styleNav(navs[i], i == P_ADB);
             navs[i].setOnClickListener(v -> showPage(page));
             rail.addView(navs[i], new LinearLayout.LayoutParams(-1, dp(48)));
         }
@@ -418,7 +426,12 @@ public class MainActivity extends Activity {
         LinearLayout h = row();
         h.setGravity(Gravity.CENTER_VERTICAL);
         h.setMinimumHeight(dp(44));
-        h.addView(label(title, 26, TEXT, true));
+        TextView heading = label(title, 27, TEXT, true);
+        heading.setLetterSpacing(-0.018f);
+        h.addView(heading);
+        View separator = new View(this);
+        separator.setBackground(rounded(RAISED_LINE, RAISED_LINE, 1));
+        h.addView(separator, withMarginLeft(dp(2), dp(18), 0f, 16));
         status.setSingleLine(true);
         status.setEllipsize(android.text.TextUtils.TruncateAt.END);
         h.addView(status, withMarginLeft(0, -2, 1f, 16));
@@ -428,7 +441,7 @@ public class MainActivity extends Activity {
     /** Main card: the switch, the auto-off timer, the connect info and one risk note. */
     private View buildAdbMain() {
         LinearLayout c = column();
-        c.setBackground(rounded(PANEL, LINE, 16));
+        c.setBackground(surface());
         c.setPadding(dp(22), dp(16), dp(22), dp(18));
         adbLine = new LoadLine(this, LINE, ACCENT, dp(3));
         adbLine.setVisibility(View.GONE);
@@ -602,7 +615,7 @@ public class MainActivity extends Activity {
             Object tag = keepSegs[i].getTag();
             if (tag instanceof Boolean && (Boolean) tag == on) continue;
             keepSegs[i].setTag(on);
-            keepSegs[i].setBackground(on ? new android.graphics.drawable.InsetDrawable(rounded(RAISED, RAISED_LINE, 9), 0, dp(4), 0, dp(4)) : null);
+            keepSegs[i].setBackground(on ? new android.graphics.drawable.InsetDrawable(rounded(0xff254869, 0xff396286, 12), 0, dp(4), 0, dp(4)) : null);
             keepSegs[i].setTextColor(on ? TEXT : MUTED);
         }
         long at = d.topsUp() ? KeepAwakeRunner.nextTopUp(this)
@@ -733,7 +746,7 @@ public class MainActivity extends Activity {
 
     private View buildSettings() {
         LinearLayout s = column();
-        s.setBackground(rounded(PANEL, LINE, 16));
+        s.setBackground(surface());
         s.setPadding(dp(22), dp(6), dp(16), dp(8));
         LinearLayout head = row();
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -753,7 +766,7 @@ public class MainActivity extends Activity {
     /** Recent activity: the newest history lines (whole rows only, 5 at most), All = full log, Clear = confirm. */
     private View buildActivity() {
         LinearLayout c = column();
-        c.setBackground(rounded(PANEL, LINE, 16));
+        c.setBackground(surface());
         c.setPadding(dp(22), dp(8), dp(16), dp(14));
         LinearLayout head = row();
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -823,7 +836,7 @@ public class MainActivity extends Activity {
 
     private LinearLayout timerSeg() {
         LinearLayout seg = row();
-        seg.setBackground(rounded(INSET, LINE, 12));
+        seg.setBackground(rounded(INSET, LINE, 16));
         seg.setPadding(dp(4), dp(4), dp(4), dp(4));
         timerSegs = new TextView[AutoOff.CHOICES.length];
         for (int i = 0; i < timerSegs.length; i++) {
@@ -847,15 +860,38 @@ public class MainActivity extends Activity {
         int current = AdbSession.minutes(this);
         for (int i = 0; i < timerSegs.length; i++) {
             boolean on = AutoOff.CHOICES[i] == current;
-            timerSegs[i].setBackground(on ? rounded(RAISED, RAISED_LINE, 9) : null);
+            timerSegs[i].setBackground(on ? rounded(0xff254869, 0xff396286, 12) : null);
             timerSegs[i].setTextColor(on ? TEXT : MUTED);
         }
     }
 
     private TextView cap(String value) {
         TextView t = label(value, 12, INK3, true);
-        t.setLetterSpacing(0.06f);
+        t.setLetterSpacing(0.09f);
         return t;
+    }
+
+    private GradientDrawable wash(int start, int end, int radius) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[] {start, end});
+        g.setCornerRadius(dp(radius));
+        return g;
+    }
+
+    private GradientDrawable surface() {
+        GradientDrawable g = wash(0xff1b2a3d, PANEL, 22);
+        g.setStroke(1, alpha(MUTED, 0x24));
+        return g;
+    }
+
+    private android.graphics.drawable.RippleDrawable feedback(int radius) {
+        return new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x32ffffff), null,
+                rounded(Color.WHITE, Color.WHITE, radius));
+    }
+
+    private GradientDrawable primaryFill(int radius) {
+        return wash(0xff9fdbff, 0xff74b9ff, radius);
     }
 
     private GradientDrawable rounded(int fill, int stroke, int radiusDp) {
@@ -883,7 +919,7 @@ public class MainActivity extends Activity {
 
     /** Sets bg to rounded(PANEL,LINE,14), content view to widthDp x wrap_content, then shows. */
     private void showDialog(Dialog d, View box, int widthDp) {
-        d.getWindow().setBackgroundDrawable(rounded(PANEL, LINE, 14));
+        d.getWindow().setBackgroundDrawable(surface());
         d.setContentView(box, new ViewGroup.LayoutParams(dp(widthDp), -2));
         showAnimated(d);
     }
@@ -1011,7 +1047,7 @@ public class MainActivity extends Activity {
         main.addView(head);
 
         LinearLayout c = column();
-        c.setBackground(rounded(PANEL, LINE, 16));
+        c.setBackground(surface());
         c.setPadding(dp(20), dp(16), dp(20), dp(6));
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, 0, 1f);
         cp.topMargin = dp(12);
@@ -1106,7 +1142,7 @@ public class MainActivity extends Activity {
         // recording strip: one slim card (switch, title, one-line hint, state on the right)
         LinearLayout rec = row();
         rec.setGravity(Gravity.CENTER_VERTICAL);
-        rec.setBackground(rounded(PANEL, LINE, 16));
+        rec.setBackground(surface());
         rec.setPadding(dp(14), dp(6), dp(20), dp(6));
         logRecSwitch = new SwitchView(this);
         logRecSwitch.setOnClickListener(v -> toggleLogRecord());
@@ -1710,8 +1746,11 @@ public class MainActivity extends Activity {
     }
 
     private void styleNav(TextView t, boolean active) {
+        t.setSelected(active);
         t.setTextColor(active ? TEXT : MUTED);
-        t.setBackground(active ? selBg(10) : null);
+        t.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        t.getCompoundDrawables()[0].setTint(t == navs[P_RISKY] ? BAD : active ? ACCENT : MUTED);
+        t.setBackground(active ? wash(0xff28527a, 0xff203b57, 16) : null);
     }
 
     /** Group caption of the rail (CONNECT, LOOK, MANAGE). */
@@ -1736,12 +1775,12 @@ public class MainActivity extends Activity {
         Object tag = t.getTag();
         if (tag instanceof Boolean && (Boolean) tag == on) return;
         t.setTag(on);
-        if (!on) { t.setCompoundDrawables(null, null, null, null); return; }
+        if (!on) { t.setCompoundDrawables(t.getCompoundDrawables()[0], null, null, null); return; }
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
         g.setColor(OK);
         g.setBounds(0, 0, dp(8), dp(8));
-        t.setCompoundDrawables(null, null, g, null);
+        t.setCompoundDrawables(t.getCompoundDrawables()[0], null, g, null);
     }
 
     private void updateCountdown() {
@@ -2398,7 +2437,8 @@ public class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER);
         t.setMinHeight(dp(40));
         t.setPadding(dp(12), dp(6), dp(12), dp(6));
-        t.setBackground(primary ? rounded(ACCENT, ACCENT, 9) : rounded(RAISED, LINE, 9));
+        t.setBackground(primary ? primaryFill(13) : rounded(RAISED, RAISED_LINE, 13));
+        t.setForeground(feedback(13));
         return t;
     }
 
@@ -2410,7 +2450,7 @@ public class MainActivity extends Activity {
         e.setHintTextColor(INK3);
         e.setTextColor(TEXT);
         e.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 15 * density);
-        e.setBackground(rounded(INSET, LINE, 12));
+        e.setBackground(rounded(INSET, LINE, 16));
         e.setPadding(dp(14), 0, dp(14), 0);
         e.setGravity(Gravity.CENTER_VERTICAL);
         return e;
@@ -2452,7 +2492,7 @@ public class MainActivity extends Activity {
         main.addView(head);
 
         LinearLayout card = column();
-        card.setBackground(rounded(PANEL, LINE, 16));
+        card.setBackground(surface());
         card.setPadding(dp(20), dp(14), dp(20), dp(6));
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, 0, 1f);
         cl.topMargin = dp(12);
@@ -2726,7 +2766,7 @@ public class MainActivity extends Activity {
         String[][] cells = {{"Prop ID", f[0]}, {"Hex", f[1]}, {"Type", f[2]}, {"Area", area}, {"Access", access}, {"Mode", f[5]},
                 {"Updated", signalNoTime(row, f[5]) ? "\u2014" : fmtTime.format(new Date(row.updatedAtMs))}, {"Source", source}};
         LinearLayout grid = column();
-        grid.setBackground(rounded(INSET, LINE, 12));
+        grid.setBackground(rounded(INSET, LINE, 16));
         grid.setPadding(dp(20), dp(10), dp(20), dp(14));
         for (int i = 0; i < cells.length; i += 2) {
             LinearLayout r = row();
@@ -2874,7 +2914,7 @@ public class MainActivity extends Activity {
         main.addView(pageHeader("Files", filesHeadStatus));
 
         LinearLayout browser = column();
-        browser.setBackground(rounded(PANEL, LINE, 16));
+        browser.setBackground(surface());
         browser.setPadding(dp(18), dp(14), dp(18), dp(8));
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, 0, 1f);
         bp.topMargin = dp(12);
@@ -3002,7 +3042,7 @@ public class MainActivity extends Activity {
         // Wi-Fi sharing: one strip; the QR opens in a dialog
         LinearLayout sc = row();
         sc.setGravity(Gravity.CENTER_VERTICAL);
-        sc.setBackground(rounded(PANEL, LINE, 16));
+        sc.setBackground(surface());
         sc.setPadding(dp(18), dp(10), dp(14), dp(10));
         sc.setMinimumHeight(dp(72));
         sc.addView(iconTile(new IconView(this, IC_WIFI, MUTED), 40));
@@ -3571,7 +3611,7 @@ public class MainActivity extends Activity {
 
         // main status card
         LinearLayout c = column();
-        c.setBackground(rounded(PANEL, LINE, 16));
+        c.setBackground(surface());
         c.setPadding(dp(22), dp(18), dp(22), dp(4));
         c.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout state = row();
@@ -3678,11 +3718,11 @@ public class MainActivity extends Activity {
         LinearLayout side = column();
         cols.addView(side, withMarginLeft(0, -1, 1f, 16));
         LinearLayout n = column();
-        n.setBackground(rounded(PANEL, LINE, 16));
+        n.setBackground(surface());
         n.setPadding(dp(20), dp(14), dp(20), dp(12));
         n.addView(cap("NEXT SESSION"));
         LinearLayout seg = row();
-        seg.setBackground(rounded(INSET, LINE, 12));
+        seg.setBackground(rounded(INSET, LINE, 16));
         seg.setPadding(dp(4), dp(4), dp(4), dp(4));
         for (RemoteFilter.Level l : RemoteFilter.Level.values()) {
             TextView t = label(l.label, 14, MUTED, false);
@@ -3732,7 +3772,7 @@ public class MainActivity extends Activity {
         side.addView(n);
 
         LinearLayout rr = column();
-        rr.setBackground(rounded(PANEL, LINE, 16));
+        rr.setBackground(surface());
         rr.setPadding(dp(20), dp(14), dp(20), dp(8));
         rr.addView(cap("RECENT REQUESTS"));
         recentBox = column();
@@ -3886,7 +3926,7 @@ public class MainActivity extends Activity {
         LinearLayout box = row();
         box.setGravity(Gravity.CENTER_VERTICAL);
         box.setPadding(dp(14), dp(4), dp(6), dp(4));
-        box.setBackground(rounded(INSET, LINE, 12));
+        box.setBackground(rounded(INSET, LINE, 16));
         bannerText = label("", 14, TEXT, false);
         box.addView(bannerText, new LinearLayout.LayoutParams(0, -2, 1f));
         bannerExtend = button("+30 min", false);
@@ -5017,7 +5057,7 @@ public class MainActivity extends Activity {
 
         // Processor: the main card, one big 60 s graph (per-core graphs behind Details)
         LinearLayout cpu = column();
-        cpu.setBackground(rounded(PANEL, LINE, 16));
+        cpu.setBackground(surface());
         cpu.setPadding(dp(22), dp(16), dp(22), dp(4));
         cpu.addView(cap("PROCESSOR"));
         LinearLayout big = row();
@@ -5069,7 +5109,7 @@ public class MainActivity extends Activity {
 
         // Memory and storage: used / free bars (RAM graph and shared storage behind Details)
         LinearLayout mem = column();
-        mem.setBackground(rounded(PANEL, LINE, 16));
+        mem.setBackground(surface());
         mem.setPadding(dp(22), dp(4), dp(16), dp(16));
         LinearLayout mh = row();
         mh.setGravity(Gravity.CENTER_VERTICAL);
@@ -5099,7 +5139,7 @@ public class MainActivity extends Activity {
 
         // Graphics and network: two small graphs (GPU internals, interface and scale behind Details)
         LinearLayout gn = column();
-        gn.setBackground(rounded(PANEL, LINE, 16));
+        gn.setBackground(surface());
         gn.setPadding(dp(22), dp(4), dp(16), dp(16));
         LinearLayout gh = row();
         gh.setGravity(Gravity.CENTER_VERTICAL);
@@ -5543,7 +5583,7 @@ public class MainActivity extends Activity {
         main.addView(head);
 
         LinearLayout card = column();
-        card.setBackground(rounded(PANEL, LINE, 16));
+        card.setBackground(surface());
         card.setPadding(dp(22), dp(6), dp(22), dp(8));
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, 0, 1f);
         cl.topMargin = dp(12);
@@ -6549,7 +6589,7 @@ public class MainActivity extends Activity {
 
         // list card: search, one filter selector + one sort toggle, then one row per app
         LinearLayout list = column();
-        list.setBackground(rounded(PANEL, LINE, 16));
+        list.setBackground(surface());
         list.setPadding(dp(14), dp(16), dp(14), dp(8));
         appsLine = new LoadLine(this, LINE, ACCENT, dp(3));
         appsLine.setVisibility(View.GONE);
@@ -6574,7 +6614,7 @@ public class MainActivity extends Activity {
         appsSearch.setHintTextColor(INK3);
         appsSearch.setTextColor(TEXT);
         appsSearch.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 15 * density);
-        appsSearch.setBackground(rounded(INSET, LINE, 12));
+        appsSearch.setBackground(rounded(INSET, LINE, 16));
         appsSearch.setPadding(dp(14), 0, dp(14), 0);
         appsSearch.setGravity(Gravity.CENTER_VERTICAL);
         appsSearch.addTextChangedListener(new TextWatcher() {
@@ -6604,7 +6644,7 @@ public class MainActivity extends Activity {
 
         // detail card: header and tabs stay, the tab body scrolls, the message line and the action bar stay pinned
         LinearLayout detail = column();
-        detail.setBackground(rounded(PANEL, LINE, 16));
+        detail.setBackground(surface());
         detail.setPadding(dp(22), dp(18), dp(22), dp(14));
         appsDetailHead = column();
         detail.addView(appsDetailHead, new LinearLayout.LayoutParams(-1, -2));
@@ -6660,7 +6700,7 @@ public class MainActivity extends Activity {
             LinearLayout line = row();
             line.setGravity(Gravity.CENTER_VERTICAL);
             line.setPadding(dp(14), 0, dp(14), 0);
-            if (on) line.setBackground(rounded(RAISED, RAISED_LINE, 9));
+            if (on) line.setBackground(rounded(0xff254869, 0xff396286, 12));
             line.addView(label(APPS_FILTER_NAMES[i], 15, on ? TEXT : MUTED, false), new LinearLayout.LayoutParams(0, -2, 1f));
             line.addView(label(appsAll.isEmpty() ? "" : String.valueOf(AppList.countPackages(appsAll, f)), 14, MUTED, false));
             line.setOnClickListener(v -> {
@@ -6700,7 +6740,7 @@ public class MainActivity extends Activity {
 
         // main card (design/ui/v4/risky.html): two action rows, the Details fold and one line naming the other pages
         LinearLayout card = column();
-        card.setBackground(rounded(PANEL, LINE, 16));
+        card.setBackground(surface());
         card.setPadding(dp(22), dp(4), dp(22), dp(4));
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, 0, 1f);
         cl.topMargin = dp(12);
@@ -6787,7 +6827,7 @@ public class MainActivity extends Activity {
 
         // Recent: the last 4 risky actions, one row each with its outcome
         LinearLayout recent = column();
-        recent.setBackground(rounded(PANEL, LINE, 16));
+        recent.setBackground(surface());
         recent.setPadding(dp(22), dp(14), dp(22), dp(6));
         recent.addView(cap("RECENT"));
         riskyRecent = column();
@@ -9056,7 +9096,7 @@ public class MainActivity extends Activity {
             adbNote.setText(gmwUp ? "\u24d8  Turn ADB on only when you need it."
                     : "\u24d8  Root helper (GMW) not found \u00b7 the app cannot switch ADB \u00b7 tap Refresh to retry");
             adbNote.setTextColor(MUTED);
-            adbNote.setBackground(rounded(INSET, LINE, 12));
+            adbNote.setBackground(rounded(INSET, LINE, 16));
         }
         adbConnect.setAlpha(adbOn ? 1f : 0.55f);   // dimmed but readable while off
         String ip = ips.isEmpty() ? "not found" : NetInfo.addressOf(ips.get(0));
@@ -9150,7 +9190,7 @@ public class MainActivity extends Activity {
         TextView dots = label("", 30, TEXT, true);
         dots.setGravity(Gravity.CENTER);
         dots.setLetterSpacing(0.3f);
-        dots.setBackground(rounded(INSET, LINE, 12));
+        dots.setBackground(rounded(INSET, LINE, 16));
         dots.setContentDescription("PIN");
         LinearLayout.LayoutParams dp0 = new LinearLayout.LayoutParams(-1, dp(64));
         dp0.topMargin = dp(14);
@@ -9438,7 +9478,7 @@ public class MainActivity extends Activity {
         LinearLayout right = column();
         body.addView(right, withMarginLeft(0, -1, 1f, 24));
         aboutCar = column();
-        aboutCar.setBackground(rounded(PANEL, LINE, 16));
+        aboutCar.setBackground(surface());
         aboutCar.setPadding(dp(22), dp(14), dp(22), dp(12));
         // folded form while the debug text is open: one tappable line that hides it again
         aboutCarLine = label("", 15, TEXT, false);
@@ -9469,7 +9509,7 @@ public class MainActivity extends Activity {
         right.addView(aboutCar, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         aboutDbg = column();
-        aboutDbg.setBackground(rounded(PANEL, LINE, 16));
+        aboutDbg.setBackground(surface());
         aboutDbg.setPadding(dp(22), dp(12), dp(14), dp(12));
         LinearLayout head = row();
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -9884,7 +9924,7 @@ public class MainActivity extends Activity {
 
     private LinearLayout card(String title) {
         LinearLayout c = column();
-        c.setBackground(rounded(PANEL, LINE, 16));
+        c.setBackground(surface());
         c.setPadding(dp(20), dp(16), dp(20), dp(18));
         TextView t = cap(title.toUpperCase(Locale.ROOT));
         t.setPadding(0, 0, 0, dp(12));
@@ -9897,7 +9937,8 @@ public class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER);
         t.setMinHeight(dp(48));
         t.setPadding(dp(18), dp(8), dp(18), dp(8));
-        t.setBackground(primary ? rounded(ACCENT, ACCENT, 12) : rounded(RAISED, LINE, 12));
+        t.setBackground(primary ? primaryFill(16) : rounded(RAISED, RAISED_LINE, 16));
+        t.setForeground(feedback(16));
         return t;
     }
 
@@ -9907,7 +9948,7 @@ public class MainActivity extends Activity {
         t.setMinHeight(dp(48));   // 10 items x 48 dp plus 3 group captions fit the car's 668 dp window
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setSingleLine(true);
-        if (active) t.setBackground(selBg(10));
+        t.setForeground(feedback(16));
         return t;
     }
 
@@ -9916,7 +9957,7 @@ public class MainActivity extends Activity {
     /** Selected row or rail item (v4): raised fill with a 3 dp accent bar on the left edge. */
     private android.graphics.drawable.Drawable selBg(int radiusDp) {
         GradientDrawable fill = new GradientDrawable();
-        fill.setColor(RAISED);
+        fill.setColor(0xff203d59);
         fill.setCornerRadius(dp(radiusDp));
         GradientDrawable bar = new GradientDrawable();
         bar.setColor(ACCENT);
@@ -9932,7 +9973,7 @@ public class MainActivity extends Activity {
     /** v4 segmented selector (same look as the ADB timer): inset track, the picked item raised, 48 dp items. */
     private LinearLayout segControl(String[] names, TextView[] out, java.util.function.IntConsumer onPick) {
         LinearLayout seg = row();
-        seg.setBackground(rounded(INSET, LINE, 12));
+        seg.setBackground(rounded(INSET, LINE, 16));
         seg.setPadding(dp(4), dp(4), dp(4), dp(4));
         for (int i = 0; i < names.length; i++) {
             final int which = i;
@@ -9949,7 +9990,7 @@ public class MainActivity extends Activity {
 
     private void styleSeg(TextView[] items, int on) {
         for (int i = 0; i < items.length; i++) {
-            items[i].setBackground(i == on ? rounded(RAISED, RAISED_LINE, 9) : null);
+            items[i].setBackground(i == on ? rounded(0xff254869, 0xff396286, 12) : null);
             items[i].setTextColor(i == on ? TEXT : MUTED);
         }
     }
@@ -9969,7 +10010,9 @@ public class MainActivity extends Activity {
         int fg = danger ? BAD : style == BTN_USB ? USB_OK : style == BTN_PRIMARY ? ON_ACCENT : TEXT;
         int edge = style == BTN_HARD ? BAD : danger ? alpha(BAD, 0x77) : style == BTN_USB ? alpha(USB_OK, 0x77)
                 : style == BTN_PRIMARY ? ACCENT : RAISED_LINE;
-        b.setBackground(rounded(style == BTN_PRIMARY ? ACCENT : RAISED, edge, 12));
+        b.setBackground(style == BTN_PRIMARY ? primaryFill(16)
+                : rounded(danger ? alpha(BAD, 0x16) : RAISED, edge, 16));
+        b.setForeground(feedback(16));
         TextView t = label(text, 15, fg, style == BTN_PRIMARY);
         t.setSingleLine(true);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -10336,10 +10379,10 @@ public class MainActivity extends Activity {
 
         private void restyle() {
             if (off == null) return;
-            setBackground(rounded(INSET, LINE, 20));
-            off.setBackground(checked ? null : rounded(RAISED, RAISED_LINE, 15));
+            setBackground(rounded(INSET, LINE, 32));
+            off.setBackground(checked ? null : rounded(RAISED, RAISED_LINE, 26));
             off.setTextColor(checked ? INK3 : TEXT);
-            on.setBackground(checked ? rounded(ACCENT, ACCENT, 15) : null);
+            on.setBackground(checked ? primaryFill(26) : null);
             on.setTextColor(checked ? ON_ACCENT : INK3);
             setAlpha(busy || !isEnabled() ? 0.45f : 1f);
             setContentDescription("ADB " + (checked ? "ON" : "OFF") + (busy ? " (working)" : !isEnabled() ? " (GMW not ready)" : ""));
@@ -10580,10 +10623,10 @@ public class MainActivity extends Activity {
 
         @Override protected void onDraw(Canvas canvas) {
             float w = getWidth(), h = getHeight();
-            paint.setColor(Motion.blend(LINE, ACCENT, frac));
+            paint.setColor(Motion.blend(RAISED_LINE, ACCENT, frac));
             rect.set(0, 0, w, h);
             canvas.drawRoundRect(rect, h / 2, h / 2, paint);
-            paint.setColor(Motion.blend(MUTED, ON_ACCENT, frac));
+            paint.setColor(Motion.blend(TEXT, ON_ACCENT, frac));
             float r = h / 2 - h * 0.1f;
             float cx = h / 2 + (w - h) * frac;
             canvas.drawCircle(cx, h / 2, r, paint);
