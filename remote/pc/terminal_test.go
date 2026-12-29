@@ -93,7 +93,7 @@ func TestOpenTerminalErrors(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "boom") {
 		t.Fatal(err)
 	}
-	if got == nil || !strings.Contains(strings.Join(got.Args, " "), "adb -s 127.0.0.1:17555 shell") {
+	if got == nil || !strings.Contains(strings.Join(got.Args, " "), "-s 127.0.0.1:17555 shell") {
 		t.Fatal("not started with the adb shell command:", got)
 	}
 }

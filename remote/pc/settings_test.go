@@ -59,11 +59,12 @@ func TestControllerPortSettingInAppData(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("APPDATA", dir)
 	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("HOME", dir) // macOS: <HOME>/Library/Application Support
 	c, err := newController()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.settings != filepath.Join(dir, "ex5remote", "settings.json") || c.listen != "127.0.0.1:17555" || c.adbPort() != 17555 {
+	if c.settings != filepath.Join(cfgDir(t), "ex5remote", "settings.json") || c.listen != "127.0.0.1:17555" || c.adbPort() != 17555 {
 		t.Fatal(c.settings, c.listen)
 	}
 	if _, err := c.setAdbPort("80"); err != errPortRange {
@@ -132,4 +133,14 @@ func TestAdbShellCmdFollowsPort(t *testing.T) {
 			t.Errorf("got %q want %q", got, want)
 		}
 	}
+}
+
+// cfgDir is where this OS keeps per-user config, for the environment the test set up.
+func cfgDir(t *testing.T) string {
+	t.Helper()
+	d, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
 }

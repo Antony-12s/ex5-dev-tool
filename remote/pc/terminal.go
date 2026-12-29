@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strings"
 )
@@ -44,7 +43,7 @@ func termCmd(goos string, look func(string) (string, error), adb, target string)
 		// bare name from its own folder (cmd looks in the current folder first): no nested quotes.
 		dir, name := "", adb
 		if strings.ContainsAny(adb, `\/`) {
-			dir, name = filepath.Dir(adb), filepath.Base(adb)
+			dir, name = winSplit(adb)
 		}
 		shell := []string{"cmd", "/k", name, "-s", target, "shell"}
 		if wt, err := look("wt.exe"); err == nil {
@@ -91,6 +90,19 @@ func safeTarget(s string) bool {
 }
 
 // shQuote quotes s for a POSIX shell.
+// winSplit splits a Windows path at its last separator (filepath would use the host OS rules).
+func winSplit(p string) (dir, name string) {
+	i := strings.LastIndexAny(p, `\/`)
+	if i < 0 {
+		return "", p
+	}
+	dir = p[:i]
+	if dir == "" || strings.HasSuffix(dir, ":") {
+		dir += `\` // "C:" alone means the current folder of that drive
+	}
+	return dir, p[i+1:]
+}
+
 func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 // asQuote escapes s for an AppleScript string literal.
